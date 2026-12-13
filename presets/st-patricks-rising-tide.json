@@ -1,0 +1,21 @@
+{
+  "name": "St. Patrick's rising tide",
+  "tags": [
+    "Holiday",
+    "St. Patrick's"
+  ],
+  "layers": [
+    {
+      "effect": "tide",
+      "params": {
+        "color_below": "#00d838",
+        "foam_color": "#ffb800",
+        "color_above": "#00ff50",
+        "color_below_2": "#00ff70",
+        "foam_color_2": "#ffe040",
+        "sky": 0.06
+      },
+      "target": "all"
+    }
+  ]
+}

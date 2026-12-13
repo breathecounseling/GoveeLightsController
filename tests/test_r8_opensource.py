@@ -359,6 +359,10 @@ GOLDEN = {
     # r16 light-craft
     "gallery-evening": "976bd3a8b263dc2a", "gallery-after-dusk": "b37bc90614c66da4", "hour-chimes": "f28e8887a426e4de",
     "resonance": "f9510487b73337f6", "searchlights": "093aec91617b6c80", "searchlight-party": "c861a2c87f82bcf7",
+    # r16 holiday-motion
+    "christmas-meet-at-the-star": "eead8120185ddfc0", "easter-rising-tide": "c58a8291c366cc74", "halloween-power-cut": "f80ff42dcda89774",
+    "july-4th-salvo": "f465eb2ed63b558e", "new-years-salvo": "8ab91f3f1dc96233", "st-patricks-rising-tide": "1373bbd63e00f45a",
+    "thanksgiving-lamplighter": "980ebc07c1dc15a9", "valentines-meet-at-the-apex": "4ce41ee6ad7ac275",
 }
 
 

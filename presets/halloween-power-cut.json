@@ -1,0 +1,14 @@
+{
+  "name": "Power cut",
+  "tags": [
+    "Holiday",
+    "Halloween"
+  ],
+  "layers": [
+    {
+      "effect": "power_cut",
+      "params": {},
+      "target": "all"
+    }
+  ]
+}

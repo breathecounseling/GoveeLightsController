@@ -1,0 +1,21 @@
+{
+  "name": "Red and green meet at the star",
+  "tags": [
+    "Holiday",
+    "Christmas"
+  ],
+  "layers": [
+    {
+      "effect": "meet_at_apex",
+      "params": {
+        "color_north": "#ff0818",
+        "color_south": "#00ff28",
+        "collision_color": "#ffe0a0",
+        "base": "#140402",
+        "alternate": false,
+        "low_glow": "#704c28"
+      },
+      "target": "all"
+    }
+  ]
+}

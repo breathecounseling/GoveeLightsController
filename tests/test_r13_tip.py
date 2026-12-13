@@ -301,6 +301,10 @@ TIP_GOLDEN = {
     # r16 light-craft
     "gallery-evening": "6c0d127e54cf0ea3", "gallery-after-dusk": "fc937a08cd3ae91c", "hour-chimes": "28a91817b6121cb3",
     "resonance": "a8c267ded2fe74bb", "searchlights": "f25f2c57809fbfa9", "searchlight-party": "c3d9eb363f3c9134",
+    # r16 holiday-motion
+    "christmas-meet-at-the-star": "607e0a2a0dd202d7", "easter-rising-tide": "1791e8cfef2a56ae", "halloween-power-cut": "4b4613b2d8a00c50",
+    "july-4th-salvo": "53caf34f4ee6c830", "new-years-salvo": "c28aba297f0e2ded", "st-patricks-rising-tide": "f2dfffaa2f981899",
+    "thanksgiving-lamplighter": "a56a44385264d2f6", "valentines-meet-at-the-apex": "cffe3a8ea9810eaf",
 }
 TIP_SAME = {"apex-ripples", "candy-cane", "champagne-fizz", "christmas-twinkle", "comets",
     "falling-waves", "festive-glitter", "fill-the-peak", "glitter-ball", "golden-shimmer",

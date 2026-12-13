@@ -1,0 +1,20 @@
+{
+  "name": "Fourth of July salvo",
+  "tags": [
+    "Holiday",
+    "July 4th"
+  ],
+  "layers": [
+    {
+      "effect": "salvo",
+      "params": {
+        "colors": [
+          "#ff0010",
+          "#ffffff",
+          "#0830ff"
+        ]
+      },
+      "target": "all"
+    }
+  ]
+}
