@@ -16,10 +16,7 @@
     },
     {
       "effect": "comet",
-      "target": [
-        "Eaves",
-        "Accent"
-      ],
+      "target": ["Eaves", "Accent"],
       "params": {
         "color": "#ffffff",
         "tail_color": "#2080ff",
@@ -33,7 +30,7 @@
         "speed": {
           "shape": "random",
           "rate": 0.02,
-          "depth": 0.15
+          "depth": 0.075
         }
       }
     },
@@ -53,7 +50,7 @@
         "speed": {
           "shape": "random",
           "rate": 0.015,
-          "depth": 0.1
+          "depth": 0.05
         }
       }
     }
