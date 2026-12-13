@@ -1,7 +1,6 @@
 """Regression tests for the round-3 render review fixes."""
 import json
 import time
-import types
 import unittest
 
 from goveelights import evolve as evo
@@ -72,21 +71,38 @@ class SparkleCostTests(unittest.TestCase):
         n = 261
         fx = EFFECTS["sparkle"]
         P = fx.resolve({"rate": 100, "decay": 3, "color": "#ffffff"})
+        px = Layout([Run(mac="A", name="Eaves", count=n)]).pixels
         t0 = time.perf_counter()
-        cols = [fx.fn(12.34, types.SimpleNamespace(i=i, n=n), P) for i in range(n)]
+        cols = [fx.fn(12.34, p, P) for p in px]
         self.assertLess(time.perf_counter() - t0, 0.1)
-        # reference: the original per-bulb loop
+        # reference: a plain per-bulb loop over the recent slots (flashes rise over 30 ms,
+        # one in ten is a white highlight that lasts 1.8x longer; flashes bloom into the
+        # bulbs next to them: 0.3, a highlight 0.5 and 0.2 two bulbs out)
         import math
         from goveelights.color import hash01
+        from goveelights.sparkle import STAR_DECAY, envelope
         slot = 1 / P["rate"]
-        look = int(P["decay"] * 4 / slot) + 1
+        look = int(P["decay"] * STAR_DECAY * 4 / slot) + 1
         k0 = math.floor(12.34 / slot)
-        for i in (0, 17, 130, 260):
-            out = 0.0
+
+        def own(i):
+            out = (0.0, False)
             for k in range(k0, k0 - look, -1):
                 if int(hash01(k, P["seed"]) * n) == i:
-                    out = max(out, math.exp(-(12.34 - k * slot) / P["decay"]))
-            self.assertAlmostEqual(cols[i][0], out, places=9)
+                    star = hash01(k, P["seed"], 61) < 0.1
+                    v = envelope(12.34 - k * slot, 0.03, P["decay"] * (STAR_DECAY if star else 1))
+                    if v > out[0]:
+                        out = (v, star)
+            return out
+        for i in (0, 17, 130, 260):
+            v, star = own(i)
+            for d in (-2, -1, 1, 2):
+                if 0 <= i + d < n:
+                    nv, ns = own(i + d)
+                    k = (0.5 if abs(d) == 1 else 0.2) if ns else (0.3 if abs(d) == 1 else 0.0)
+                    if nv * k > v:
+                        v = nv * k
+            self.assertAlmostEqual(cols[i][0], min(1.0, v), places=9)
 
 
 class UnmappedRunTests(unittest.TestCase):
