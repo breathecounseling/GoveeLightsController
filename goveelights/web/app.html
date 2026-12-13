@@ -2233,7 +2233,7 @@ function smDrawCard(){
     box.appendChild(el) });
   const ch = d.changes, n = d.used.marks + d.used.measures + d.used.taps;
   $('smUse').innerHTML = !n ? `<p class="help">Nothing marked yet. Start with a run whose corners you can see best.</p>` : `
-    <p class="help">${ch.runs.length ? `<b>Use this map</b> moves the bulbs of ${esc(ch.runs.join(', '))}` : 'The map matches the house as it is now'}${ch.aspect ? `, sets the ${esc(d.aspect.run)} rows ${d.aspect.new.toFixed(2)} bulb spacings apart (pictures and words on it keep their shape)` : ''}${ch.zones.length ? `, and moves ${new Set(ch.zones.map(z => z.zone)).size} zone edges onto the corners you marked (${esc([...new Set(ch.zones.map(z => z.zone))].slice(0, 4).join(', '))}${new Set(ch.zones.map(z => z.zone)).size > 4 ? '…' : ''})` : ''}.</p>
+    <p class="help">${ch.runs.length ? `<b>Use this map</b> moves the bulbs of ${esc(ch.runs.join(', '))}` : 'The map matches the house as it is now'}${ch.aspect ? `, sets the ${esc(d.aspect.run)} rows ${d.aspect.new.toFixed(2)} bulb spacings apart (pictures and words on it keep their shape)` : ''}${ch.zones.length ? `, and moves the edges of ${new Set(ch.zones.map(z => z.zone)).size} zones onto the corners (${esc([...new Set(ch.zones.map(z => z.zone))].slice(0, 4).join(', '))}${new Set(ch.zones.map(z => z.zone)).size > 4 ? '…' : ''})` : ''}.</p>
     ${ch.zones.length ? `<label class="row"><input type="checkbox" id="smZones" checked> <span>Move zone edges with the corners (a look aimed at the Front gable then starts on its real corner)</span></label>` : ''}
     <div class="row"><button class="pri grow" ${ch.runs.length || ch.aspect || ch.zones.length ? '' : 'disabled'} onclick="smApply()">Use this map</button><button onclick="mapUndo()">Undo last</button></div>`;
 }
@@ -2340,7 +2340,7 @@ async function smMeasures(){
 function smPhoto(){
   const d = SM.data; if (!d) return;
   const el = h(`<div class="smm">
-    <p class="help" style="margin-top:0">Optional. A daytime photo from anywhere you can see some of the house, even through branches. Light a bulb with <b>Find corners</b>, then tap where that bulb is on the photo; or tap a corner you've marked. Three taps or more on the side facing you; the photo's proportions then count like a tape measure.</p>
+    <p class="help" style="margin-top:0">Optional. A daytime photo from anywhere you can see some of the house, even through branches or from off to one side. Light a bulb with <b>Find corners</b>, then tap where that bulb is on the photo; or tap a corner you've marked. Tap five or more, spread over the side facing you (corners at different heights work best). The app works out the photo's angle, so only what no camera angle could explain moves the house.</p>
     <label class="row" style="gap:8px"><span class="grow"><button style="width:100%;pointer-events:none">Choose a photo</button></span><input type="file" accept="image/*" id="smFile" style="position:absolute;opacity:0;width:1px"></label>
     <div id="smPh"></div>
     <div class="grp">Photos with taps</div><div id="smPhList"></div></div>`);
@@ -2376,7 +2376,7 @@ function smPhotoDraw(el){
     ${opts.length ? `<select id="smWhat">${opts.map((o, k) => `<option value="${k}">${esc(o.label)}</option>`).join('')}</select>` : '<p class="help" style="color:var(--warn)">Light a bulb with Find corners first (or mark a corner), then come back here.</p>'}
     <div class="smph" style="margin-top:8px"><canvas id="smPhC"></canvas></div>
     <div class="row" style="margin-top:8px"><button class="grow" data-a="undo">Remove last tap</button><button class="pri grow" data-a="save">Save taps</button></div>`;
-  const c = box.querySelector('#smPhC'), W = c.clientWidth || 320, H = Math.round(W * P.h / P.w), dpr = devicePixelRatio || 1;
+  const c = box.querySelector('#smPhC'), W = c.clientWidth || 320, H = Math.round(W * Math.max(1, P.h) / Math.max(1, P.w)), dpr = devicePixelRatio || 1;
   c.width = W * dpr; c.height = H * dpr; c.style.height = H + 'px';
   const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const paint = () => { g.drawImage(P.img, 0, 0, W, H);
@@ -2391,7 +2391,7 @@ function smPhotoDraw(el){
   box.querySelector('[data-a=undo]').onclick = () => { P.taps.pop(); paint() };
   box.querySelector('[data-a=save]').onclick = async () => {
     const r = await post('streetmap/photo', {id: P.id, w: P.w, h: P.h, taps: P.taps}); if (!r) return;
-    toast(P.taps.length >= 3 ? 'Saved: the photo counts in the map' : 'Saved: tap at least 3 points for the photo to count'); await smLoad(); smPhotoList(el) };
+    toast(P.taps.length >= 5 ? 'Saved: the photo counts in the map' : P.taps.length >= 3 ? 'Saved. Tap a few more: five or more tell the photo\'s angle apart from the shape' : 'Saved: tap at least 3 points for the photo to count'); await smLoad(); smPhotoList(el) };
 }
 /* load when the card scrolls into view (and again each time More opens) */
 if ($('smCard') && 'IntersectionObserver' in window)
