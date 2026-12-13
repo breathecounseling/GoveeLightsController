@@ -13,7 +13,7 @@
           "#ffffff"
         ],
         "bias": 0.5,
-        "drop_rate": 1.5,
+        "drop_rate": 3,
         "fill_time": 60,
         "prefill": 0.4,
         "seed": 1

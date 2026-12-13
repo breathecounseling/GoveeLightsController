@@ -5,22 +5,27 @@ synchronisation, travelling fronts, cascades) reads on a few hundred bulbs.
                    Tip's rows above it) is one pendulum: a soft bob of light swings across
                    its row, every row a little faster than the one below. The rows start as
                    a straight column up the centre of the gable, drift into a snake, braids
-                   and apparent chaos, and come back into one column every cycle, when the
-                   apex goes white and the rooflines flash. The gable outline ticks where
-                   each row's bob turns round. Every other bulb (the eaves away from the
-                   gable, the porch and garage line) is a pendulum keyed by its distance
-                   from the gable's centre line, so the long lines show mirror-symmetric
-                   bands that keep changing count and direction and all flash together at
-                   the realignment. Closed form: any moment can be drawn on its own.
+                   and apparent chaos, and come back into one column every cycle. The gable
+                   outline ticks where each row's bob turns round. Every other bulb (the
+                   eaves away from the gable, the porch and garage line) is a pendulum keyed
+                   by its distance from the gable's centre line, so the long lines show
+                   mirror-symmetric bands that keep changing count and direction; they
+                   brighten over the last quarter of each cycle, and at the realignment the
+                   apex goes white and a white release runs out along the eaves and along
+                   the lowest line from end to end (porch, garage, garage peak). Closed
+                   form: any moment can be drawn on its own.
     strings        Plucked strings. The top roofline (the eaves end to end, over both
                    gables) and the lowest line (porch, garage, garage peak) are two coupled
                    strings under the wave equation, with fixed ends. A pluck splits into two
                    packets that run along the roofline, reflect inverted off the ends
                    (amber comes back teal) and slowly hand their energy to the other string
-                   and back. The gable is the soundboard: its rows fill from the bottom with
-                   the strings' energy, shimmering with the string above them, and the apex
-                   flashes on a hard pluck. With music, strong beats pluck the top string
-                   under the apex.
+                   and back; small ripples stay dark so the packets read as crisp lines. The
+                   gable is the soundboard: a level meter whose rows fill from the bottom
+                   with the strings' energy (against what they have carried lately), a
+                   bright top line over steady rows in whichever colour has more of the top
+                   string's energy, and the apex flashes on a hard pluck. With music, strong
+                   beats pluck the top string under the apex. On the honeycomb alone (a
+                   Peak target) each row is a string.
     in_step        Fireflies falling in step. Every bulb is a firefly flashing at its own
                    rhythm (Kuramoto oscillators), coupled only to its neighbours along the
                    lines and on the honeycomb. The coupling rises, holds and lets go on a
@@ -34,21 +39,28 @@ synchronisation, travelling fronts, cascades) reads on a few hundred bulbs.
                    the owner's house the south end of the eaves) send fronts with slightly
                    different periods, so the place where they meet and annihilate walks
                    across the house; on the honeycomb the fronts climb as chevrons. A rare
-                   spark on the roofline starts a pair of fronts running apart. 'misfire'
+                   spark on the roofline starts a pair of fronts running apart. The beats
+                   quicken through a build-up (the far end's more, so its fronts push the
+                   meeting point towards the gable), then every bulb fires at once, the
+                   house flashes white and rests, and it starts again slowly. 'misfire'
                    adds flickers and stray fronts (the Halloween variant).
     galton         Galton board. The honeycomb is a real Galton board: every cell sits
                    midway between two cells of the row below. Balls of light drop from the
                    apex, bounce left or right at every row (the peg flashes), roll out along
-                   the eaves and pile up in bins of three bulbs either side of the gable, so
-                   the bell curve shows as brightness peaking at the gable. When a bin is
-                   full they all flash and pour down to the porch line as comets, and the
-                   board starts again.
+                   the eaves and pile up in bins of three bulbs from the gable's feet to
+                   both ends of the house (sized so the bell curve spans the roofline), so
+                   it shows as brightness peaking at the gable. The porch line glows
+                   brighter as the bins fill; when one is full they all flash, the pour runs
+                   down the gable outline, the bins empty along the porch line as comets,
+                   and the board starts again.
 
 All are @frame_effect generators. The geometry is found, never hard-coded: roofline chains
 (showpieces._roof_chains), the honeycomb (hexcanvas.true, Tip rows included), the gable's
 centre line and apex. A house without a zigzag still plays every one of them on its lines.
 Randomness comes from a random.Random seeded by 'seed' and kept in the layer's state, time
-only from ctx.clock, so the same frame times give the same frames. Colours are 0..1 before
+only from ctx.clock, so the same frame times give the same frames. The house, its graph and
+the Galton board are built once per layout (ctx.cache) and shared by a deep copy of the
+state (they define __deepcopy__), so an edit crossfade copies only the arrays. Colours are 0..1 before
 the output gamma (2.8): levels under ~0.25 read nearly black and are used for darkness.
 """
 from __future__ import annotations
@@ -93,6 +105,11 @@ def _dt(ctx) -> float:
 class House:
     """The target's structure: roofline chains (top first), the honeycomb (if any), the
     gable's centre line and apex, the gable outline and the bulb spacing."""
+
+    def __deepcopy__(self, memo):
+        """Built once from the layout and never changed afterwards: a copy of an effect's
+        memory (Scene.adopt_state(copy=True) during an edit crossfade) shares it."""
+        return self
 
     def __init__(self, L, idx):
         px = L.pixels
@@ -184,6 +201,11 @@ class Graph:
     """Neighbours on the house: consecutive bulbs along each line, honeycomb neighbours,
     and bridges where lines meet (zigzag row ends to the gable outline, line ends near
     another line). nb[k] = [(j, length in bulbs)], nodes in target order."""
+
+    def __deepcopy__(self, memo):
+        """Built once from the layout and never changed afterwards: a copy of an effect's
+        memory (Scene.adopt_state(copy=True) during an edit crossfade) shares it."""
+        return self
 
     def __init__(self, H: House):
         px = H.px
@@ -293,6 +315,10 @@ RAINBOW = ["#ff0000", "#ff5a00", "#ffb000", "#00ff30", "#00e0ff", "#0030ff", "#8
 PW_N0 = 20
 PW_SIGMA = 0.6
 PW_STEPS = (1.0, 1.5, 0.75)
+PW_BUILD = 0.25          # of a cycle: the long lines brighten towards the realignment over its last quarter
+PW_RELEASE = 0.5         # s each line bulb takes to fade from white after the release reaches it
+PW_SPREAD = 0.5          # s for the release to run out from the gable to the ends of the roofline
+PW_LOW_START, PW_LOW_RUN = 0.2, 1.0     # s: the release down to the lowest line, and along it
 
 
 def pw_cycle(te: float, T: float) -> tuple[int, float, float]:
@@ -317,6 +343,27 @@ def pw_bobs(H: House, tau: float, Tm: float) -> list[tuple[float, float]]:
     return out
 
 
+def pw_release_delays(H: House) -> dict:
+    """When the white release reaches each line bulb, in seconds after the realignment: out
+    from the gable along the top roofline (and any other line), and along the lowest line
+    from its end nearest the gable to its far end (on the owner's house: porch, garage,
+    garage peak)."""
+    px = H.px
+    out = {}
+    pool = list(H.lines) + list(H.outline)
+    far = max((abs(px[i].x - H.ax) for i in pool), default=1.0) or 1.0
+    for i in pool:
+        out[i] = PW_SPREAD * abs(px[i].x - H.ax) / far
+    if H.low is not None:
+        order = list(H.low.order)
+        if abs(px[order[-1]].x - H.ax) < abs(px[order[0]].x - H.ax):
+            order.reverse()
+        m = max(1, len(order) - 1)
+        for k, i in enumerate(order):
+            out[i] = PW_LOW_START + PW_LOW_RUN * k / m
+    return out
+
+
 def _pw_line_keys(H: House) -> tuple[dict, dict]:
     """Each line bulb's pendulum number counted from the gable's centre line out, and
     counted from the far end of the house in."""
@@ -332,15 +379,16 @@ def _pw_line_keys(H: House) -> tuple[dict, dict]:
     Param("cycle", "number", 60, "Realigns every (s)", 20, 120, 1,
           help="how long the rows take to come back into one column; the next cycles are 1.5x and 0.75x as long"),
     Param("trail", "number", 0.5, "Trail", 0, 1, 0.05, help="a short afterglow behind each swinging bob"),
-    Param("frame_level", "number", 0.6, "Rooflines brightness", 0, 1, 0.05,
+    Param("frame_level", "number", 0.9, "Rooflines brightness", 0, 1, 0.05,
           help="the eaves and the porch line, so the gable stays the centrepiece"),
     Param("start_at", "number", 8, "Start (s into the cycle)", 0, 120, 0.5,
           help="where in the cycle the scene opens; 0 opens on the aligned column"),
-    Param("seed", "int", 1, "Seed", 0, 9999, 1),
+    Param("seed", "int", 1, "Seed", 0, 9999, 1, help="turns which row gets which colour"),
 ], "A kinetic-sculpture pendulum wave on the front gable: each honeycomb row swings a bob of "
    "light, each a little faster than the row below, so the rows go from one column to a snake, "
-   "braids and apparent chaos and back into a column, when the apex goes white and the rooflines "
-   "flash. The gable outline ticks where the bobs turn; the eaves and porch line pulse in "
+   "braids and apparent chaos and back into a column. The rooflines brighten as the column "
+   "comes back; then the apex goes white and a white flash runs out along the eaves and down "
+   "the porch line to the garage peak. The gable outline ticks where the bobs turn; the eaves and porch line pulse in "
    "mirror-image bands around the gable. Target the whole house.", group="Physics")
 def pendulum_wave(t, ctx, P, st):
     H = house(ctx)
@@ -350,6 +398,8 @@ def pendulum_wave(t, ctx, P, st):
         return frame
     cols = P["colors"] or [WHITE]
     nc = len(cols)
+    off = (P["seed"] - 1) % nc
+    cols = cols[off:] + cols[:off]
     T = max(1.0, P["cycle"])
     te = t + P["start_at"]
     m, tau, Tm = pw_cycle(te, T)
@@ -360,6 +410,8 @@ def pendulum_wave(t, ctx, P, st):
     exp = math.exp
     # the rows: a Gaussian bob gliding between bulbs, with a short afterglow
     for k, (live, _, A) in enumerate(rows):
+        if A < 1e-6:                     # a row of one (the apex): it has nowhere to swing; it
+            continue                     # stays dark until the realignment turns it white
         col = cols[k % nc]
         x0 = bobs[k][0]
         past = []
@@ -390,8 +442,10 @@ def pendulum_wave(t, ctx, P, st):
                 continue
             b = min(side, key=lambda i: abs(px[i].y - y))
             _put(frame, b, lerp(cols[k % nc], WHITE, 0.4), (abs(s) - 0.97) / 0.03)
-    # the long lines: a pendulum per bulb, keyed by distance from the centre line
-    lvl = P["frame_level"] if rows else 1.0
+    # the long lines: a pendulum per bulb, keyed by distance from the centre line; they
+    # brighten over the last quarter of the cycle, building up to the realignment
+    a = max(0.0, 1.0 - (Tm - tau) / (PW_BUILD * Tm))
+    lvl = (P["frame_level"] if rows else 1.0) * (0.7 + 0.3 * a * a)
     if lvl > 0 and H.lines:
         key = ("pw_keys", id(H))
         if st.get("kkey") != key:
@@ -407,7 +461,7 @@ def pendulum_wave(t, ctx, P, st):
         for i, kl in keys.items():
             v = cos(w0 * (PW_N0 + kl))
             if v > 0.1:
-                v = v ** 6 * lvl
+                v = v * v * v * lvl
                 if v > 0.004:
                     frame[i] = _scale(lcol[st["keys"][0][i]], v)
     # alignment: the apex goes white, the lines and the outline flash
@@ -423,21 +477,25 @@ def pendulum_wave(t, ctx, P, st):
             a = max(a, 1.0 - rem / 0.3)
         for i in H.apex:
             _put(frame, i, WHITE, a)
-    if tau < 0.15:
-        f = 1.0 - tau / 0.15
-        for i in H.lines:
-            _put(frame, i, WHITE, f)
-        for i in H.outline:
-            _put(frame, i, WHITE, f)
-        if not rows:
+    # the release: white running out from the gable along the roofline, and down the lowest
+    # line from end to end, each bulb fading over half a second
+    if tau < PW_LOW_START + PW_LOW_RUN + PW_RELEASE:
+        if st.get("dkey") != id(H):
+            st["dkey"], st["delay"] = id(H), pw_release_delays(H)
+        for i, d in st["delay"].items():
+            u = tau - d
+            if 0 <= u < PW_RELEASE:
+                _put(frame, i, WHITE, 1.0 - u / PW_RELEASE)
+        if not rows and tau < PW_RELEASE:
             for i in H.apex:
-                _put(frame, i, WHITE, f)
+                _put(frame, i, WHITE, 1.0 - tau / PW_RELEASE)
     return frame
 
 
 # ====================================================================== plucked strings
 STR_C = 30.0            # wave speed (bulbs/s)
 STR_H = 0.9 / STR_C     # one step: the wave moves 0.9 bulb (Courant 0.9: stable with the coupling, barely dispersive)
+STR_FLOOR = 0.1         # displacement under which a bulb fades out (the wake and leftover ripples)
 
 
 class _String:
@@ -458,6 +516,11 @@ def _strings_setup(H: House):
     if len(chains) > 2:          # the top, then the lowest, then the next one down
         chains = [chains[0], chains[-1]] + chains[1:-1][:1]
     strs = [_String(list(p.order), [px[i].x for i in p.order]) for p in chains]
+    if not strs and H.rows:      # only the honeycomb (a Peak target): each row is a string
+        for live, _, _ in H.rows:
+            if len(live) >= 3:
+                cs = sorted(live, key=lambda c: px[c.i].x)
+                strs.append(_String([c.i for c in cs], [px[c.i].x for c in cs]))
     if not strs and H.loose:
         g = max(H.loose, key=len)
         if len(g) >= 4:
@@ -544,10 +607,11 @@ def strings_u(s, f: float) -> list[float]:
     Param("pos_color", "color", "#ffa000", "Up colour", help="the string displaced one way"),
     Param("neg_color", "color", "#00c8c8", "Down colour",
           help="the other way: a packet comes back off the end of a line in this colour"),
-    Param("pluck_every", "number", 5, "Pluck about every (s)", 1, 30, 0.5),
-    Param("damping", "number", 0.7, "Damping", 0, 4, 0.05, help="higher dies away sooner; 0.7 rings about 8 s"),
-    Param("coupling", "number", 0.35, "Coupling between strings", 0, 1, 0.05,
-          help="how fast a vibration hands itself to the other line and back"),
+    Param("pluck_every", "number", 3, "Pluck about every (s)", 1, 30, 0.5),
+    Param("ring", "number", 7, "Ring time (s)", 1, 30, 0.5,
+          help="how long a pluck keeps ringing before it has faded to about a third"),
+    Param("coupling", "number", 0.1, "How much the porch line answers", 0, 1, 0.05,
+          help="how strongly a vibration hands itself from one line to the other and back"),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
 ], "The top roofline and the porch line are two coupled strings: plucks run along them as "
    "packets of light, reflect inverted off the ends (amber comes back teal) and hand their energy "
@@ -566,6 +630,7 @@ def strings(t, ctx, P, st):
         st.clear()
         st["key"] = key
         st["strs"] = _strings_setup(H)
+        st["rows_are_strings"] = bool(st["strs"]) and not H.chains and bool(H.rows)
         st["rng"] = random.Random(P["seed"] * 7349 + 11)
         st["next"] = clock
         st["E"] = 0.0
@@ -577,7 +642,7 @@ def strings(t, ctx, P, st):
     if not strs:
         return frame
     every = max(1.0, P["pluck_every"])
-    gamma = max(0.0, P["damping"])
+    gamma = 2.0 / max(0.5, P["ring"])
     kappa = 120.0 * max(0.0, P["coupling"])
     ref = _pluck_energy(8.0, 1.6)
 
@@ -591,10 +656,10 @@ def strings(t, ctx, P, st):
         first = st.pop("first", False)
         si = 0 if (first or len(strs) == 1 or rng.random() < 0.7) else 1 + rng.randrange(len(strs) - 1)
         m = len(strs[si].u)
-        at = 4 + rng.random() * max(1.0, m - 9)
+        at = 4 + rng.random() * max(1.0, m - 9) if m >= 14 else (m - 1) / 2
         amp = (1.3 if first else 0.9 + 0.5 * rng.random()) * 1.6
         pluck(si, at, amp, amp > 1.15 * 1.6 or first)
-        st["next"] = max(clock + 0.5, st["next"] + every * (0.6 + 0.8 * rng.random()))
+        st["next"] = max(clock + 0.5, st["next"] + every * (0.8 + 0.4 * rng.random()))
         if st["next"] < clock:
             st["next"] = clock + every
     m = pulse(ctx, 0.2, False, ctx.beats)
@@ -610,34 +675,47 @@ def strings(t, ctx, P, st):
         for k, i in enumerate(s.order):
             u = uu[k]
             a = abs(u)
-            if a > 0.02:
-                frame[i] = _scale(pos if u > 0 else neg, min(1.0, a ** 0.8))
-    # the soundboard: the honeycomb fills with the energy, shimmering with the top string
+            if a > STR_FLOOR:           # small ripples stay dark, so the packets read as lines
+                k = min(1.0, (a - STR_FLOOR) / STR_FLOOR)
+                frame[i] = _scale(pos if u > 0 else neg, min(1.0, 1.5 * a ** 0.6) * k * k)
+    # the soundboard: the honeycomb fills from the bottom with the strings' energy, a bright top
+    # line over steady rows in the colour that has more of the top string's energy
     E = _strings_energy(strs)
     dt = _dt(ctx)
     st["E"] = E if E > st["E"] else st["E"] + (E - st["E"]) * (1 - math.exp(-dt / 0.3))
-    if H.rows:
-        top = strs[0]
-        mkey = ("smap", id(H))
-        if st.get("mkey") != mkey:
-            st["mkey"] = mkey
-            st["map"] = {c.i: min(range(len(top.x)), key=lambda k: abs(top.x[k] - c.pos[0]))
-                         for live, _, _ in H.rows for c in live}
-        cmap = st["map"]
-        level = min(1.0, math.sqrt(st["E"] / ref)) * len(H.rows)
+    if H.rows and not st.get("rows_are_strings"):
+        up = down = 0.0
+        for u in us[0]:
+            if u > 0:
+                up += u * u
+            else:
+                down += u * u
+        share = up / (up + down) if up + down > 1e-9 else 0.5
+        dom = st.get("dom", 0.5)
+        dom += (share - dom) * (1 - math.exp(-dt / 0.4))
+        st["dom"] = dom
+        side = st.get("side", 1)
+        if side > 0 and dom < 0.4:
+            side = -1
+        elif side < 0 and dom > 0.6:
+            side = 1
+        st["side"] = side
+        col = pos if side > 0 else neg
+        cap = lerp(col, WHITE, 0.35)
+        # measured against the energy the strings have carried lately, so the meter swings with
+        # each pluck and the ring-down whatever the settings (half full at the usual energy)
+        avg = max(0.5 * ref, st.get("Eavg", st["E"]))
+        avg += (st["E"] - avg) * (1 - math.exp(-dt / 12.0))
+        st["Eavg"] = avg
+        frac = min(1.0, max(0.0, 0.5 + 0.9 * (math.sqrt(st["E"] / avg) - 1.0)))
+        level = frac * len(H.rows)
         for r, (live, _, _) in enumerate(H.rows):
             f = min(1.0, level - r)
             if f <= 0:
                 break
-            topmost = level - r < 1.0             # the meter's top line: bright, paler
-            for c in live:
-                u = us[0][cmap[c.i]]
-                col = pos if u >= 0 else neg
-                b = (0.12 + 0.88 * min(1.0, 1.5 * abs(u))) * f
-                if topmost:
-                    col = lerp(col, WHITE, 0.35)
-                    b = max(b, 0.8 * f)
-                frame[c.i] = _scale(col, b)
+            c = _scale(cap, 0.9 * max(0.35, f)) if level - r <= 1.0 else _scale(col, 0.42)
+            for cell in live:
+                frame[cell.i] = c
     age = clock - st["flash"]
     if 0 <= age < 0.6:
         for i in H.apex:
@@ -719,8 +797,8 @@ class Kuramoto:
           help="the roof and gable; with two populations the porch line takes the second"),
     Param("sync_cycle", "number", 55, "Cycle (s)", 20, 240, 1,
           help="the pull to agree rises for about half of it, holds, then lets go so they drift apart"),
-    Param("spread", "number", 0.06, "Rhythm spread (Hz)", 0, 0.3, 0.01,
-          help="how different each firefly's own rhythm is (around 0.9 flashes a second)"),
+    Param("spread", "number", 0.06, "How different their rhythms are", 0, 0.3, 0.01,
+          help="the spread of each firefly's own rhythm, in flashes a second, around 0.9 a second"),
     Param("populations", "choice", "one", "Groups", options=["one", "two"],
           help="two: the porch line syncs among itself first, then finds the roof"),
     Param("start_at", "number", 30, "Start (s into the cycle)", 0, 240, 1,
@@ -835,19 +913,42 @@ class Excitable:
         return [k for k, f in enumerate(self.fired) if 0 <= t - f < EXCITED]
 
 
-def _periodic(t0, t1, period, phase):
-    if period <= 0:
-        return []
+SF_FASTEST = 1.2         # s: the apex's beat at the top of a build-up
+SF_FASTEST_FAR = 1.05    # s: the far end's: quicker (but still longer than a bulb's rest), and it
+                         # speeds up sooner, so over the second half its fronts win ground
+SF_CATCH_UP = 8.0        # s: after a longer gap the medium starts afresh instead of replaying it
+SF_PRIME = 6.0           # s simulated before the first frame, so fronts are already in flight
+
+
+def sf_squeeze(te: float, build: float, period: float, fastest: float = SF_FASTEST,
+               curve: float = 1.5) -> float:
+    """How much a beat is shortened te seconds into the build-up cycle: 1 at the start
+    of a cycle, falling to fastest / period at its end (along u ** curve)."""
+    if build <= 0 or period <= fastest:
+        return 1.0
+    u = (te % build) / build
+    return 1.0 - (1.0 - fastest / period) * u ** curve
+
+
+def sf_beats(t0: float, t1: float, phase: float, period: float, squeeze) -> tuple[list, float]:
+    """Pacemaker firings in (t0, t1]: a phase that runs at 1 / (period * squeeze(t)), firing
+    each time it reaches 1. Returns (times, phase at t1)."""
     out = []
-    n = math.ceil((t0 - phase) / period - 1e-9)
-    while True:
-        tt = phase + n * period
-        if tt > t1:
-            break
-        if tt > t0:
-            out.append(tt)
-        n += 1
-    return out
+    if period <= 0:
+        return out, phase
+    t = t0
+    while t < t1 - 1e-12:
+        h = min(0.05, t1 - t)
+        rate = 1.0 / (period * squeeze(t + h / 2))
+        need = (1.0 - phase) / rate
+        if need <= h:
+            t += max(0.0, need)
+            out.append(t)
+            phase = 0.0
+        else:
+            phase += h * rate
+            t += h
+    return out, phase
 
 
 @frame_effect("signal_fire", "Signal fire", [
@@ -857,6 +958,9 @@ def _periodic(t0, t1, period, phase):
     Param("period_top", "number", 2.6, "Apex beats every (s)", 0, 20, 0.1, help="0 = off"),
     Param("period_bottom", "number", 3.1, "Far end beats every (s)", 0, 20, 0.1,
           help="0 = off; a little different from the apex so where the fronts meet keeps moving"),
+    Param("build", "number", 40, "Builds to a flash every (s)", 0, 240, 1,
+          help="the beats quicken until the apex fires every 1.2 s, then the whole house flashes and "
+               "it starts again slowly; 0 = an even beat"),
     Param("misfire", "number", 0.0, "Misfires", 0, 1, 0.05,
           help="random single-bulb flickers and the odd stray front (spooky)"),
     Param("glow", "number", 0.0, "Resting glow", 0, 0.45, 0.01, help="the front colour, faintly, everywhere at rest"),
@@ -865,8 +969,10 @@ def _periodic(t0, t1, period, phase):
    "later and then must rest, so fronts of light run along the lines and climb the gable's "
    "honeycomb as chevrons. The apex and the far end of the house beat at slightly different "
    "rates, so the place where their fronts meet and annihilate walks across the house; now and "
-   "then a spark on the roofline sends a pair of fronts running apart. Target the whole house.",
-   group="Physics")
+   "then a spark on the roofline sends a pair of fronts running apart. The beats quicken, the "
+   "far end's fastest, so its fronts push the meeting point towards the gable, then the whole "
+   "house flashes and it starts again slowly. Target the "
+   "whole house.", group="Physics")
 def signal_fire(t, ctx, P, st):
     H = house(ctx)
     n = len(H.px)
@@ -875,39 +981,66 @@ def signal_fire(t, ctx, P, st):
         return frame
     clock = ctx.clock
     key = (id(H), P["seed"], P["speed"])
+    build = max(0.0, P["build"])
+    lead = 0.3 * build                               # the first flash comes 70% of a build-up in
+    pt, pb = P["period_top"], P["period_bottom"]
+
+    def squeeze(tt):
+        return sf_squeeze(tt + lead, build, pt)
+
+    def squeeze_far(tt):
+        return sf_squeeze(tt + lead, build, pb, SF_FASTEST_FAR, 1.0)
+
+    def prime(at):
+        st["ex"] = Excitable(st["ex"].G, P["speed"])
+        st["sim"] = at - SF_PRIME
+        st["spark"] = st["sim"] + 1.0 + st["rng"].expovariate(1 / 8.0)
+        st["stray"] = st["sim"] + 0.5
+        st["ph"] = [0.88, 0.65]
+        st["rel"] = NEVER
+
     if st.get("key") != key or clock < st.get("last", clock) - 0.5:
         st.clear()
         G = graph(ctx)
         st["key"] = key
         st["ex"] = Excitable(G, P["speed"])
         st["rng"] = random.Random(P["seed"] * 6151 + 29)
-        st["sim"] = clock - 6.0                     # primed: fronts already in flight
-        st["spark"] = st["sim"] + 1.0 + st["rng"].expovariate(1 / 8.0)
-        st["stray"] = st["sim"] + 0.5
         k_of = G.k_of
-        st["A"] = [k_of[i] for i in H.apex[:1]]
+        st["A"] = [k_of[i] for i in H.apex]          # every apex cell: mirror-symmetric fronts
         st["B"] = G.far_end(st["A"])
+        prime(clock)
+    elif clock - st["sim"] > SF_CATCH_UP:             # a long gap: start afresh, don't replay it
+        prime(clock)
     st["last"] = clock
     ex, rng = st["ex"], st["rng"]
     G = ex.G
     t0, t1 = st["sim"], clock
-    if t1 > t0:
+    while t1 > t0:
+        # stop at the next release (the top of a build-up) when it falls in this step
+        tb = (math.floor((t0 + lead) / build) + 1) * build - lead if build > 0 else math.inf
+        tend = min(t1, tb)
         src = []
-        for k in st["A"]:
-            src += [(tt, k) for tt in _periodic(t0, t1, P["period_top"], 0.3)]
-        for k in st["B"]:
-            src += [(tt, k) for tt in _periodic(t0, t1, P["period_bottom"], 1.1)]
-        while st["spark"] <= t1:
+        ta, st["ph"][0] = sf_beats(t0, tend, st["ph"][0], pt, squeeze)
+        tf, st["ph"][1] = sf_beats(t0, tend, st["ph"][1], pb, squeeze_far)
+        src += [(tt, k) for tt in ta for k in st["A"]]
+        src += [(tt, k) for tt in tf for k in st["B"]]
+        while st["spark"] <= tend:
             if st["spark"] > t0 and G.top:
                 src.append((st["spark"], G.top[rng.randrange(len(G.top))]))
             st["spark"] += 4.0 + rng.expovariate(1 / 8.0)
         mis = P["misfire"]
-        while st["stray"] <= t1:
+        while st["stray"] <= tend:
             if mis > 0 and st["stray"] > t0 and rng.random() < mis * 0.35:
                 src.append((st["stray"], rng.randrange(len(G.nodes))))
             st["stray"] += 1.0
-        ex.advance(t1, [src])
-        st["sim"] = t1
+        ex.advance(tend, [src])
+        if tend == tb:                                # the release: every bulb at once, then rest
+            ex.heap.clear()
+            ex.fired = [tb] * len(G.nodes)
+            st["rel"] = tb
+            st["ph"] = [1.0 - (RECOVER + 0.2) / pt if pt > 0 else 0.0, 0.3]
+        t0 = tend
+    st["sim"] = t1
     col, tail = P["color"], P["tail_color"]
     glow = P["glow"]
     base = _scale(col, glow) if glow > 0 else None
@@ -915,12 +1048,18 @@ def signal_fire(t, ctx, P, st):
     slot = math.floor(clock * 10)
     seed = P["seed"]
     exp = math.exp
+    ra = clock - st["rel"]
+    if 0 <= ra < 1.5:                                 # after a release: white, then the front colour fading
+        rc = lerp(WHITE, col, ra / 0.2) if ra < 0.2 else _scale(col, exp(-(ra - 0.2) / 0.3))
+        base = rc if base is None else (max(rc[0], base[0]), max(rc[1], base[1]), max(rc[2], base[2]))
     for k, i in enumerate(G.nodes):
         age = clock - ex.fired[k]
         if 0 <= age < EXCITED:
             c = lerp(WHITE, col, age / EXCITED)
         elif EXCITED <= age < RECOVER:
             c = _scale(tail, exp(-(age - EXCITED) / 0.25))
+            if base is not None:
+                c = (max(c[0], base[0]), max(c[1], base[1]), max(c[2], base[2]))
         else:
             c = base
         if mis > 0 and hash01(k, slot, seed) < mis * 0.012:
@@ -933,22 +1072,35 @@ def signal_fire(t, ctx, P, st):
 
 # ====================================================================== galton board
 GALTON_ROW_T = 0.19      # s per row: sqrt(2 * row gap / g) for the Peak's ~0.66 row gap
-ROLL_V = 18.0            # bulbs/s when a ball lands on the eaves; friction stops it at its bin
+ROLL_V = 25.0            # bulbs/s when a ball lands on the eaves; friction stops it at its bin
 POUR_V = 26.0            # bulbs/s for the pouring comets
 VIRTUAL_ROWS = 8         # a board drawn on the lines when there is no honeycomb
+MAX_BINS = 10            # per side
+SPAN_SIGMAS = 3.0        # the bins reach out to 3 standard deviations of where balls land
+MAX_BALLS = 14           # in the air or rolling at once
+OUTLINE_POUR = 0.6       # s for the pour to run down the gable outline before the bins empty
 
 
 class Board:
     """The Galton board on this house: the honeycomb's pegs (each cell's two children in
-    the row below), the apex the balls drop from, and the bins (three bulbs each) on the
-    flat roofline either side of the gable, mirrored about its centre line."""
+    the row below), the apex the balls drop from, and the bins (three bulbs each) along
+    the top roofline from the feet of the gable out towards both ends of the house,
+    mirrored about its centre line. Where a ball comes to rest is its last cell's column
+    plus a roll of -1..1 cells (triangular: the sum of two even spreads, so the bell curve
+    has no steps), and the bins are sized so 3 standard deviations of that reach the
+    outermost one: the bell curve covers the whole roofline."""
 
-    def __init__(self, H: House):
+    def __deepcopy__(self, memo):
+        """Built once from the layout and never changed afterwards: a copy of an effect's
+        memory (Scene.adopt_state(copy=True) during an edit crossfade) shares it."""
+        return self
+
+    def __init__(self, H: House, bias: float = 0.5):
         self.H = H
-        px = H.px
         self.children = {}
         self.cell = {}
         self.start = []
+        self.bottom = []
         if H.hc:
             live = {c.key: c for c in H.cells}
             self.cell = live
@@ -965,11 +1117,19 @@ class Board:
                 self.bins, self.chain = b, ch
                 break
         self.nb = min(len(v) for v in self.bins.values()) // 3 if self.bins else 0
-        self.nb = min(self.nb, 8)
+        self.nb = min(self.nb, MAX_BINS)
         self.sides = sorted(self.bins)
+        # bin width (in cells) from the spread of where balls leave the board
+        ends = self._ends(bias)
+        m2 = sum(p * x * x for (x, _), p in ends.items())
+        self.sigma = math.sqrt(m2 + 1.0 / 6.0)
+        self.width = SPAN_SIGMAS * self.sigma / max(1, self.nb)
 
     def _bins_on(self, ch):
-        px, ax = self.H.px, self.H.ax
+        """From each foot of the gable outward to the end of the chain (the gable outline
+        itself is skipped): the bulbs the bins sit on, nearest the gable first."""
+        ax = self.H.ax
+        outline = set(self.H.outline)
         ymin = min(ch.y)
         flat = [abs(y - ymin) < 0.35 for y in ch.y]
         n = len(ch.order)
@@ -984,10 +1144,10 @@ class Board:
             else:
                 step = -1 if k0 > 0 and (ch.x[k0 - 1] - ch.x[k0]) * s > 0 else 1
             k = k0
-            while 0 <= k < n and not flat[k]:
+            while 0 <= k < n and (not flat[k] or ch.order[k] in outline):
                 k += step
             got = []
-            while 0 <= k < n and flat[k] and (ch.x[k] - ax) * s > 0:
+            while 0 <= k < n and (ch.x[k] - ax) * s > 0:
                 got.append(ch.order[k])
                 k += step
             if len(got) >= 3:
@@ -997,44 +1157,10 @@ class Board:
     def bin_bulbs(self, s, j) -> list[int]:
         return self.bins[s][3 * j:3 * j + 3]
 
-    def drop(self, rng, bias: float) -> dict:
-        """One ball: {"path": [cell keys, one row down per step], "x": exit column,
-        "side", "j" (its bin), "both" (lands exactly on the centre line: counts both sides)}."""
-        if self.start:
-            key = self.start[rng.randrange(len(self.start))]
-            path = [key]
-            last = 0
-            while self.children.get(key):
-                kids = self.children[key]
-                if len(kids) == 1:
-                    key = kids[0]
-                else:
-                    key = kids[1] if rng.random() < bias else kids[0]
-                last = 1 if key[1] > path[-1][1] else -1
-                path.append(key)
-            x = self.cell[key].x
-        else:
-            path = []
-            x, last = 0.0, 0
-            for _ in range(VIRTUAL_ROWS):
-                last = 1 if rng.random() < bias else -1
-                x += 0.5 * last
-        side, j, both = self._bin_of(x, last)
-        return {"path": path, "x": x, "side": side, "j": j, "both": both}
-
-    def _bin_of(self, x: float, last: int) -> tuple[int, int, bool]:
-        both = abs(x) < 1e-9
-        side = (1 if x > 0 else -1) if not both else (last or 1)
-        if self.sides and side not in self.bins:
-            side = self.sides[0]
-        j = min(max(0, self.nb - 1), int(math.floor(abs(x) + 1e-9)))
-        return side, j, both and len(self.bins) == 2
-
-    def distribution(self, bias: float) -> dict:
-        """Expected increments per ball of each bin {(side, j): share}, exactly: the
-        probability of every way down the board (or the virtual rows)."""
-        out = {}
-        ends = {}                                    # (exit x, last step) -> probability
+    def _ends(self, bias: float) -> dict:
+        """{(exit column, last step): probability} over every way down the board (or the
+        virtual rows when there is no honeycomb)."""
+        ends = {}
         if self.start:
             layer = {}
             for k in self.start:
@@ -1059,16 +1185,65 @@ class Board:
                 for last, w in ((1, m / VIRTUAL_ROWS), (-1, 1 - m / VIRTUAL_ROWS)):
                     if w > 0:
                         ends[(x, last)] = ends.get((x, last), 0.0) + p * w
-        for (x, last), p in ends.items():
-            side, j, both = self._bin_of(x, last)
-            out[(side, j)] = out.get((side, j), 0.0) + p
-            if both:
-                out[(-side, j)] = out.get((-side, j), 0.0) + p
+        return ends
+
+    def drop(self, rng, bias: float) -> dict:
+        """One ball: {"path": [cell keys, one row down per step], "x": exit column, "e": where
+        it comes to rest (spread over its last cell), "side", "j" (its bin)}."""
+        if self.start:
+            key = self.start[rng.randrange(len(self.start))]
+            path = [key]
+            while self.children.get(key):
+                kids = self.children[key]
+                if len(kids) == 1:
+                    key = kids[0]
+                else:
+                    key = kids[1] if rng.random() < bias else kids[0]
+                path.append(key)
+            x = self.cell[key].x
+        else:
+            path = []
+            x = 0.0
+            for _ in range(VIRTUAL_ROWS):
+                x += 0.5 if rng.random() < bias else -0.5
+        e = x + rng.random() - rng.random()
+        side, j = self.bin_of(e)
+        return {"path": path, "x": x, "e": e, "side": side, "j": j}
+
+    def bin_of(self, e: float) -> tuple[int, int]:
+        side = 1 if e >= 0 else -1
+        if self.sides and side not in self.bins:
+            side = self.sides[0]
+        j = min(max(0, self.nb - 1), int(abs(e) / self.width)) if self.width > 0 else 0
+        return side, j
+
+    def distribution(self, bias: float) -> dict:
+        """Expected share of the balls in each bin {(side, j): share}, exactly: every way
+        down the board, each with its triangular roll."""
+        def F(u):                                    # the roll's cumulative distribution
+            if u <= -1:
+                return 0.0
+            if u >= 1:
+                return 1.0
+            return (u + 1) ** 2 / 2 if u < 0 else 1 - (1 - u) ** 2 / 2
+
+        out = {}
+        nb, w = max(1, self.nb), self.width
+        for (x, _), p in self._ends(bias).items():
+            for s in (-1, 1):
+                for j in range(nb):
+                    a, b = j * w, (j + 1) * w if j < nb - 1 else math.inf
+                    if s < 0:
+                        a, b = -b, -a
+                    ov = F(b - x) - F(a - x)
+                    if ov > 0:
+                        side = s if (not self.sides or s in self.bins) else self.sides[0]
+                        out[(side, j)] = out.get((side, j), 0.0) + p * ov
         return out
 
     def roll_path(self, d: dict) -> list[int]:
         """The bulbs a ball rolls over after it leaves the board, to its bin's middle."""
-        H, px = self.H, self.H.px
+        H = self.H
         s, j = d["side"], d["j"]
         out = []
         if d["path"]:
@@ -1093,11 +1268,20 @@ class Board:
         return out
 
 
+def _outline_halves(H: House) -> list[list[int]]:
+    """The gable outline as two runs from the apex down to each foot."""
+    if not H.outline:
+        return []
+    px = H.px
+    top = max(range(len(H.outline)), key=lambda k: (px[H.outline[k]].y, -abs(px[H.outline[k]].x - H.ax)))
+    return [H.outline[top::-1], H.outline[top:]]
+
+
 @frame_effect("galton", "Galton board", [
     Param("colors", "colors", ["#ffd890", "#ffa000", "#ffffff"], "Ball, bin low, bin high",
           help="the falling balls, then the bins from nearly empty to full"),
     Param("bias", "number", 0.5, "Lean", 0.2, 0.8, 0.01, help="0.5: fair pegs; higher leans the balls north"),
-    Param("drop_rate", "number", 1.5, "Balls per second", 0.3, 4, 0.1),
+    Param("drop_rate", "number", 3, "Balls per second", 0.3, 5, 0.1),
     Param("fill_time", "number", 60, "Fill time (s)", 15, 300, 5,
           help="about how long the bins take to fill before they pour out and start again"),
     Param("prefill", "number", 0.4, "Bins already filled at the start", 0, 0.95, 0.05,
@@ -1105,9 +1289,10 @@ class Board:
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
 ], "The front gable's honeycomb as a real Galton board: balls of light drop from the apex and "
    "bounce left or right at every row (each peg flashes), roll out along the eaves and pile up in "
-   "bins either side of the gable, so the bell curve shows as brightness peaking at the gable. "
-   "When a bin is full they all flash and pour down to the porch line as comets, and it starts "
-   "again. Target the whole house.", group="Physics")
+   "bins all the way to both ends of the house, so the bell curve shows as brightness peaking at "
+   "the gable. The porch line glows brighter as the bins fill; when one is full they all flash, "
+   "the pour runs down the gable outline and the bins empty along the porch line as comets, and "
+   "it starts again. Target the whole house.", group="Physics")
 def galton(t, ctx, P, st):
     H = house(ctx)
     n = len(H.px)
@@ -1122,7 +1307,10 @@ def galton(t, ctx, P, st):
     key = (id(H), P["seed"], round(bias, 3), rate, P["fill_time"])
     if st.get("key") != key or clock < st.get("last", clock) - 0.5:
         st.clear()
-        B = Board(H)
+        bkey = ("galton_board", _sig(ctx), round(bias, 3))
+        B = ctx.cache.get(bkey)
+        if B is None or B.H is not H:
+            B = ctx.cache[bkey] = Board(H, bias)
         st["key"] = key
         st["B"] = B
         st["rng"] = random.Random(P["seed"] * 3571 + 7)
@@ -1152,7 +1340,7 @@ def galton(t, ctx, P, st):
     # drop balls while filling
     if st["phase"] == "fill":
         while clock >= st["next"]:
-            if len(st["balls"]) < 6:
+            if len(st["balls"]) < MAX_BALLS:
                 d = B.drop(rng, bias)
                 d["t0"] = st["next"]
                 d["roll"] = B.roll_path(d)
@@ -1200,19 +1388,18 @@ def galton(t, ctx, P, st):
                 _put(frame, roll[k - 1], cball, 0.3 * (1 - f))
             keep.append(d)
             continue
-        # landed
-        sides = [d["side"], -d["side"]] if d["both"] else [d["side"]]
-        for s in sides:
-            kk = (s, d["j"])
-            h[kk] = h.get(kk, 0) + 1
-            st["land"][kk] = clock
+        kk = (d["side"], d["j"])                          # landed
+        h[kk] = h.get(kk, 0) + 1
+        st["land"][kk] = clock
     st["balls"] = keep
     if st["phase"] == "full" and not keep:
         st["phase"], st["pt"] = "flash", clock
     if st["phase"] == "flash" and clock - st["pt"] >= 0.5:
         st["phase"], st["pt"] = "pour", clock
-        st["pours"] = [(kk, v, clock + 0.3 * kk[1]) for kk, v in sorted(h.items()) if v > 0]
+        t0 = clock + OUTLINE_POUR
+        st["pours"] = [(kk, v, t0 + 0.3 * kk[1]) for kk, v in sorted(h.items()) if v > 0]
         st["poured"] += sum(h.values())
+        st["full"] = dict(h)
         for kk in h:
             h[kk] = 0
     # the bins
@@ -1229,7 +1416,7 @@ def galton(t, ctx, P, st):
             continue
         fr = min(1.0, v / Hmax)
         col = lerp(clo, chi, fr * fr)
-        lvl = max(0.25, fr)
+        lvl = max(0.25, math.sqrt(fr))                   # the tails of the bell still show
         la = clock - st["land"].get((s, j), NEVER)
         for q, i in enumerate(bulbs):
             b = lvl
@@ -1238,19 +1425,38 @@ def galton(t, ctx, P, st):
                 if q == 1:
                     _put(frame, i, WHITE, 1.0 - la / 0.35)
             _put(frame, i, col, b)
-    # the lowest line: a faint glow with what has poured, the garage peak with the overflow
+    # the lowest line glows brighter as the fullest bin nears the top (it knows the pour is
+    # coming); the garage peak above it a little brighter still
     low = st["low"]
     if low is not None and low is not B.chain:
-        g = 0.27 + 0.13 * min(1.0, st["poured"] / max(1.0, 2 * st["nfill"]))
+        if phase == "fill" or phase == "full":
+            full = min(1.0, max(h.values(), default=0) / Hmax)
+        elif phase == "flash":
+            full = 1.0
+        else:
+            full = max(0.0, 1.0 - (clock - st["pt"] - OUTLINE_POUR) / 1.5)
+        g = 0.35 + 0.4 * full ** 1.5
         for i in low.order:
             _put(frame, i, clo, g)
-        if st["poured"] > 0:
-            g2 = 0.3 + 0.15 * min(1.0, st["poured"] / max(1.0, st["nfill"]))
-            for i in st["peak"]:
-                _put(frame, i, chi, g2)
-    # pouring comets
+        gc = lerp(clo, chi, 0.25)
+        for i in st["peak"]:
+            _put(frame, i, gc, max(0.5, min(1.0, g + 0.15)))
+    # the pour: down the gable outline from the apex to its feet, then comets along the low line
     if phase == "pour":
         alive = False
+        tt0 = clock - st["pt"]
+        if tt0 < OUTLINE_POUR + 0.3:
+            alive = True
+            halves = _outline_halves(H)
+            for half in halves:
+                head = tt0 / OUTLINE_POUR * len(half)
+                for m in range(6):
+                    pos = int(head) - m
+                    if 0 <= pos < len(half):
+                        _put(frame, half[pos], WHITE if m == 0 else chi, 1.0 - m / 6)
+            if tt0 < 0.25:
+                for i in H.apex:
+                    _put(frame, i, WHITE, 1.0)
         if low is not None:
             order = low.order
             kmid = min(range(len(order)), key=lambda k: abs(low.x[k] - H.ax))
@@ -1259,10 +1465,14 @@ def galton(t, ctx, P, st):
                 tt = clock - t0
                 if tt < 0:
                     alive = True
+                    if s in B.bins and j < B.nb:          # still full until it pours
+                        for i in B.bin_bulbs(s, j):
+                            _put(frame, i, lerp(clo, chi, fr * fr), max(0.25, math.sqrt(fr)))
                     continue
                 if tt < 0.3:                          # in the air: the bin empties
-                    for i in B.bin_bulbs(s, j):
-                        _put(frame, i, lerp(clo, chi, fr), 1.0 - tt / 0.3)
+                    if s in B.bins and j < B.nb:
+                        for i in B.bin_bulbs(s, j):
+                            _put(frame, i, lerp(clo, chi, fr), 1.0 - tt / 0.3)
                     alive = True
                     continue
                 head = (tt - 0.3) * POUR_V

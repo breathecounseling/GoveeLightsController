@@ -19,7 +19,7 @@
         ],
         "cycle": 60,
         "trail": 0.5,
-        "frame_level": 0.6,
+        "frame_level": 0.9,
         "start_at": 8
       },
       "target": "all"
