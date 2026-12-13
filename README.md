@@ -91,6 +91,11 @@ roofline. After setup each box is a straight line. To get the real shape:
 * **Camera mapping** (More → *Map the bulbs with your camera*): the lights blink a code,
   you film them for about 30 seconds from the street, and the phone works out where every
   bulb is. Nothing is uploaded. Undo restores the previous shape.
+* **Map from the street** (More → *Map from the street (no camera)*): for a house with a
+  tree in the way. Light one bulb, step it along, tap which corner it's on; a few tape
+  measurements or taps on a daytime photo settle the gables. It shows how sure it is of
+  each part before you use it, and keeps whatever the camera already mapped. See
+  [docs/MAPPING.md](docs/MAPPING.md).
 * **Zones** are named parts of the house (for example *Porch* = bulbs 0-40 of *Roof*).
   Layers can target a run or a zone. A layout file can set zones, hidden bulbs and shapes
   in one go: see [`layouts/examples/gable-house.json`](layouts/examples/gable-house.json)

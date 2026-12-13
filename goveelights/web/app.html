@@ -88,6 +88,31 @@ section{display:none}section.on{display:block}
 .bcw .bcsw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .bcw .bcsw button{min-height:64px;font-weight:700;font-size:17px}
 .bcw .bcsw button.on{outline:3px solid var(--blue)}
+/* Map from the street */
+.sm button,.sm summary{min-height:44px}
+.smpv{display:block;width:100%;background:#040608;border:1px solid var(--line);border-radius:10px;margin:4px 0 6px}
+.smkey{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:var(--dim);margin-bottom:6px}
+.smkey i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:0}
+.smkey i.ring{border:1.5px solid #e2e8f0;background:none}
+.smsec{font-size:12.5px;margin:2px 0;display:flex;gap:6px;align-items:baseline}
+.smsec i{flex:none;width:9px;height:9px;border-radius:50%;display:inline-block}
+.smrun{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;background:var(--p2)}
+.smrun .row button{flex:1 1 140px}
+.smprob{color:var(--warn);font-size:12.5px;margin:4px 0}
+.smact{margin:6px 0}.smact button{flex:1 1 140px}
+.smw summary,.smm summary,.smm button,.smw button{min-height:44px}
+.smw .step{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.smw .step button{min-height:72px;font-size:21px;font-weight:800;padding:0}
+.smw .lm{display:flex;align-items:center;gap:8px;width:100%;text-align:left;min-height:56px;margin:5px 0;font-size:15px}
+.smw .lm span{flex:1}.smw .lm small{color:var(--dim);font-size:12.5px;white-space:nowrap}
+.smw .lm.done{border-color:#2f9e5a}.smw .lm.done small{color:var(--acc)}
+.smw .lm.near{outline:2px solid var(--blue)}
+.smw canvas{display:block;width:100%;background:#040608;border-radius:10px;margin:6px 0}
+.smm label{display:block;font-size:13.5px;margin:10px 0 4px}
+.smm .row input{flex:1}
+.smm .hint{font-size:12px;color:var(--dim);margin-top:3px}
+.smph{position:relative;touch-action:manipulation}
+.smph canvas{display:block;width:100%;border-radius:10px;background:#040608}
 /* Match the runs */
 .mt button,.mt summary{min-height:44px}
 .mtsw{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
@@ -576,7 +601,23 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
   <div class="card" id="mapCard">
     <h2>Map the bulbs with your camera</h2>
     <p class="help">Makes 2D effects (ripples, sweeps, pictures, fire rising) line up with the real roofline. The lights blink a code, you film them for ~25 seconds, and your phone works out where every bulb is. Nothing is uploaded.</p>
-    <div class="row"><button class="pri grow" onclick="mapWizard()">Start mapping</button><button onclick="post('map/undo').then(r=>r&&(toast(r.restored?'Previous layout restored':'Nothing to undo'), reloadLayout()))">Undo last</button></div>
+    <div class="row"><button class="pri grow" onclick="mapWizard()">Start mapping</button><button onclick="mapUndo()">Undo last</button></div>
+    <p class="help">A tree or the roof hides part of the house? Film what you can see and choose that part under <i>Apply to</i>, then do the rest with <b>Map from the street</b> below. Undo last steps back the last map of either kind.</p>
+  </div>
+  <div class="card sm" id="smCard">
+    <h2>Map from the street (no camera)</h2>
+    <p class="help">For when a tree is in the way. The house shows one bright bulb; step it with big buttons onto a corner you can see (a gable's foot, a peak, the end of the porch) and tap which corner it is. Bulbs are evenly spaced, so everything between two corners falls into place. Do one run, or one corner, at a time.</p>
+    <canvas id="smPv" class="smpv" aria-label="The house drawing: grey dots now, coloured dots with this map"></canvas>
+    <div class="smkey"><span><i style="background:var(--acc)"></i>spot on</span><span><i style="background:var(--warn)"></i>close</span><span><i style="background:#64748b"></i>a guess</span><span><i class="ring"></i>corner (filled: marked)</span></div>
+    <div id="smSum" class="help">Loading…</div>
+    <div id="smRuns"></div>
+    <div class="row wrap smact"><button class="grow" onclick="smMeasures()">Tape measurements</button><button class="grow" onclick="smPhoto()">Tap a photo</button></div>
+    <div id="smUse"></div>
+    <details class="smmore"><summary class="dim">Start over</summary>
+      <div class="row wrap"><button class="grow" onclick="smReset('marks')">Clear the marks</button><button class="grow" onclick="smReset('all')">Clear marks, tape and photos</button></div>
+      <button class="sm" style="width:100%;margin-top:6px" onclick="smReset('drawing')">Find the corners again from the house as it is drawn now</button>
+      <p class="help">The house on the lights only changes when you tap <b>Use this map</b>, and Undo last steps back.</p>
+    </details>
   </div>
   <div class="card mt" id="matchCard">
     <h2>Match the runs</h2>
@@ -777,7 +818,7 @@ document.querySelectorAll('#nav button').forEach(b => b.onclick = () => tabTo(b.
 function openSheet(title, body){ $('sheetTitle').textContent = title; const sb=$('sheetBody'); sb.innerHTML=''; if (typeof body === 'string') sb.innerHTML = body; else sb.appendChild(body); $('sheet').scrollTop=0; $('sheet').classList.add('on'); $('scrim').classList.add('on') }
 function closeSheet(){ $('sheet').classList.remove('on'); $('scrim').classList.remove('on') }
 // the sheet's own Done: on the bulb check it means "give the house back", not just "hide this"
-function sheetDone(){ if (document.getElementById('bcWalk') && BC) bcStop(); else if (document.getElementById('ctWiz') && CT && CT.test) ctStop(); else closeSheet() }
+function sheetDone(){ if (document.getElementById('smWalk') && SM.walk) smStop(); else if (document.getElementById('bcWalk') && BC) bcStop(); else if (document.getElementById('ctWiz') && CT && CT.test) ctStop(); else closeSheet() }
 function segTo(v){
   document.querySelectorAll('#showSeg button').forEach(x => x.classList.toggle('on', x.dataset.v===v));
   ['lists','shows','sched','live'].forEach(k => $('v-'+k).style.display = v===k ? '' : 'none');
@@ -895,7 +936,8 @@ async function refresh(){
   if (s.dim && s.dim < 0.99) b.push(`<div class="banner" style="background:#1e293b;border-color:var(--line)">Late-night dimming: ${Math.round(s.dim*100)}%</div>`);
   const sick = Object.entries(s.health||{}).filter(([,h]) => h.paused);
   if (sick.length) b.push(`<div class="banner">Self-healing paused for ${esc(sick.map(x=>x[0]).join(', '))}: its status keeps changing on its own. Worth a bug report (include the Diagnostics page).</div>`);
-  if (s.bulb_check) b.push(`<div class="banner">The bulb check is on the lights (${esc(s.bulb_check.name)}). <button class="sm" onclick="bcOpen()">Open</button> <button class="sm" onclick="bcStop()">Done</button></div>`);
+  if (s.bulb_check) b.push(s.bulb_check.purpose === 'street' ? `<div class="banner">Map from the street has one bulb lit (${esc(s.bulb_check.name)}). <button class="sm" onclick="smOpenWalk()">Open</button> <button class="sm" onclick="smStop()">Done</button></div>`
+    : `<div class="banner">The bulb check is on the lights (${esc(s.bulb_check.name)}). <button class="sm" onclick="bcOpen()">Open</button> <button class="sm" onclick="bcStop()">Done</button></div>`);
   if (s.mapping) b.push(`<div class="banner">The camera-mapping pattern is running. <button class="sm" onclick="post('map/stop').then(refresh)">Stop it</button></div>`);
   if (s.diag_active) b.push(`<div class="banner">Diagnostics paused the effects. <button class="sm" onclick="post('diag/exit').then(refresh)">Resume effects</button></div>`);
   if (!s.runs.length) b.push(`<div class="banner">No runs have a confirmed bulb count. Open <a href="/diag">diagnostics</a>.</div>`);
@@ -1818,7 +1860,7 @@ function drawTonight(){
 }
 /* Where each check's fix lives: [tab, Shows segment, an element inside the card to show]. */
 const JUMPS = {sched:['shows','sched','scEn'], showtimes:['shows','shows','stList'], shows:['shows','shows','shSel'], lists:['shows','lists','plSel'],
-  visitor:['shows','live','vEn'], weather:['shows','live','wEn'], game:['shows','live','gEn'], map:['more','','mapCard'], security:['more','','secCard'], devices:['more','','devInfo'], fourth:['more','','fourthCard'], colours:['more','','ctCard']};
+  visitor:['shows','live','vEn'], weather:['shows','live','wEn'], game:['shows','live','gEn'], map:['more','','mapCard'], street:['more','','smCard'], security:['more','','secCard'], devices:['more','','devInfo'], fourth:['more','','fourthCard'], colours:['more','','ctCard']};
 function jumpTo(j){
   if (j === 'house') return post('layout/house', {}).then(r => { if (!r) return;
     toast(r.changed && r.changed.length ? 'Added from the house layout: ' + r.changed.join(', ') : 'Nothing to add: check the light box names in Devices'); loadTonight() });
@@ -2138,6 +2180,224 @@ async function mapWizard(only){
   openSheet('Map with your camera', el);
 }
 
+// ------------------------------------------------------------- map from the street (no camera)
+/* More -> Map from the street: a bright marker bulb stepped onto corners, tape readings and photo taps,
+   fitted together on the server (goveelights/streetmap.py). The house changes only on "Use this map". */
+let SM = {data: null, walk: null, timer: 0, photo: null};
+const SM_INK = {good: '#4ade80', fair: '#fbbf24', rough: '#64748b'};
+async function mapUndo(){ const r = await post('map/undo'); if (r){ toast(r.restored ? 'Previous layout restored' : 'Nothing to undo'); reloadLayout(); smLoad() } }
+async function smLoad(){
+  const r = await get('streetmap').catch(() => null); if (!r) return null;
+  SM.data = r; SM.walk = r.walk; smDrawCard(); if (document.getElementById('smWalk')) smDrawWalk();
+  return r;
+}
+function smRun(mac){ return SM.data && SM.data.runs.find(r => r.mac === mac) }
+/* The house drawing: grey = where the bulbs are now, coloured = with this map (by how sure it is). */
+function smPaint(c, opt = {}){
+  const d = SM.data; if (!c || !d) return;
+  const runs = d.preview.runs.filter(r => !opt.only || r.mac === opt.only);
+  const all = runs.flatMap(r => opt.old === false ? r.new : [...r.old, ...r.new]); if (!all.length) return;
+  let x0 = Math.min(...all.map(p => p[0])), x1 = Math.max(...all.map(p => p[0])), y0 = Math.min(...all.map(p => p[1])), y1 = Math.max(...all.map(p => p[1]));
+  const dpr = devicePixelRatio || 1, W = c.clientWidth || 320, pad = 10;
+  const s = (W - 2 * pad) / Math.max(1, x1 - x0), H = Math.max(opt.minH || 70, Math.min(opt.maxH || 190, (y1 - y0) * s + 2 * pad));
+  const sy = Math.min(s, (H - 2 * pad) / Math.max(0.5, y1 - y0)), oy = (H - (y1 - y0) * sy) / 2;
+  c.width = W * dpr; c.height = H * dpr; c.style.height = H + 'px';
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const P = p => [pad + (p[0] - x0) * s, H - oy - (p[1] - y0) * sy], r = Math.max(1.4, Math.min(3.2, s * .32));
+  const grade = (mac, k) => { const q = d.sections.find(z => z.mac === mac && z.from <= k && k <= z.to); return q ? q.grade : 'rough' };
+  if (opt.old !== false) runs.forEach(run => run.old.forEach(p => { const [x, y] = P(p); g.fillStyle = '#2a3340'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill() }));
+  runs.forEach(run => run.new.forEach((p, j) => { const [x, y] = P(p); g.fillStyle = SM_INK[grade(run.mac, run.bulbs[j])]; g.beginPath(); g.arc(x, y, r * .8, 0, 7); g.fill() }));
+  d.runs.forEach(run => { if (opt.only && run.mac !== opt.only) return;
+    run.landmarks.forEach(l => { const p = d.preview.landmarks[l.id]; if (!p || !l.offer) return; const [x, y] = P(p);
+      g.strokeStyle = '#e2e8f0'; g.lineWidth = 1.3; g.beginPath(); g.arc(x, y, r + 2.4, 0, 7); g.stroke();
+      if (l.bulb != null){ g.fillStyle = '#e2e8f0'; g.beginPath(); g.arc(x, y, r * .9, 0, 7); g.fill() } }) });
+  if (opt.marker){ const run = runs.find(q => q.mac === opt.marker.mac); const j = run ? run.bulbs.indexOf(opt.marker.bulb) : -1;
+    if (j >= 0){ const [x, y] = P(run.new[j]); g.strokeStyle = '#ffffff'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, r + 6, 0, 7); g.stroke();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x, y, r * 1.2, 0, 7); g.fill() } }
+}
+function smDrawCard(){
+  const d = SM.data; if (!d || !$('smCard')) return;
+  smPaint($('smPv'));
+  const secs = d.sections, line = q => `<div class="smsec"><i style="background:${SM_INK[q.grade]}"></i><span><b>${esc(q.name)}</b> <span class="dim">· ${esc(q.say)}${q.source.includes('drawing only') ? '' : ' · by ' + esc(q.source.join(', '))}</span></span></div>`;
+  $('smSum').innerHTML = d.summary.map(t => `<div>${esc(t)}</div>`).join('') + (d.problems.length ? d.problems.map(t => `<div class="smprob">⚠ ${esc(t)}</div>`).join('') : '')
+    + (d.busy ? `<div class="smprob">${esc(d.busy)} is using the lights. Tap Done on it first.</div>` : '');
+  const box = $('smRuns'); box.innerHTML = '';
+  d.runs.forEach(run => {
+    const offered = run.landmarks.filter(l => l.offer), marked = offered.filter(l => l.bulb != null).length, mine = secs.filter(q => q.mac === run.mac);
+    const el = h(`<div class="smrun"><div class="row"><b class="grow">${esc(run.name)}</b><span class="dim">${run.nodrawing ? 'no drawing yet' : `${marked} of ${offered.length} corners marked`}</span></div>
+      ${run.nodrawing ? `<p class="help">This run sits on a placeholder line. Map it with the camera, or set where it hangs in Fourth run.</p>` : `
+      ${run.camera.length ? `<p class="help">The camera mapped bulbs ${run.camera.map(([a, b]) => `${a + 1}–${b + 1}`).join(', ')}: they stay where it put them.</p>` : ''}
+      <details><summary class="dim">How sure each part is</summary>${mine.map(line).join('')}</details>
+      <div class="row wrap"><button class="pri" data-a="walk">Find corners on ${esc(run.name)}</button></div>`}</div>`);
+    const b = el.querySelector('[data-a=walk]'); if (b) b.onclick = () => smWalkStart(run.mac);
+    box.appendChild(el) });
+  const ch = d.changes, n = d.used.marks + d.used.measures + d.used.taps;
+  $('smUse').innerHTML = !n ? `<p class="help">Nothing marked yet. Start with a run whose corners you can see best.</p>` : `
+    <p class="help">${ch.runs.length ? `<b>Use this map</b> moves the bulbs of ${esc(ch.runs.join(', '))}` : 'The map matches the house as it is now'}${ch.aspect ? `, sets the ${esc(d.aspect.run)} rows ${d.aspect.new.toFixed(2)} bulb spacings apart (pictures and words on it keep their shape)` : ''}${ch.zones.length ? `, and moves ${new Set(ch.zones.map(z => z.zone)).size} zone edges onto the corners you marked (${esc([...new Set(ch.zones.map(z => z.zone))].slice(0, 4).join(', '))}${new Set(ch.zones.map(z => z.zone)).size > 4 ? '…' : ''})` : ''}.</p>
+    ${ch.zones.length ? `<label class="row"><input type="checkbox" id="smZones" checked> <span>Move zone edges with the corners (a look aimed at the Front gable then starts on its real corner)</span></label>` : ''}
+    <div class="row"><button class="pri grow" ${ch.runs.length || ch.aspect || ch.zones.length ? '' : 'disabled'} onclick="smApply()">Use this map</button><button onclick="mapUndo()">Undo last</button></div>`;
+}
+async function smApply(){
+  const z = $('smZones') ? $('smZones').checked : true;
+  const r = await post('streetmap/apply', {zones: z}); if (!r) return;
+  toast(r.runs.length ? `Updated ${r.runs.join(', ')}` : 'Saved'); reloadLayout(); smLoad();
+}
+async function smReset(what){
+  const say = {marks: 'Clear every corner you marked? Tape and photos stay.', all: 'Clear the marks, the tape readings and the photo taps?',
+    drawing: 'Find the corners again from the house as it is drawn now (after a camera map, for example)? The marks are cleared.'}[what];
+  if (!confirm(say)) return;
+  if (await post('streetmap/reset', {what})){ toast('Cleared'); smLoad() }
+}
+// the marker walk -------------------------------------------------------
+async function smWalkStart(mac, at){
+  const run = smRun(mac); if (!run) return;
+  if (at == null){ const next = run.landmarks.find(l => l.offer && l.bulb == null); at = next ? next.guess : run.first }
+  const r = await post('streetmap/walk', {action: 'start', mac, at}); if (!r) return;
+  SM.walk = r.walk; smOpenWalk(); refresh();
+}
+function smOpenWalk(){
+  const el = h('<div class="bcw smw" id="smWalk"></div>');
+  openSheet('Map from the street', el);
+  if (!SM.walk && ST && ST.bulb_check && ST.bulb_check.purpose === 'street') SM.walk = ST.bulb_check;
+  if (SM.data) smDrawWalk(); else smLoad();
+  clearInterval(SM.timer);
+  SM.timer = setInterval(async () => {
+    if (!document.getElementById('smWalk') || !$('sheet').classList.contains('on')){ clearInterval(SM.timer); return }
+    await smLoad(); if (!SM.walk) clearInterval(SM.timer);
+  }, 6000);
+}
+async function smStep(body){
+  const r = await post('streetmap/walk', body);
+  if (r){ SM.walk = r.walk; smDrawWalk() } else smLoad();
+}
+async function smStop(){
+  await post('streetmap/walk', {action: 'stop'});
+  SM.walk = null; clearInterval(SM.timer); closeSheet(); toast('The house is back to what was playing'); refresh(); smLoad();
+}
+function smDrawWalk(){
+  const el = document.getElementById('smWalk'); if (!el) return;
+  const v = SM.walk, d = SM.data;
+  if (!v){ el.innerHTML = `<p class="big">Done</p><p class="help">The marker is off and the house is back to what was playing. Your marks are kept.</p><button class="pri wide" data-a="close">Close</button>`;
+    el.querySelector('[data-a=close]').onclick = closeSheet; return }
+  const run = d && smRun(v.mac); if (!run){ el.innerHTML = '<p class="help">Loading…</p>'; return }
+  const lms = run.landmarks.filter(l => l.offer);
+  const here = lms.find(l => l.bulb === v.bulb), next = lms.find(l => l.bulb == null && l.guess > v.bulb) || lms.find(l => l.bulb == null);
+  const near = lms.filter(l => l.bulb == null).sort((a, b) => Math.abs(a.guess - v.bulb) - Math.abs(b.guess - v.bulb))[0];
+  const notes = run.notes.filter(n => n[1]);
+  el.innerHTML = `<div class="dim">${esc(run.name)} · bulb ${v.step} of ${v.steps} you can see</div>
+    <div class="big">Bulb ${bn(v.bulb)}</div>
+    <p class="help">The bright white bulb on the house. Its neighbours glow dim; corners you've marked glow green.${v.dead_here ? ' <b style="color:var(--warn)">This bulb is marked broken, so it stays dark: its two neighbours glow orange either side of it.</b>' : ''}</p>
+    <canvas id="smWpv" aria-label="Where this map puts the bright bulb"></canvas>
+    <div class="step"><button data-by="-10">−10</button><button data-by="-1">−1</button><button data-by="1">+1</button><button data-by="10">+10</button></div>
+    ${next ? `<button class="wide" data-a="next">Jump to the next corner's guess (bulb ${bn(next.guess)})</button>` : ''}
+    <div class="grp" style="text-align:left">Is the bright bulb on one of these?</div>
+    <div id="smLms"></div>
+    ${notes.length ? `<p class="help">Your notes from diagnostics: ${notes.map(n => `bulb ${bn(n[0])} “${esc(n[1])}”`).join(', ')}</p>` : ''}
+    <details style="text-align:left"><summary class="dim">Type a bulb number</summary><div class="row"><input type="number" inputmode="numeric" min="1" max="${run.count}" id="smGo" placeholder="Bulb, e.g. 31"><button data-a="go">Light it</button></div><p class="help">Bulb 1 is the one next to the box.</p></details>
+    <button class="wide pri" data-a="done">Done: give the house back</button>
+    <p class="help" style="text-align:center">Gives the house back by itself after ${Math.max(1, Math.round((v.left || 240) / 60))} min without a tap.</p>`;
+  smPaint(el.querySelector('#smWpv'), {only: v.mac, old: false, marker: {mac: v.mac, bulb: v.bulb}, minH: 60, maxH: 150});
+  const list = el.querySelector('#smLms');
+  lms.forEach(l => {
+    const b = h(`<button class="lm ${l.bulb != null ? 'done' : ''} ${l === near && !here ? 'near' : ''}"><span>${esc(l.name)}</span><small>${l.bulb != null ? '✓ bulb ' + bn(l.bulb) : 'guess ' + bn(l.guess)}</small></button>`);
+    b.onclick = () => smMark(l, v);
+    list.appendChild(b);
+    if (l.bulb != null){ const c = h(`<button class="sm ghost" style="width:100%;margin-top:-4px">Clear this mark</button>`); c.onclick = () => smClear(l); list.appendChild(c) }
+  });
+  el.querySelectorAll('[data-by]').forEach(b => b.onclick = () => smStep({action: 'step', by: +b.dataset.by}));
+  const on = (a, f) => { const b = el.querySelector(`[data-a=${a}]`); if (b) b.onclick = f };
+  on('next', () => smStep({action: 'goto', at: next.guess}));
+  on('go', () => { const k = +el.querySelector('#smGo').value; if (k >= 1 && k <= run.count) smStep({action: 'goto', at: k - 1}); else toast(`Type a bulb from 1 to ${run.count}`) });
+  on('done', smStop);
+}
+async function smMark(l, v){
+  if (l.bulb === v.bulb) return toast(`${l.name} is bulb ${bn(v.bulb)} already`);
+  if (l.bulb != null && !confirm(`${l.name} is marked at bulb ${bn(l.bulb)}. Move it to bulb ${bn(v.bulb)}?`)) return;
+  const r = await post('streetmap/mark', {landmark: l.id}); if (!r) return;
+  toast(`${l.name}: bulb ${bn(v.bulb)}`); smLoad();
+}
+async function smClear(l){ if (await post('streetmap/mark', {landmark: l.id, clear: true})){ toast('Cleared'); smLoad() } }
+// tape measurements ------------------------------------------------------
+async function smMeasures(){
+  const d = SM.data || await smLoad(); if (!d) return;
+  const row = m => `<div><label for="smM_${esc(m.id)}">${esc(m.name)}</label><div class="row"><input type="text" id="smM_${esc(m.id)}" data-id="${esc(m.id)}" value="${esc(m.text)}" placeholder="${m.kind === 'pitch' ? 'e.g. 10 in' : 'e.g. 24\' 6&quot;'}" autocomplete="off"></div>
+    ${m.model ? `<div class="hint">${m.text ? 'The map makes it' : 'The map guesses'} ${esc(m.model)}</div>` : ''}</div>`;
+  const top = d.measures.filter(m => m.top), rest = d.measures.filter(m => !m.top);
+  const el = h(`<div class="smm">
+    <p class="help" style="margin-top:0">Optional. A few tape readings make the proportions true where nothing else can (how tall a gable is, how far apart the zigzag's rows are). Feet and inches (24' 6"), decimal feet (24.5) or metres (7.5 m). Leave blank what you can't reach; measure along the lights.</p>
+    ${top.map(row).join('')}${rest.length ? `<details><summary class="dim">More measurements</summary>${rest.map(row).join('')}</details>` : ''}
+    ${d.spacing ? `<p class="help">Bulb spacing works out to <b>${esc(d.spacing)}</b>.</p>` : ''}
+    <button class="pri" style="width:100%;margin-top:12px" data-a="save">Save</button></div>`);
+  el.querySelector('[data-a=save]').onclick = async () => {
+    const values = {}; el.querySelectorAll('[data-id]').forEach(i => values[i.dataset.id] = i.value.trim());
+    const r = await post('streetmap/measures', {values}); if (!r) return;
+    if (r.unreadable.length){ toast(`Couldn't read ${r.unreadable.length}: write it like 24' 6" or 7.5 m`, 3000);
+      r.unreadable.forEach(id => { const i = el.querySelector(`[data-id="${CSS.escape(id)}"]`); if (i) i.style.borderColor = 'var(--bad)' }); return }
+    toast('Saved'); closeSheet(); smLoad() };
+  openSheet('Tape measurements', el);
+}
+// photo taps ---------------------------------------------------------------
+function smPhoto(){
+  const d = SM.data; if (!d) return;
+  const el = h(`<div class="smm">
+    <p class="help" style="margin-top:0">Optional. A daytime photo from anywhere you can see some of the house, even through branches. Light a bulb with <b>Find corners</b>, then tap where that bulb is on the photo; or tap a corner you've marked. Three taps or more on the side facing you; the photo's proportions then count like a tape measure.</p>
+    <label class="row" style="gap:8px"><span class="grow"><button style="width:100%;pointer-events:none">Choose a photo</button></span><input type="file" accept="image/*" id="smFile" style="position:absolute;opacity:0;width:1px"></label>
+    <div id="smPh"></div>
+    <div class="grp">Photos with taps</div><div id="smPhList"></div></div>`);
+  const inp = el.querySelector('#smFile'); inp.closest('label').onclick = () => inp.click();
+  inp.onchange = () => inp.files[0] && smPhotoLoad(inp.files[0], el);
+  smPhotoList(el);
+  openSheet('Tap a photo', el);
+  if (SM.photo) smPhotoDraw(el);
+}
+function smPhotoList(el){
+  const box = el.querySelector('#smPhList'), ph = SM.data.photos || [];
+  box.innerHTML = ph.length ? '' : '<p class="help">None yet.</p>';
+  ph.forEach(p => { const b = h(`<div class="row" style="margin:4px 0"><span class="grow">${esc(p.id.split('|')[0])} <span class="dim">· ${p.taps.length} taps</span></span><button class="sm bad">Remove</button></div>`);
+    b.querySelector('button').onclick = async () => { if (!confirm('Remove this photo and its taps?')) return;
+      if (await post('streetmap/photo', {id: p.id, taps: []})){ await smLoad(); smPhotoList(el); if (SM.photo && SM.photo.id === p.id) SM.photo.taps = [] } };
+    box.appendChild(b) });
+}
+function smPhotoLoad(file, el){
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    const id = `${file.name.slice(0, 24)}|${img.naturalWidth}x${img.naturalHeight}`;
+    const old = (SM.data.photos || []).find(p => p.id === id);
+    SM.photo = {id, img, w: img.naturalWidth, h: img.naturalHeight, taps: old ? old.taps.map(t => t.slice()) : []};
+    smPhotoDraw(el) };
+  img.onerror = () => toast("Couldn't open that photo");
+  img.src = url;
+}
+function smPhotoDraw(el){
+  const P = SM.photo, d = SM.data, box = el.querySelector('#smPh'); if (!P || !box) return;
+  const w = SM.walk, marked = d.runs.flatMap(r => r.landmarks.filter(l => l.bulb != null).map(l => ({mac: r.mac, bulb: l.bulb, label: l.name})));
+  const opts = [...(w ? [{mac: w.mac, bulb: w.bulb, label: `The bright bulb: ${w.name} bulb ${bn(w.bulb)}`}] : []), ...marked];
+  box.innerHTML = `<div class="grp">What will you tap?</div>
+    ${opts.length ? `<select id="smWhat">${opts.map((o, k) => `<option value="${k}">${esc(o.label)}</option>`).join('')}</select>` : '<p class="help" style="color:var(--warn)">Light a bulb with Find corners first (or mark a corner), then come back here.</p>'}
+    <div class="smph" style="margin-top:8px"><canvas id="smPhC"></canvas></div>
+    <div class="row" style="margin-top:8px"><button class="grow" data-a="undo">Remove last tap</button><button class="pri grow" data-a="save">Save taps</button></div>`;
+  const c = box.querySelector('#smPhC'), W = c.clientWidth || 320, H = Math.round(W * P.h / P.w), dpr = devicePixelRatio || 1;
+  c.width = W * dpr; c.height = H * dpr; c.style.height = H + 'px';
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const paint = () => { g.drawImage(P.img, 0, 0, W, H);
+    P.taps.forEach(t => { const x = t[2] * W / P.w, y = t[3] * H / P.h; g.strokeStyle = '#000'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 7, 0, 7); g.stroke();
+      g.strokeStyle = '#4ade80'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 7, 0, 7); g.stroke();
+      const run = smRun(t[0]); g.font = '600 11px system-ui'; g.fillStyle = '#000'; g.fillText(`${run ? run.name : ''} ${bn(t[1])}`, x + 10, y + 4); g.fillStyle = '#fff'; g.fillText(`${run ? run.name : ''} ${bn(t[1])}`, x + 9, y + 3) }) };
+  paint();
+  c.onclick = e => { if (!opts.length) return toast('Light a bulb with Find corners first');
+    const o = opts[+box.querySelector('#smWhat').value || 0], b = c.getBoundingClientRect();
+    const x = (e.clientX - b.left) * P.w / b.width, y = (e.clientY - b.top) * P.h / b.height;
+    P.taps = P.taps.filter(t => !(t[0] === o.mac && t[1] === o.bulb)).concat([[o.mac, o.bulb, Math.round(x * 10) / 10, Math.round(y * 10) / 10]]); paint() };
+  box.querySelector('[data-a=undo]').onclick = () => { P.taps.pop(); paint() };
+  box.querySelector('[data-a=save]').onclick = async () => {
+    const r = await post('streetmap/photo', {id: P.id, w: P.w, h: P.h, taps: P.taps}); if (!r) return;
+    toast(P.taps.length >= 3 ? 'Saved: the photo counts in the map' : 'Saved: tap at least 3 points for the photo to count'); await smLoad(); smPhotoList(el) };
+}
+/* load when the card scrolls into view (and again each time More opens) */
+if ($('smCard') && 'IntersectionObserver' in window)
+  new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) smLoad() }).observe($('smCard'));
+document.querySelectorAll('#nav button').forEach(b => b.addEventListener('click', () => { if (b.dataset.t === 'more' && SM.data) smLoad() }));
+
 // ------------------------------------------------------------- live: events, game day, weather
 let EXTRAS = {};
 async function loadExtras(){ EXTRAS = await get('extras'); if (!EXTRAS.shows || typeof EXTRAS.shows !== 'object') EXTRAS.shows = {}; EXTRAS.events ||= []; drawEvents(); drawGame(); drawWeather(); shSelect(); drawVisitor();
@@ -2428,6 +2688,7 @@ async function bcStop(){
   BC = null; clearInterval(bcTimer); closeSheet(); toast('The house is back to what was playing'); refresh(); loadBulbs(); reloadLayout();
 }
 function bcOpen(){
+  if (ST && ST.bulb_check && ST.bulb_check.purpose === 'street') return smOpenWalk();     // the street map's marker, not a bulb check
   const el = h('<div class="bcw" id="bcWalk"></div>');
   openSheet('Bulb check', el);
   if (!BC && ST && ST.bulb_check) BC = ST.bulb_check;     // a second phone that never opened More: the status poll knows
