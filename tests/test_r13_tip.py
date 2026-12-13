@@ -264,8 +264,8 @@ TIP_GOLDEN = {
     "valentines-hearts": "00fe0db6867c034b", "warm-white": "e253164cd9245bb6", "winter-elegance": "4255ee8d325042c5",
     "winter-sparkle": "4256ee9c4b9c1025",
     # r16 light-craft
-    "gallery-evening": "497f0fba43a6c646", "gallery-after-dusk": "497f0fba43a6c646", "hour-chimes": "3cab51a36857a830",
-    "resonance": "a29504db132a575e", "searchlights": "e6499fdb0529258e", "searchlight-party": "6e89333585a3ab1e",
+    "gallery-evening": "6c0d127e54cf0ea3", "gallery-after-dusk": "fc937a08cd3ae91c", "hour-chimes": "28a91817b6121cb3",
+    "resonance": "a8c267ded2fe74bb", "searchlights": "f25f2c57809fbfa9", "searchlight-party": "c3d9eb363f3c9134",
 }
 TIP_SAME = {"apex-ripples", "candy-cane", "champagne-fizz", "christmas-twinkle", "comets",
     "falling-waves", "festive-glitter", "fill-the-peak", "glitter-ball", "golden-shimmer",
@@ -276,9 +276,7 @@ TIP_SAME = {"apex-ripples", "candy-cane", "champagne-fizz", "christmas-twinkle",
     "summer-evening", "summer-fireflies", "text-give-thanks-letters", "text-go-broncos-letters", "text-happy-new-year-letters",
     "text-merry-christmas-letters", "text-scoreboard-letters", "text-give-thanks", "text-go-broncos",
     "text-happy-new-year", "text-merry-christmas", "text-scoreboard", "text-touchdown",
-    "warm-white", "winter-elegance", "winter-sparkle",
-    # r16 light-craft
-    "searchlights", "searchlight-party"}
+    "warm-white", "winter-elegance", "winter-sparkle"}
 
 
 @unittest.skipUnless(HAS_OWNER, "the owner's layout is not in this copy")
