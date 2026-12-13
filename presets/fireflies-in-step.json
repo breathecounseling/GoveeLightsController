@@ -1,0 +1,23 @@
+{
+  "name": "Fireflies falling in step",
+  "tags": [
+    "Ambient"
+  ],
+  "layers": [
+    {
+      "effect": "in_step",
+      "params": {
+        "colors": [
+          "#b0ff10",
+          "#ffc000"
+        ],
+        "sync_cycle": 55,
+        "spread": 0.06,
+        "populations": "one",
+        "start_at": 30,
+        "seed": 1
+      },
+      "target": "all"
+    }
+  ]
+}

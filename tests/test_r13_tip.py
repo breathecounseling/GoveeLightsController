@@ -295,6 +295,9 @@ TIP_GOLDEN = {
     # r16 house-relay
     "fuse-on-warm-white": "a5e1e88b978404bc", "lit-fuse": "9c4e40b551e31246", "peal-of-bells": "25c339c2840ac4b0",
     "poured-christmas": "085aaed60601f0f9", "poured-colour": "153e524499dba06a",
+    # r16 house-physics
+    "fireflies-in-step": "2eb7f6f7dc32aca7", "galton-board": "ca70969d5981332b", "haunted-wiring": "87a2e5c1a33f51dd",
+    "pendulum-wave": "842e530256d9869c", "plucked-strings": "f2a48ed4a5e185d0", "signal-fire": "91ff599ee8e3b197",
 }
 TIP_SAME = {"apex-ripples", "candy-cane", "champagne-fizz", "christmas-twinkle", "comets",
     "falling-waves", "festive-glitter", "fill-the-peak", "glitter-ball", "golden-shimmer",

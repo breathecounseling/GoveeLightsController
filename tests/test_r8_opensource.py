@@ -353,6 +353,9 @@ GOLDEN = {
     # r16 house-relay
     "fuse-on-warm-white": "971a63c9365e96e2", "lit-fuse": "107289baedc89fc5", "peal-of-bells": "32c87b10bf7f902d",
     "poured-christmas": "40863a00c16cb077", "poured-colour": "324fb037f727baa7",
+    # r16 house-physics
+    "fireflies-in-step": "8e476819602af567", "galton-board": "73288e429b63dc60", "haunted-wiring": "3263d6f168d2e9de",
+    "pendulum-wave": "0dc6112a9d61be60", "plucked-strings": "b3c71800ef572c2c", "signal-fire": "d92978a0842e6dba",
 }
 
 

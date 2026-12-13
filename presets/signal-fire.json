@@ -1,0 +1,21 @@
+{
+  "name": "Signal fire",
+  "tags": [
+    "Party"
+  ],
+  "layers": [
+    {
+      "effect": "signal_fire",
+      "params": {
+        "color": "#2a6cff",
+        "tail_color": "#3000a0",
+        "speed": 18,
+        "period_top": 2.6,
+        "period_bottom": 3.1,
+        "misfire": 0,
+        "seed": 1
+      },
+      "target": "all"
+    }
+  ]
+}
