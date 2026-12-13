@@ -356,6 +356,9 @@ GOLDEN = {
     # r16 house-physics
     "fireflies-in-step": "8e476819602af567", "galton-board": "73288e429b63dc60", "haunted-wiring": "3263d6f168d2e9de",
     "pendulum-wave": "0dc6112a9d61be60", "plucked-strings": "b3c71800ef572c2c", "signal-fire": "d92978a0842e6dba",
+    # r16 light-craft
+    "gallery-evening": "976bd3a8b263dc2a", "gallery-after-dusk": "b37bc90614c66da4", "hour-chimes": "f28e8887a426e4de",
+    "resonance": "f9510487b73337f6", "searchlights": "093aec91617b6c80", "searchlight-party": "c861a2c87f82bcf7",
 }
 
 

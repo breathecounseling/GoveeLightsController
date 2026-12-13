@@ -1,0 +1,7 @@
+{
+  "name": "Searchlight party",
+  "tags": ["Party"],
+  "layers": [
+    {"effect": "searchlights", "params": {"beams": 4, "colors": ["#ff00c0", "#00e0ff", "#ffa000", "#20ff40"], "cross_color": "#ffffff", "base_color": "#10004a", "speed": 1.4, "converge_every": 12, "seed": 21}, "target": "all"}
+  ]
+}

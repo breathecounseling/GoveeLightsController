@@ -1,0 +1,7 @@
+{
+  "name": "Hour chimes",
+  "tags": ["Ambient"],
+  "layers": [
+    {"effect": "chimes", "params": {"quarters": true, "colors": ["#ffffff", "#ffb030"]}, "target": "all"}
+  ]
+}

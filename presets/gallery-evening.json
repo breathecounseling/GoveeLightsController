@@ -1,0 +1,7 @@
+{
+  "name": "Gallery evening",
+  "tags": ["Ambient"],
+  "layers": [
+    {"effect": "gallery", "params": {"glint_every": 65, "seed": 11}, "target": "all"}
+  ]
+}

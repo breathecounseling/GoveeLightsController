@@ -298,6 +298,9 @@ TIP_GOLDEN = {
     # r16 house-physics
     "fireflies-in-step": "2eb7f6f7dc32aca7", "galton-board": "ca70969d5981332b", "haunted-wiring": "87a2e5c1a33f51dd",
     "pendulum-wave": "842e530256d9869c", "plucked-strings": "f2a48ed4a5e185d0", "signal-fire": "91ff599ee8e3b197",
+    # r16 light-craft
+    "gallery-evening": "6c0d127e54cf0ea3", "gallery-after-dusk": "fc937a08cd3ae91c", "hour-chimes": "28a91817b6121cb3",
+    "resonance": "a8c267ded2fe74bb", "searchlights": "f25f2c57809fbfa9", "searchlight-party": "c3d9eb363f3c9134",
 }
 TIP_SAME = {"apex-ripples", "candy-cane", "champagne-fizz", "christmas-twinkle", "comets",
     "falling-waves", "festive-glitter", "fill-the-peak", "glitter-ball", "golden-shimmer",
