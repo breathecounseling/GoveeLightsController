@@ -1,0 +1,7 @@
+{
+  "name": "Searchlights",
+  "tags": ["Holiday", "New Year"],
+  "layers": [
+    {"effect": "searchlights", "params": {"beams": 4, "colors": ["#e8f0ff"], "cross_color": "#ffb020", "base_color": "#000a4a", "converge_every": 12}, "target": "all"}
+  ]
+}

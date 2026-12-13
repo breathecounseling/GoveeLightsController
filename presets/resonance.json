@@ -1,0 +1,7 @@
+{
+  "name": "Resonance",
+  "tags": ["Ambient"],
+  "layers": [
+    {"effect": "resonance", "params": {"colors": ["#2040ff", "#a000ff", "#fff0d0"], "chord_every": 20}, "target": "all"}
+  ]
+}
