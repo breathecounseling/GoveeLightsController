@@ -2365,6 +2365,9 @@ class Controller:
         house and one plain-words verdict per box (outhealth.py)."""
         e = self.engine
         oh = self.outhealth
+        # Status checks count while they are recent: at least 10 minutes, or three heal
+        # intervals if it was set slower (an old miss must not keep a box red forever).
+        oh.poll_window_s = max(outhealth.POLL_WINDOW_S, 3 * float(self.ecfg.get("heal_interval", 20.0) or 20.0))
         gov = e.governor.state(e.fps)
         pace = oh.pacing()
         lvl, say = outhealth.pacing_verdict(pace, e.fps, gov, e.live)
@@ -2415,7 +2418,8 @@ class Controller:
             lines.append(f"  [{b['level']}] {b['say']}")
             det = [f"{b['kind']}{' ' + b['sku'] if b['sku'] else ''}", f"IP {b['ip']}"]
             if b["kind"] != "cloud":
-                det.append(f"last minute: {b['sent']} frames sent, {b['skipped']} unchanged, {b['errors']} errors")
+                det.append(f"last minute: {b['sent']} frames sent, {b['skipped']} unchanged, {b['errors']} errors"
+                           + (f", {b['rejected']} refused" if b["rejected"] else ""))
             if b["polls"]:
                 det.append(f"status checks: {b['answered']}/{b['polls']} answered"
                            + (f", {b['latency_ms']} ms average, {b['latency_max_ms']} ms slowest" if b["latency_ms"] is not None else ""))
@@ -2424,6 +2428,8 @@ class Controller:
             det.append(f"re-taken {b['reasserts_15min']}x in 15 min")
             if b["last_error"]:
                 det.append(f"last error: {b['last_error']}")
+            if b.get("last_reject"):
+                det.append(f"last refused frame: {b['last_reject']}")
             lines.append("      " + "; ".join(det))
         lines.append("")
         lines.append("Runs (bulbs lit / on the box, broken marks, colour order, calibration):")

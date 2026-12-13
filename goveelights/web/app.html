@@ -2807,13 +2807,13 @@ async function matchCal(body){
 const LB = {step: null};
 const LB_STEPS = [
   {sw:'gold', t:'Colours right?', p:'Every run should show the same deep orange. A run that looks pink or pale has its red, green and blue in a different order: tap "Colours look wrong?" just below, and come back here when it is done.', nb:[]},
-  {sw:'warm', t:'Same brightness', p:'From where people stop, make every run look equally bright. The Eaves face the street and the Accent points down, so the Eaves usually look brightest: bring the brightest run down rather than the others up (a run at full can\'t go higher).',
+  {sw:'warm', t:'Same brightness', p:'From where people stop, make every run look equally bright. Runs whose bulbs face the street usually look brighter than ones that point down or away: bring the brightest run down rather than the others up (a run at full can\'t go higher).',
    nb:[['brighter','A bit brighter'],['dimmer','A bit dimmer']]},
   {sw:'cool', t:'Same white', p:'Pick the run whose white looks right and match the others to it: a bluish run gets "A bit warmer", a yellowish one "A bit cooler".',
    nb:[['warmer','A bit warmer'],['cooler','A bit cooler']]},
   {sw:'soft', t:'Soft colours', p:'A soft, half-bright white. Full colours can match while soft ones don\'t: a run that looks washed out or chalky gets "Looks washed out", one that looks murky or too dark "Looks too dark".',
    nb:[['deeper','Looks washed out'],['lighter','Looks too dark']]},
-  {sw:'dim', t:'Dim end', p:'Every run fades slowly to off and back. Watch the bottom of the fade: a run that flickers or sparkles there gets "Flickers when dim" until it fades out steadily. Every run shimmers? Switch off "Smooth dim fades" under Output instead.',
+  {sw:'dim', t:'Dim end', p:'Every run fades slowly to off and back. Watch the bottom of the fade: a run that flickers or sparkles there gets "Flickers when dim" until it fades out steadily (each tap also trims the faintest glow a little, so stop as soon as it is steady). Every run shimmers? Switch off "Smooth dim fades" under Output instead.',
    nb:[['steadier','Flickers when dim'],['smoother','Smoother again']]},
 ];
 function lbNudges(c){
@@ -2866,11 +2866,26 @@ function drawOH(o){
     return `<div class="ohb"><span class="ohd ${b.level}"></span><div><b>${esc(b.say)}</b><small>${esc(d.join(' · ') || (b.sku ? b.sku : ''))}</small></div></div>`;
   }).join('');
   if ($('ohBoxes')._h !== bh) $('ohBoxes').innerHTML = $('ohBoxes')._h = bh;
+  ohRepFetch();
+}
+/* The report is fetched ahead (every 30 s while More is open), so "Copy diagnostics report"
+   copies straight from the tap: on plain http:// the clipboard API is off and phones drop
+   the tap's right to copy once the page has waited on the network. */
+const OH_REP = {t: '', at: 0, busy: false};
+async function ohRepFetch(force){
+  if (OH_REP.busy || (!force && (!$('s-more').classList.contains('on') || Date.now() - OH_REP.at < 30000))) return OH_REP.t;
+  OH_REP.busy = true;
+  try { const r = await fetch('/api/report'); if (r.ok && !authFail(r)) { OH_REP.t = await r.text(); OH_REP.at = Date.now() } }
+  catch (e) {} finally { OH_REP.busy = false }
+  return OH_REP.t;
 }
 async function copyReport(){
-  const r = await fetch('/api/report').catch(() => null);
-  if (!r || authFail(r) || !r.ok) { toast('Could not make the report'); return }
-  const t = await r.text();
+  let t = Date.now() - OH_REP.at < 60000 ? OH_REP.t : '';
+  if (!t) {
+    const r = await fetch('/api/report').catch(() => null);
+    if (!r || authFail(r) || !r.ok) { toast('Could not make the report'); return }
+    t = await r.text(); OH_REP.t = t; OH_REP.at = Date.now();
+  }
   const show = () => { $('ohRepBox').innerHTML = '<textarea id="ohRep" readonly></textarea><p class="help">Selected: use your phone\'s Copy.</p>';
     const a = $('ohRep'); a.value = t; a.focus(); a.select(); try { if (document.execCommand('copy')) toast('Copied') } catch (e) {} };
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(() => { toast('Copied: paste it into a message'); $('ohRepBox').innerHTML = '' }, show);
@@ -2915,7 +2930,7 @@ function drawMatch(force){
         ${['Red','Green','Blue'].map((n,k) => knob(n,'gain',k,0.2,1,0.01,c.gain[k],pc)).join('')}
         ${knob('Mid-tones','gamma',0,0.6,1.6,0.05,c.gamma,v => (+v).toFixed(2))}
         ${knob('Far end','fade',0,0,0.4,0.01,c.fade,v => +v ? pc(v) : 'off')}
-        ${knob('Dim floor','floor',0,0,24,1,c.floor || 0,v => +v ? String(+v) : 'off')}
+        ${knob('Dim floor','floor',0,0,16,1,c.floor || 0,v => +v ? String(+v) : 'off')}
         <p class="help">Far end looks dimmer than the start? Slide "Far end" up a little: the start of the run dims gently to match the far end. Mid-tones: higher makes soft colours deeper on this run only. Dim floor: the dimmest level this run shows steadily; raise it if the run flickers at the bottom of a fade.</p>
         <button data-n="reset" style="width:100%">Reset ${esc(r.name)}</button>
       </details></div>`);

@@ -87,6 +87,66 @@ class Counting(unittest.TestCase):
             h.poll("A", True, 10)
         self.assertEqual(h.box("A")["polls"], outhealth.POLLS_KEPT)      # the last 10 minutes only
 
+    def test_old_status_checks_expire(self):
+        """Polling stops (Self-healing off, lights off, diagnostics, mapping): two misses
+        from an hour ago must not keep the box red."""
+        c = Clock()
+        h = outhealth.OutputHealth(clock=c)
+        h.poll("A", True, 30)
+        h.poll("A", False)
+        h.poll("A", False)
+        self.assertEqual(outhealth.verdict("Accent", h.box("A"), True)[0], "bad")
+        c.t += 3600
+        b = h.box("A")
+        self.assertEqual((b["polls"], b["answered"], b["missed_in_a_row"], b["latency_ms"]), (0, 0, 0, None))
+        self.assertEqual(outhealth.verdict("Accent", b, True)[0], "good")
+        self.assertEqual(outhealth.verdict("Accent", b, False)[0], "idle")
+        h.poll_window_s = 7200                           # a slow heal interval keeps them longer
+        self.assertEqual(h.box("A")["missed_in_a_row"], 2)
+
+    def test_lights_off_is_idle_even_after_missed_checks(self):
+        c = Clock()
+        h = outhealth.OutputHealth(clock=c)
+        h.poll("A", False)
+        h.poll("A", False)
+        self.assertEqual(outhealth.verdict("Accent", h.box("A"), False)[0], "idle")
+
+    def test_a_rejected_frame_clears_once_frames_go_out_again(self):
+        c = Clock()
+        h = outhealth.OutputHealth(clock=c)
+        h.rejected("A", "razer frame needs 1..255 colours")
+        b = h.box("A")
+        self.assertEqual(b["rejected"], 1)
+        lvl, say = outhealth.verdict("Accent", b, True)
+        self.assertEqual(lvl, "bad")
+        self.assertIn("refuses our frames (razer frame", say)
+        h.sent("A")                                      # bulb count fixed: frames flow again
+        lvl, say = outhealth.verdict("Accent", h.box("A"), True)
+        self.assertEqual((lvl, say), ("good", "Accent: smooth"))
+
+    def test_a_network_error_is_not_called_a_rejected_frame(self):
+        c = Clock()
+        h = outhealth.OutputHealth(clock=c)
+        h.rejected("A", "razer frame needs 1..255 colours")
+        h.sent("A")
+        h.error("A", "Network is unreachable")
+        lvl, say = outhealth.verdict("Accent", h.box("A"), True)
+        self.assertEqual(lvl, "bad")
+        self.assertIn("sending fails (Network is unreachable)", say)
+        self.assertNotIn("refuses", say)
+        h.rejected("A", "razer frame needs 1..255 colours")
+        self.assertIn("refuses our frames (razer frame", outhealth.verdict("Accent", h.box("A"), True)[1])
+
+    def test_rejected_frames_count_in_the_last_minute(self):
+        c = Clock()
+        h = outhealth.OutputHealth(clock=c)
+        for _ in range(3):
+            h.rejected("A", "too many colours")
+        self.assertEqual(h.box("A")["rejected"], 3)
+        c.t += 90
+        self.assertEqual(h.box("A")["rejected"], 0)
+        self.assertNotEqual(outhealth.verdict("Accent", h.box("A"), True)[0], "bad")
+
     def test_a_signal_field_is_kept_if_a_box_sends_one(self):
         h = outhealth.OutputHealth()
         h.poll("A", True, 20, status={"onOff": 1, "brightness": 100})
@@ -139,7 +199,7 @@ class Verdicts(unittest.TestCase):
 
     def test_send_errors_and_rejected_frames(self):
         self.assertEqual(self.v(errors=3, last_error="No route to host")[0], "bad")
-        lvl, say = self.v(rejected=1, last_error="razer frame needs 1..255 colours")
+        lvl, say = self.v(rejected=1, last_reject="razer frame needs 1..255 colours")
         self.assertEqual(lvl, "bad")
         self.assertIn("bulb count", say)
 
@@ -452,7 +512,7 @@ class DimFloor(unittest.TestCase):
         self.assertEqual(calibrate.read(dev)["floor"], 4)
         calibrate.write(dev, dict(calibrate.IDENTITY))
         self.assertNotIn("calibration", dev)
-        self.assertEqual(calibrate.read({"calibration": {"floor": 99}})["floor"], 24)
+        self.assertEqual(calibrate.read({"calibration": {"floor": 99}})["floor"], 16)
         self.assertEqual(calibrate.read({"calibration": {"floor": "x"}})["floor"], 0)
 
     def test_from_config(self):
@@ -467,7 +527,7 @@ class NewNudges(unittest.TestCase):
 
     def test_floor_and_soft_colour_nudges(self):
         self.assertEqual(calibrate.nudge(self.cals(), "A", "steadier")["A"]["floor"], 2)
-        self.assertEqual(calibrate.nudge(self.cals(floor=24), "A", "steadier")["A"]["floor"], 24)
+        self.assertEqual(calibrate.nudge(self.cals(floor=16), "A", "steadier")["A"]["floor"], 16)
         self.assertEqual(calibrate.nudge(self.cals(floor=2), "A", "smoother")["A"]["floor"], 0)
         self.assertEqual(calibrate.nudge(self.cals(), "A", "smoother")["A"]["floor"], 0)
         self.assertEqual(calibrate.nudge(self.cals(), "A", "deeper")["A"]["gamma"], 1.05)

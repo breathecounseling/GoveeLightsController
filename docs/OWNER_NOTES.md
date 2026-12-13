@@ -133,7 +133,10 @@ so tonight's show would look very slightly different: mark bulbs after Thanksgiv
   runs, **Make it look its best**: five steps from the street (colours, brightness, white,
   soft colours, dim end). The Eaves point at the street and the Accent points down, so
   expect step 2 to bring the Eaves down a little. Frames now leave on the beat (every
-  50.0 ms ±0.1 ms on a desktop) and all four boxes get each frame within ~0.1 ms.
+  50.0 ms ±0.1 ms on a desktop) and this computer sends each frame to all four boxes
+  within ~0.1 ms (Wi-Fi adds its own delay on top). A box's status-check misses count
+  for 10 minutes only, and "refuses our frames" clears as soon as frames go out again,
+  so a red dot means something is wrong now. The dim floor tops out at 16 of 255.
 * Open-source prep: neutral defaults for new installs with the one-time migration above,
   target aliases, first-run setup, example layout, docs and `tools/export_public.py`.
 

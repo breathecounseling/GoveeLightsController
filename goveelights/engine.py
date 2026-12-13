@@ -67,7 +67,8 @@ def to_device_frames(layout: Layout, colors: list[Color], gamma: float = 1.0,
 def calibrated_preview(layout: Layout, colors: list[Color]) -> list[Color]:
     """The colours with each run's calibration (brightness, gain, far-end fade, run gamma)
     applied as the boxes get them, but still linear (no global gamma), for the preview.
-    The same list when no run is calibrated."""
+    The same list when no run is calibrated. The dim floor is left out: it only changes
+    levels a few steps above off, which the phone's preview can't show anyway."""
     mult, rgam = calibrate.pixel_gains(layout)
     if mult is None and rgam is None:
         return colors

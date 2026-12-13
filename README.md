@@ -129,15 +129,17 @@ that step needs on each run:
 
 1. *Colours right?* (gold): a run that looks pink or pale goes through **Colours look
    wrong?** below.
-2. *Same brightness* (warm white): the Eaves face the street and the Accent points down,
-   so the Eaves usually look brightest; bring the brightest run down rather than the
-   others up.
+2. *Same brightness* (warm white): runs whose bulbs face the street usually look
+   brighter than ones that point down or away; bring the brightest run down rather than
+   the others up.
 3. *Same white* (cool white): **A bit warmer / cooler** until the whites match.
 4. *Soft colours* (a half-bright white): **Looks washed out / Looks too dark** sets that
    run's mid-tones (its own gamma on top of the global one).
 5. *Dim end* (a slow fade to off and back): **Flickers when dim** raises that run's *dim
    floor*: below it a bulb is either off or at the floor, steady, never the alternating
    levels of "Smooth dim fades" that some boxes show as flicker at the very bottom.
+   Each tap also trims the faintest glow (below half the floor goes off), so stop as soon
+   as the fade is steady; the floor goes up to 16 of 255.
 
 The settings are kept per run in the config (`"calibration": {"brightness", "gain":
 [r, g, b], "gamma", "fade", "floor"}` under the box; `floor` only when set) and apply to every look, show and picture at

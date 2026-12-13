@@ -8,7 +8,7 @@ carry a calibration in its config entry:
                     "gain": [1.0, 0.95, 0.85],  # 0.4..1   per-channel red, green, blue (white point)
                     "gamma": 1.0,               # 0.6..1.6 this run's mid-tones (1 = off)
                     "fade": 0.0,                # 0..0.4   far-end fade compensation (0 = off)
-                    "floor": 0}                 # 0..24    dimmest steady level (0 = off; see below)
+                    "floor": 0}                 # 0..16    dimmest steady level (0 = off; see below)
 
 It is applied at the output stage (engine.to_device_frames: after rendering and the
 global brightness / late-night dim, before the frame is sent), so every effect, show and
@@ -46,7 +46,7 @@ BRIGHT = (0.3, 1.0)
 GAIN = (0.4, 1.0)
 GAMMA = (0.6, 1.6)
 FADE = (0.0, 0.4)
-FLOOR = (0, 24)
+FLOOR = (0, 16)          # 16 of 255 is about 6%: higher is a visible jump from off
 STEP_FLOOR = 2
 STEP_GAMMA = 0.05
 STEP_BRIGHT = 0.05
@@ -273,7 +273,7 @@ def pixel_gains(layout) -> tuple[list | None, list | None]:
 
 
 def pixel_floors(layout) -> list | None:
-    """Per visible pixel (virtual order): its run's dim floor (0..24), or None when no run
+    """Per visible pixel (virtual order): its run's dim floor (0..16), or None when no run
     has one. Cached with pixel_gains."""
     pixel_gains(layout)
     return layout._cal_cache[3]

@@ -51,7 +51,7 @@ class Run:
     bright: float = 1.0                  # per-run brightness scale (calibrate.py)
     rgamma: float = 1.0                  # per-run extra gamma (1 = off)
     fade: float = 0.0                    # far-end fade compensation (0 = off)
-    floor: int = 0                       # dimmest steady output level, 0..24 (0 = off; calibrate.py)
+    floor: int = 0                       # dimmest steady output level, 0..16 (0 = off; calibrate.py)
     role: str | None = None              # a run added later says what it is (peak, roofline, porch, accent)
     guess: bool = False                  # geometry is a placeholder until camera mapping measures it
     follows: str | None = None           # opt-in: a run or zone it copies when a scene leaves it dark

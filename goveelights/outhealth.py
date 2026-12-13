@@ -30,6 +30,9 @@ from collections import deque
 
 WINDOW_S = 60.0              # "in the last minute"
 POLLS_KEPT = 30              # status polls remembered per box (every 20 s: the last 10 minutes)
+POLL_WINDOW_S = 600.0        # ... and only while they are this recent (the controller widens it to
+                             # three heal intervals): when polling stops (Self-healing off, lights
+                             # off, diagnostics, mapping) old misses must not keep a box red
 ROUNDS_KEPT = 1200           # send rounds remembered (a minute at 20 fps)
 SIGNAL_KEYS = ("rssi", "wifiRssi", "wifi_rssi", "signal", "wifiSignal")
 
@@ -73,16 +76,16 @@ def signal_of(status: dict | None):
 
 
 class _Box:
-    __slots__ = ("secs", "polls", "last_error", "last_error_t", "last_sent", "signal", "rejected")
+    __slots__ = ("secs", "polls", "last_error", "last_error_t", "last_sent", "signal", "last_reject")
 
     def __init__(self):
-        self.secs: deque = deque()          # [second, sent, skipped, errors] per second with traffic
+        self.secs: deque = deque()          # [second, sent, skipped, errors, rejected] per second with traffic
         self.polls: deque = deque(maxlen=POLLS_KEPT)   # (time, answered, latency_ms, needed_retry)
         self.last_error = ""
         self.last_error_t = 0.0
         self.last_sent = 0.0
         self.signal = None
-        self.rejected = 0
+        self.last_reject = ""               # why the protocol refused the last frame; cleared by a frame that went out
 
 
 class OutputHealth:
@@ -92,6 +95,7 @@ class OutputHealth:
         self.boxes: dict[str, _Box] = {}
         self.rounds: deque = deque(maxlen=ROUNDS_KEPT)   # (perf time of the send, spread ms, late)
         self.paced_at = None                              # the deadline of the last round (render-ahead)
+        self.poll_window_s = POLL_WINDOW_S
 
     # ------------------------------------------------------------ recording
     def _box(self, mac: str) -> _Box:
@@ -104,7 +108,7 @@ class OutputHealth:
         sec = int(now)
         if b.secs and b.secs[-1][0] == sec:
             return b.secs[-1]
-        row = [sec, 0, 0, 0]
+        row = [sec, 0, 0, 0, 0]
         b.secs.append(row)
         while b.secs and b.secs[0][0] < sec - WINDOW_S:
             b.secs.popleft()
@@ -116,6 +120,7 @@ class OutputHealth:
             b = self._box(mac)
             self._bucket(b, now)[1] += 1
             b.last_sent = now
+            b.last_reject = ""                   # frames go out again (e.g. the bulb count was fixed)
 
     def skipped(self, mac: str):
         with self.lock:
@@ -131,8 +136,8 @@ class OutputHealth:
     def rejected(self, mac: str, what: str):
         with self.lock:
             b = self._box(mac)
-            b.rejected += 1
-            b.last_error, b.last_error_t = str(what)[:120], self.clock()
+            self._bucket(b, self.clock())[4] += 1
+            b.last_reject = str(what)[:120]
 
     def poll(self, mac: str, answered: bool, latency_ms=None, retried: bool = False, status: dict | None = None):
         with self.lock:
@@ -178,11 +183,13 @@ class OutputHealth:
             if b is None:
                 return {"sent": 0, "skipped": 0, "errors": 0, "rejected": 0, "polls": 0, "answered": 0,
                         "latency_ms": None, "latency_max_ms": None, "missed_in_a_row": 0, "signal": None,
-                        "last_error": "", "since_sent_s": None}
+                        "last_error": "", "last_reject": "", "since_sent_s": None}
             rows = [r for r in b.secs if r[0] >= now - WINDOW_S]
-            polls = list(b.polls)
+            polls = [p for p in b.polls if now - p[0] <= self.poll_window_s]
+            rejected = sum(r[4] for r in rows)
             out = {"sent": sum(r[1] for r in rows), "skipped": sum(r[2] for r in rows),
-                   "errors": sum(r[3] for r in rows), "rejected": b.rejected, "signal": b.signal,
+                   "errors": sum(r[3] for r in rows), "rejected": rejected, "signal": b.signal,
+                   "last_reject": b.last_reject if rejected else "",
                    "last_error": b.last_error if now - b.last_error_t < 15 * 60 else "",
                    "since_sent_s": round(now - b.last_sent, 1) if b.last_sent else None}
         lat = [p[2] for p in polls if p[1] and p[2] is not None]
@@ -213,10 +220,12 @@ def verdict(name: str, b: dict, live: bool, reasserts_15min: int = 0, paused: bo
             if b["errors"] else (GOOD, f"{name}: frames going out (WLED)")
     if kind == "cloud":
         return IDLE, f"{name}: through the Govee cloud (a few colour changes a minute, no per-frame check)"
-    if b["rejected"] and b["last_error"]:
-        return BAD, f"{name}: the box refuses our frames ({b['last_error']}). Check its bulb count in diagnostics."
+    if b["rejected"] and b.get("last_reject"):
+        return BAD, f"{name}: the box refuses our frames ({b['last_reject']}). Check its bulb count in diagnostics."
     if b["errors"]:
         return BAD, f"{name}: sending fails ({b['last_error'] or 'network error'}). Is this computer on the same network?"
+    if not live:
+        return IDLE, f"{name}: lights off, nothing to send"
     if b["missed_in_a_row"] >= 2:
         return BAD, f"{name}: not answering. Switched off at the plug, or out of Wi-Fi range?"
     if paused:
@@ -224,8 +233,6 @@ def verdict(name: str, b: dict, live: bool, reasserts_15min: int = 0, paused: bo
     if reasserts_15min >= 2:
         return WARN, (f"{name}: dropped out {reasserts_15min} times in 15 minutes and was taken back. "
                       "Power blips or a weak Wi-Fi signal?")
-    if not live:
-        return IDLE, f"{name}: lights off, nothing to send"
     sig = b.get("signal")
     if sig is not None and sig <= -75:
         return WARN, f"{name}: weak Wi-Fi signal ({sig} dBm). Frames may drop."
@@ -258,5 +265,5 @@ def pacing_verdict(p: dict, fps: float, gov: dict | None = None, live: bool = Tr
     if (p["spread_max_ms"] or 0) > 10:
         return WARN, (f"The boxes get each frame up to {p['spread_max_ms']:.0f} ms apart, "
                       "enough to see on fast effects.")
-    return GOOD, (f"Even: a frame every {p['interval_ms']:.1f} ms (±{p['jitter_ms']:.1f} ms); every box "
-                  f"gets it within {max(0.1, p['spread_max_ms']):.1f} ms of the others.")
+    return GOOD, (f"Even: a frame every {p['interval_ms']:.1f} ms (±{p['jitter_ms']:.1f} ms); this computer "
+                  f"sends it to every box within {max(0.1, p['spread_max_ms']):.1f} ms of each other.")
