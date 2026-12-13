@@ -234,6 +234,7 @@ class _FixedDT(_dt.datetime):
 # The others change for a reason: the Peak's heights now reach the apex, the tree's star and
 # the pictures' crown move up, or the strip is 12 bulbs longer (effects that run along it).
 TIP_GOLDEN = {
+    "game-day": "d57f6efb4d8dfc0a", "hail-mary": "e16b7c67a9b9627b", "orange-crush": "b0522ffc212ef033",
     "advent-calendar": "ce04fd20c5c18fd1", "apex-ripples": "880eff34785c59c9", "ball-drop-at-midnight": "8a22628a34bcd00e",
     "ball-drop-preview-loop": "1a9163b0c12dfd22", "breathing-comets": "a3a8bef3c3e3ac6a", "broncos-game-day": "7b7266a4b7702c4e",
     "candy-cane": "5e2363004f4e511d", "champagne-fizz": "4859f951a5cf63c6", "christmas-tree": "2d9ff0fefd721b57",

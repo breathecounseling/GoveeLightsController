@@ -300,6 +300,7 @@ FROZEN = 1796940000.0
 # before the open-source changes (40 frames at t = k/10, clock frozen at FROZEN and the
 # date at 2026-12-10, TZ America/Denver, the house location published to the dusk sky).
 GOLDEN = {
+    "game-day": "55ffd6568f05d5bf", "hail-mary": "1f70d7dc8da95745", "orange-crush": "c296642dfac4451e",
     "advent-calendar": "07995c84a9e9205c", "apex-ripples": "45c811f2ec4b9762", "ball-drop-at-midnight": "b35d50bf09ab7fdb",
     "ball-drop-preview-loop": "e2029bc03a39544b", "breathing-comets": "55c866657d25dcaf", "broncos-game-day": "2a5d54f8c7d0472e",
     "candy-cane": "12065aab5f091df5", "champagne-fizz": "5c0539e4fdac60a4", "christmas-tree": "1114290a8f3e4361",
