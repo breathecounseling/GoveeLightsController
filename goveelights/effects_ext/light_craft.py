@@ -6,37 +6,52 @@ Accent under the porch and garage eaves) points DOWN and washes the walls below.
 zigzag in the front gable is a field of colour, not a screen: nothing here draws a
 picture on it.
 
-    gallery       Gallery evening (Scenes). Static architectural lighting: a warm 2200 K
-                  amber wash on the lowest run with every 4th bulb a little brighter
-                  (scalloped downlights), 2700 K on any lower peak (the garage peak), a
-                  neutral 3500 K line along the top roofline with the gable outline 10%
-                  brighter, a deep cobalt zigzag (upper rows a little brighter) and a
-                  4000 K jewel at the apex. Every minute or so (seeded, 50-80 s at the
-                  default) one pale-gold glint travels the top roofline from its north
-                  end, climbs the gable outline, pauses at the apex while the Tip
-                  brightens and the zigzag rows light softly from the top down, then
-                  carries on down the far slope to the south end. Optional: follow the
-                  real sun (warmer wash after sunset, deeper cobalt through the night) and
-                  holiday tints for the zigzag and the glint.
-    chimes        Hour chimes (Scenes). A quiet warm base; at the top of every local hour
-                  the house rings the hour (3 o'clock: 3 strikes, 3.5 s apart). Each strike
-                  flashes the apex white, then a ring spreads from the apex through the
+    gallery       Gallery evening (Scenes). Architectural lighting: a warm 2200 K amber
+                  wash on the lowest run with every 4th bulb a little brighter (scalloped
+                  downlights), 2700 K on any lower peak (the garage peak), a neutral 3500 K
+                  line along the top roofline with the gable outline 25% brighter, a
+                  cobalt zigzag bright enough to carry the composition (upper rows a
+                  little brighter) breathing +-8% over 45 s, and a 4000 K jewel at the
+                  apex. Every minute or so (seeded, 50-80 s at the default) one pale-gold
+                  glint travels the top roofline from its north end, climbs the gable
+                  outline, pauses at the apex while the Tip brightens and the zigzag rows
+                  light from the top down, then carries on down the far slope to the south
+                  end; meanwhile the light lands on the porch wash under the near gable
+                  foot and a soft swell (+30%) runs porch -> garage -> garage peak.
+                  Optional: follow the real sun (warmer wash after sunset, deeper cobalt
+                  through the night) and holiday tints for the zigzag and the glint.
+    chimes        Hour chimes (Scenes). A warm base, the gable lit too; at the top of every
+                  local hour the house rings the hour (3 o'clock: 3 strikes, 3.5 s
+                  apart). Each strike flashes the apex white, then a ring spreads from the apex through the
                   zigzag (true proportions), down the gable outline and along the eaves,
-                  and reaches the porch/garage run last; it hums as it decays from white
-                  to gold. Quarter hours: four soft pings at the apex only.
+                  and reaches the porch/garage run last; it hums (2.2 Hz, +-8%) as it decays
+                  from white to gold. Quarter hours: four pings, each a short ring through
+                  the gable and its outline. At the start of each minute with no strike or
+                  ping, a soft tick at the apex and the top of the zigzag, so the look
+                  visibly keeps time.
     resonance     Resonance (standing waves) (Along the lights). Every straight run between
                   the building's corners vibrates like a string pinned dark at the corners
-                  (gable feet, the apex, wall corners, the garage peak top); each zigzag
-                  row is a string too, row k playing harmonic k+1. Positive lobes in one
-                  colour, negative in the other, deep dark nodes that stay put on the real
-                  architecture. Every 20 s the chord changes (a 3 s crossfade through a
-                  fixed sequence of six) with a soft white pluck at the apex and a quick
-                  impulse down both gable slopes, which always move as mirror images.
+                  (gable feet, the apex, wall corners, the garage peak top); the zigzag rows
+                  share one set of modes along x, so the gable swings in vertical bands.
+                  Positive lobes in one colour, negative in the other (cyan and magenta in
+                  the preset: they must differ from the street), dark nodes that stay put
+                  on the real architecture. Each string plays a beat behind the one nearer
+                  the apex (its distance / 8 bulbs per second), so the motion rolls from the
+                  gable down the roofline to the porch and the house never blacks out all
+                  at once. Every 20 s the chord changes (a 3 s crossfade, blended in energy,
+                  through a fixed sequence of six), with a soft white pluck at the apex and
+                  a quick impulse down both gable slopes, which always move as mirror
+                  images; the change travels outward with the music. Bulbs on no roofline
+                  (a stranger's short run) play as one free string per run.
     searchlights  Searchlights (Across the house (2D)). Three to six beams standing on the
                   lawn sweep across the house in mirrored pairs, so they cross over the
-                  front gable; where beams cross the light turns gold. The porch run glows
-                  warm at each lamp's foot. Every 12 s all beams swing onto the apex: the
-                  Tip goes white, then the whole gable flashes white once and they part.
+                  front gable; where beams cross the light turns gold. Once a swing the
+                  outer pair dips nearly level and rakes along the porch and garage in long
+                  streaks. On level runs a beam lands 1.7x wider (about 3 bulbs, not a dot).
+                  The porch run glows warm at each lamp's foot; the top roofline and the
+                  Tip/apex hold a midnight-blue base. Every 12 s all beams swing onto the
+                  apex: the Tip goes white, then the whole gable flashes white once and
+                  they part.
 
 Every effect finds the house's structure from geometry (roofline chains, the zigzag's
 rows, the apex, peaks): nothing names a run or a bulb, so presets play on any house and
@@ -50,7 +65,7 @@ import time as _time
 
 from .. import geometry as geo
 from .. import livedata
-from ..color import BLACK, hash01, hex_to_rgb, lerp
+from ..color import BLACK, hash01, lerp
 from ..effects import Param, frame_effect
 from . import dusk_depth as dd
 from . import hexcanvas as hx
@@ -212,21 +227,31 @@ def _gable(H) -> list[int]:
 
 # ====================================================================== gallery evening
 TINTS = ["none", "Christmas", "Valentine's", "St Patrick's", "Easter", "Thanksgiving", "Halloween"]
-# zigzag field (pre-gamma, at the bottom row's level: every channel 0 or >= FLOOR) and glint
+# zigzag field (pre-gamma, at the bottom row's level: every channel 0 or >= FLOOR even at
+# the bottom of the breath) and glint. The field is bright enough (0.45 cobalt, about 11% of
+# full light through gamma 2.8; the top rows 0.55) that the gable carries the composition
+# rather than reading as a dark hole inside its outline.
 _TINT = {
-    "none": ((0.0, 0.0, 0.30), (1.0, 0.86, 0.50)),
-    "Christmas": ((0.0, 0.32, 0.0), (1.0, 0.45, 0.10)),
-    "Valentine's": ((0.40, 0.0, 0.25), (1.0, 0.78, 0.86)),
-    "St Patrick's": ((0.0, 0.36, 0.25), (1.0, 0.76, 0.18)),
-    "Easter": ((0.30, 0.0, 0.40), (1.0, 0.95, 0.35)),
-    "Thanksgiving": ((0.42, 0.25, 0.0), (1.0, 0.70, 0.15)),
-    "Halloween": ((0.30, 0.0, 0.42), (1.0, 0.42, 0.0)),
+    "none": ((0.0, 0.0, 0.45), (1.0, 0.86, 0.50)),
+    "Christmas": ((0.0, 0.46, 0.0), (1.0, 0.45, 0.10)),
+    "Valentine's": ((0.56, 0.0, 0.34), (1.0, 0.78, 0.86)),
+    "St Patrick's": ((0.0, 0.50, 0.34), (1.0, 0.76, 0.18)),
+    "Easter": ((0.42, 0.0, 0.56), (1.0, 0.95, 0.35)),
+    "Thanksgiving": ((0.58, 0.34, 0.0), (1.0, 0.70, 0.15)),
+    "Halloween": ((0.42, 0.0, 0.58), (1.0, 0.42, 0.0)),
 }
+BREATH = 0.08           # the zigzag breathes +-8%...
+BREATH_PERIOD = 45.0    # ...this slowly, so the look is never a frozen frame between glints
+SW_GAIN = 0.30          # the porch swell: +30% on the wash
+SW_HALF = 4.0           # its band, in bulb spacings either side of its head
+SW_TAIL = 2.0           # seconds it lingers behind the head
+GL_POUR = 1.6           # seconds for the light to run down the gable's rows after the pause
 GL_SPEED = 6.0          # bulbs per second
 GL_HALF = 1.5           # the glint's head: a raised cosine 3 bulbs wide
 GL_TAIL = 1.0           # seconds of tail
 GL_PAUSE = 0.5          # at the apex
 GL_ARRIVE = 2.0         # auto start: the first glint reaches the apex this many seconds in
+OUTLINE_GAIN = 1.25     # the gable outline against the rest of the roofline
 
 
 def _sun(P) -> float | None:
@@ -239,10 +264,12 @@ def _sun(P) -> float | None:
 
 
 def _gallery_static(ctx, H, P, el) -> list:
-    key = ("light_craft.gallery", _sig(ctx), P["wash"], P["line"], P["tint"], el)
+    """The still frame. Cached under one key per target and params: a new sun step (0.5
+    degrees) replaces the entry instead of adding one, so a night does not pile up frames."""
+    key = ("light_craft.gallery", _sig(ctx), P["wash"], P["line"], P["tint"])
     hit = ctx.cache.get(key)
-    if hit is not None and hit[0] is ctx.layout:
-        return hit[1]
+    if hit is not None and hit[0] is ctx.layout and hit[1] == el:
+        return hit[2]
     px = ctx.layout.pixels
     frame = [BLACK] * len(px)
     wash, line = P["wash"], P["line"]
@@ -266,7 +293,7 @@ def _gallery_static(ctx, H, P, el) -> list:
         for i in pk:
             frame[i] = _floor(_sc(garage, 0.45))
     for i in H["outline"]:
-        frame[i] = _floor(_sc(neutral, min(1.0, line * 1.1)))
+        frame[i] = _floor(_sc(neutral, min(1.0, line * OUTLINE_GAIN)))
     nz = len(H["zig"])
     for r, row in enumerate(H["zig"]):
         f = r / max(1, nz - 1)
@@ -280,8 +307,22 @@ def _gallery_static(ctx, H, P, el) -> list:
         frame[i] = _floor(_sc(cct(4000), 0.6))
     for i in H["rest"]:
         frame[i] = _floor(_sc(neutral, line))
-    ctx.cache[key] = (ctx.layout, frame)
+    ctx.cache[key] = (ctx.layout, el, frame)
     return frame
+
+
+def _breathe(frame, H, t, P) -> list:
+    """The zigzag (and the Tip) breathing +-BREATH, very slowly; the lines stay still."""
+    k = 1.0 + BREATH * math.sin(2 * math.pi * t / BREATH_PERIOD + 6.2832 * hash01(P["seed"], 5))
+    out = list(frame)
+    apex = set(H["apex_cells"])
+    for row in H["zig"]:
+        for i in row:
+            if i in apex:
+                continue
+            a = out[i]
+            out[i] = (a[0] * k, a[1] * k, a[2] * k)
+    return out
 
 
 def _glint_track(H) -> dict | None:
@@ -294,7 +335,35 @@ def _glint_track(H) -> dict | None:
     n = len(top.order)
     d = [(s if fwd else top.length - s) for s in top.s]       # distance from the north end
     apex_d = d[H["top_apex"]] if H["top_apex"] is not None else None
-    return {"order": top.order, "d": d, "length": top.length, "apex_d": apex_d, "n": n}
+    tr = {"order": top.order, "d": d, "length": top.length, "apex_d": apex_d, "n": n, "swell": None}
+    # the swell: once the glint has rested at the apex and the gable has lit from the top
+    # down, the light lands on the lowest run (the porch and garage wash) under the near
+    # gable foot and runs on in the glint's direction (porch -> garage -> garage peak), a
+    # soft band 30% over the wash
+    low = H["low"]
+    if apex_d is not None and H["outline"] and low is not None and len(low.order) >= 3:
+        px_ = {i: k for k, i in enumerate(top.order)}
+        ks = [px_[i] for i in H["outline"] if i in px_]
+        near = min(ks, key=lambda k: d[k])                       # the near gable foot
+        fx_ = top.x[near]
+        k0 = min(range(len(low.order)), key=lambda k: abs(low.x[k] - fx_))
+        north_big = top.x[0] >= top.x[-1]
+        # run on away from the north: toward the low chain's end on the far side
+        down = (low.x[-1] < low.x[0]) if north_big else (low.x[-1] > low.x[0])
+        s0 = low.s[k0]
+        ds = [((s - s0) if down else (s0 - s)) for s in low.s]
+        t_foot = apex_d / GL_SPEED + GL_PAUSE + GL_POUR
+        reach = max(ds)
+        tr["swell"] = {"order": low.order, "ds": ds, "t0": t_foot,
+                       "end": t_foot + (reach + SW_HALF) / GL_SPEED + SW_TAIL}
+    return tr
+
+
+def _glint_dur(tr) -> float:
+    dur = tr["length"] / GL_SPEED + GL_PAUSE + GL_TAIL + 3.0
+    if tr["swell"] is not None:
+        dur = max(dur, tr["swell"]["end"] + 0.5)
+    return dur
 
 
 def _glint_starts(P, tr) -> tuple[float, float]:
@@ -314,10 +383,12 @@ def _glint_at(t, P, tr):
     if every <= 0 or tr is None:
         return []
     t0, slot = _glint_starts(P, tr)
-    dur = tr["length"] / GL_SPEED + GL_PAUSE + GL_TAIL + 3.0
+    dur = _glint_dur(tr)
     kc = math.floor((t - t0) / slot)
     out = []
-    for k in (kc - 2, kc - 1, kc):
+    # every glint that set off within one route's length of now (slots are jittered by up
+    # to an eighth either way, hence the extra slot)
+    for k in range(kc - math.ceil(dur / slot) - 1, kc + 1):
         if k < 0:
             continue
         jit = 0.0 if k == 0 else (hash01(P["seed"], k, 77) - 0.5) * 0.24 * slot
@@ -325,6 +396,33 @@ def _glint_at(t, P, tr):
         if 0 <= age < dur:
             out.append((age, k))
     return out
+
+
+def _swell_paint(frame, tr, age, base) -> None:
+    """The porch swell: a soft band over the wash, picked up from under the far gable foot."""
+    sw = tr["swell"]
+    if sw is None:
+        return
+    a = age - sw["t0"]
+    if a < 0 or age > sw["end"]:
+        return
+    head = GL_SPEED * a
+    for i, s in zip(sw["order"], sw["ds"]):
+        if s > head + SW_HALF or s < -SW_HALF:
+            continue
+        if s > head:                                  # the leading edge
+            v = 0.5 * (1.0 + math.cos(math.pi * (s - head) / SW_HALF))
+        else:                                         # behind the head: hold, then fade
+            since = a - max(0.0, s) / GL_SPEED
+            v = 1.0 if since < 0.4 else max(0.0, 1.0 - (since - 0.4) / SW_TAIL) ** 2
+        if s < 0:                                     # the soft edge behind the gable foot
+            v *= 0.5 * (1.0 + math.cos(math.pi * -s / SW_HALF))
+        if v <= 0.004:
+            continue
+        b = base[i]
+        k = 1.0 + SW_GAIN * v
+        f = frame[i]
+        frame[i] = (max(f[0], b[0] * k), max(f[1], b[1] * k), max(f[2], b[2] * k))
 
 
 def _glint_paint(frame, H, tr, age, gcol, base) -> None:
@@ -368,7 +466,7 @@ def _glint_paint(frame, H, tr, age, gcol, base) -> None:
     zig = H["zig"]
     if zig:
         top_r = len(zig) - 1
-        r_t = top_r - since * (len(zig) / 1.6)
+        r_t = top_r - since * (len(zig) / GL_POUR)
         if r_t > -3:
             for r, row in enumerate(zig):
                 boost = 0.3 * math.exp(-abs(r - r_t))
@@ -390,19 +488,21 @@ def _glint_paint(frame, H, tr, age, gcol, base) -> None:
     Param("wash", "number", 0.55, "Porch wash", 0.25, 1, 0.05,
           help="the lowest run (pointing down at the walls): warm 2200 K amber"),
     Param("line", "number", 0.5, "Roofline", 0.25, 1, 0.05,
-          help="the top roofline: neutral 3500 K, the gable outline 10% brighter"),
+          help="the top roofline: neutral 3500 K, the gable outline 25% brighter"),
     Param("glint_every", "number", 65, "Glint every (s)", 0, 600, 5,
-          help="about how often a gold glint crosses the roofline (varies by a quarter either way); 0 = never"),
+          help="about how often a gold glint crosses the roofline (varies by a quarter either way); "
+               "short gaps overlap glints; 0 = never"),
     Param("start_at", "number", -1, "First glint at (s)", -1, 600, 1,
           help="-1: one is already climbing the gable when the look starts"),
     Param("dusk_aware", "bool", False, "Follow the sun",
           help="warmer porch wash after sunset and a deeper blue zigzag through the night"),
     Param("seed", "int", 11, "Seed", 0, 9999, 1),
 ], "Architectural lighting for every night: a warm amber wash on the porch and garage walls "
-   "(every 4th downlight a touch brighter), a crisp neutral line along the roofline, a deep "
-   "cobalt gable and a white jewel at the apex. About once a minute a gold glint travels the "
-   "roofline, climbs the gable, rests at the apex while the gable lights from the top down, "
-   "then runs on to the far end.", group="Scenes")
+   "(every 4th downlight a touch brighter), a crisp neutral line along the roofline, a cobalt "
+   "gable that breathes very slowly and a white jewel at the apex. About once a minute a gold "
+   "glint travels the roofline, climbs the gable and rests at the apex while the gable lights "
+   "from the top down; the light then lands on the porch and swells along to the garage peak "
+   "while the glint runs on to the far end.", group="Scenes")
 def gallery(t, ctx, P, st):
     L = ctx.layout
     n = len(L.pixels)
@@ -410,14 +510,21 @@ def gallery(t, ctx, P, st):
         return [BLACK] * n
     H = house(ctx)
     el = _sun(P)
-    base = _gallery_static(ctx, H, P, el)
-    tr = _glint_track(H)
+    base = _breathe(_gallery_static(ctx, H, P, el), H, t, P)
+    key = ("light_craft.track", _sig(ctx))
+    hit = ctx.cache.get(key)
+    if hit is not None and hit[0] is L:
+        tr = hit[1]
+    else:
+        tr = _glint_track(H)
+        ctx.cache[key] = (L, tr)
     live = _glint_at(t, P, tr)
     if not live:
         return base
     frame = list(base)
     gcol = _TINT.get(P["tint"], _TINT["none"])[1]
     for age, _ in live:
+        _swell_paint(frame, tr, age, base)
         _glint_paint(frame, H, tr, age, gcol, base)
     return _clamp(frame, H["idx"])
 
@@ -428,6 +535,13 @@ CH_TAU = 1.8            # a strike's decay
 CH_GAP = 3.5            # seconds between strikes
 PING_TAU = 0.5
 PING_GAP = 1.0
+PING_LEVEL = 0.55       # a quarter ping's ring through the gable (the strike's is 1.0)
+TICK_TAU = 0.45
+TICK_LEVEL = 0.4        # the minute tick: the apex and the top rows of the zigzag
+TICK_ROWS = 2
+HUM_HZ = 2.2            # the ringing house hums this fast (well under the 3 Hz flicker rule)
+HUM_DEPTH = 0.08
+ZIG_BASE = (0.32, 0.27) # the zigzag's quiet level: bottom row, other rows (pre-gamma)
 PING_COLS = [(1.0, 0.72, 0.18), (1.0, 1.0, 1.0), (1.0, 0.72, 0.18), (1.0, 0.48, 0.0)]
 WARM_WHITE = (1.0, 120 / 255, 30 / 255)
 AMBER = (1.0, 0.5, 0.0)
@@ -501,7 +615,7 @@ def _chime_base(ctx, H, P) -> list:
         for i in c.order:
             frame[i] = col
     for r, row in enumerate(H["zig"]):
-        col = _sc(WARM_WHITE, (0.25 if r == 0 else 0.1) * bl)
+        col = _sc(WARM_WHITE, (ZIG_BASE[0] if r == 0 else ZIG_BASE[1]) * bl)
         for i in row:
             frame[i] = col
     for i in H["apex_cells"]:
@@ -512,10 +626,11 @@ def _chime_base(ctx, H, P) -> list:
     return frame
 
 
-def chime_events(wall: float, quarters: bool = True) -> list[tuple[float, str, int]]:
-    """[(wall time, "strike" | "ping", n)] of the chimes that may still be sounding at
-    `wall` (local time; DST-safe through time.localtime). Strikes: the hour mod 12
-    (12 at noon and midnight), 3.5 s apart from the top of the hour; quarters: 4 pings."""
+def chime_events(wall: float, quarters: bool = True, ticks: bool = False) -> list[tuple[float, str, int]]:
+    """[(wall time, "strike" | "ping" | "tick", n)] of the chimes that may still be sounding
+    at `wall` (local time; DST-safe through time.localtime). Strikes: the hour mod 12
+    (12 at noon and midnight), 3.5 s apart from the top of the hour; quarters: 4 pings;
+    ticks: one at the start of each minute that has no strike or ping."""
     try:
         lt = _time.localtime(wall)
     except (OverflowError, OSError, ValueError):
@@ -529,22 +644,28 @@ def chime_events(wall: float, quarters: bool = True) -> list[tuple[float, str, i
     elif quarters:
         q = lt.tm_min // 15
         out += [(h0 + q * 900 + k * PING_GAP, "ping", k) for k in range(4)]
+    if ticks and lt.tm_min % 15:
+        out.append((h0 + lt.tm_min * 60, "tick", 0))
     return [e for e in out if 0.0 <= wall - e[0] < 12.0]
 
 
 @frame_effect("chimes", "Hour chimes", [
     Param("colors", "colors", ["#ffffff", "#ffb030"], "Strike colours",
           help="the strike's flash, and the gold it cools to as it rings out"),
-    Param("quarters", "bool", True, "Quarter-hour pings", help="four soft pings at the apex at :15, :30 and :45"),
+    Param("quarters", "bool", True, "Quarter-hour pings",
+          help="four pings at :15, :30 and :45, each a small ring from the apex through the gable"),
+    Param("ticks", "bool", True, "Minute ticks",
+          help="a soft tick at the apex and the top of the gable at the start of every minute"),
     Param("preview", "bool", False, "Ring now (preview)",
           help="ring three o'clock every 20 seconds, whatever the time, to see it"),
     Param("base_level", "number", 1.0, "Base brightness", 0.5, 1.5, 0.05),
     Param("seed", "int", 5, "Seed", 0, 9999, 1),
-], "The house rings the hours. A quiet warm roofline and porch with a gold bell at the apex; "
+], "The house rings the hours. A warm roofline, porch and gable with a gold bell at the apex; "
    "at the top of each hour the apex flashes white once per hour struck (3 strikes at 3 "
    "o'clock, 3.5 s apart) and each ring spreads from the apex through the gable, down the "
-   "roofline and on to the porch, humming as it fades from white to gold. Quarter hours ping "
-   "the apex four times.", group="Scenes")
+   "roofline and on to the porch, humming as it fades from white to gold. Quarter hours send "
+   "four quick rings through the gable; every minute the top of the gable ticks once.",
+   group="Scenes")
 def chimes(t, ctx, P, st):
     L = ctx.layout
     n = len(L.pixels)
@@ -558,10 +679,16 @@ def chimes(t, ctx, P, st):
         ev = [(c + k * CH_GAP, "strike", k) for c in (c0 - 20.0, c0) for k in range(3)]
     else:
         now = _now()
-        if "anchor" not in st or abs((now - clock) - st["anchor"]) > 5.0:
+        q, tk = P["quarters"], P["ticks"]
+        if "anchor" not in st:
             st["anchor"] = now - clock
+        elif abs((now - clock) - st["anchor"]) > 5.0:
+            # the layer clock has drifted from the wall (master speed, a pause): re-anchor,
+            # but never in the middle of a sequence, which would skip or repeat strikes
+            if not [e for e in chime_events(st["anchor"] + clock, q, tk) if e[0] - st["anchor"] <= clock]:
+                st["anchor"] = now - clock
         wall = st["anchor"] + clock
-        ev = [(w - st["anchor"], kind, k) for w, kind, k in chime_events(wall, P["quarters"])]
+        ev = [(w - st["anchor"], kind, k) for w, kind, k in chime_events(wall, q, tk)]
     ev = [e for e in ev if 0.0 <= clock - e[0] < 12.0]
     if not ev:
         return base
@@ -574,17 +701,32 @@ def chimes(t, ctx, P, st):
     delays = _ring_delays(ctx, H)
     seed = P["seed"]
     idx = H["idx"]
+    gable = _gable(H)
+    tick_ids = [i for row in H["zig"][-TICK_ROWS - (1 if H["tip"] else 0):] for i in row] if H["zig"] else []
     for te, kind, k in ev:
         age = clock - te
-        if kind == "ping":
-            v = math.exp(-age / PING_TAU) * min(1.0, age / 0.03 + 0.2)
-            pc = PING_COLS[k % 4]
-            for i in apex:
+        if kind in ("ping", "tick"):
+            tau = PING_TAU if kind == "ping" else TICK_TAU
+            v = math.exp(-age / tau) * min(1.0, age / 0.03 + 0.2) if age < tau * 5 else 0.0
+            pc = PING_COLS[k % 4] if kind == "ping" else BELL_GOLD
+            for i in apex if v else ():
                 a = frame[i]
                 frame[i] = (a[0] + pc[0] * v, a[1] + pc[1] * v, a[2] + pc[2] * v)
+            # a small, short ring: through the gable and its outline (a ping), or the top
+            # rows of the zigzag (a tick)
+            lvl = PING_LEVEL if kind == "ping" else TICK_LEVEL
+            for i in (gable if kind == "ping" else tick_ids):
+                if i in apex_set:
+                    continue
+                a_ = age - delays[i]
+                if a_ < 0 or a_ > tau * 5:
+                    continue
+                b = lvl * math.exp(-a_ / tau) * min(1.0, a_ / 0.04 + 0.1)
+                a = frame[i]
+                frame[i] = (a[0] + pc[0] * b, a[1] + pc[1] * b, a[2] + pc[2] * b)
             continue
         cut = CH_TAU * 4.6
-        tw = 2 * math.pi * 5.3 * clock
+        tw = 2 * math.pi * HUM_HZ * clock
         if age < 0.1:                                   # the bell: 2 frames of full white
             for i in apex:
                 frame[i] = WHITE
@@ -600,7 +742,7 @@ def chimes(t, ctx, P, st):
             if a_ < 0 or a_ > cut:
                 continue
             b = math.exp(-a_ / CH_TAU) * (1.0 + 0.6 * math.exp(-a_ / 0.12)) * min(1.0, a_ / 0.04 + 0.1)
-            b *= 1.0 + 0.15 * math.sin(tw + 6.2832 * hash01(seed, i))
+            b *= 1.0 + HUM_DEPTH * math.sin(tw + 6.2832 * hash01(seed, i))
             col = lerp(gold, white, min(1.0, b * b))
             a = frame[i]
             frame[i] = (a[0] + col[0] * b, a[1] + col[1] * b, a[2] + col[2] * b)
@@ -620,6 +762,7 @@ CHORDS = [
 RATIOS = (1.0, 1.5, 2.0)
 RS_FADE = 3.0
 RS_GAIN = 2.0
+RS_TRAVEL = 8.0         # the music rolls outward from the apex at this many bulb spacings per second
 
 
 def _corners(pth) -> list[int]:
@@ -651,9 +794,16 @@ def _corners(pth) -> list[int]:
 
 
 def _strings(ctx, H) -> dict:
-    """Every string (a run between corners, or a zigzag row) as (bulbs, u, kind, row):
-    u in [0, 1] along it, 0 and 1 the pinned ends. The two gable slopes meeting at the apex
-    have u = 0 at the apex, so they move as mirror images."""
+    """Every string as (bulbs, u, kind, row, sign, lag): u in [0, 1] along it, 0 and 1 the
+    pinned ends; kind "chain", "slope" (a gable slope: u = 0 at the apex, so the two move as
+    mirror images), "row" (a zigzag row) or "rest" (a run of bulbs in none of these: a
+    stranger's short run, never pinned dark); lag: seconds the string plays behind the apex.
+
+    The lag is the string's mean distance from the apex over RS_TRAVEL, so energy visibly
+    travels apex -> gable -> roofline -> porch and some span is always swinging while
+    another passes through its node. The zigzag rows all play the same modes along x
+    across the whole gable (u from the bottom row's ends), so the lobes read as vertical
+    bands of colour across the field, each row a beat behind the one above."""
     key = ("light_craft.strings", _sig(ctx))
     hit = ctx.cache.get(key)
     if hit is not None and hit[0] is ctx.layout:
@@ -661,6 +811,10 @@ def _strings(ctx, H) -> dict:
     px = ctx.layout.pixels
     strings = []
     ax = H["apex"][0]
+    delays = _ring_delays(ctx, H)
+
+    def lag_of(bulbs):
+        return sum(delays[i] for i in bulbs) / len(bulbs) * CH_SPEED / RS_TRAVEL
     for c in H["chains"]:
         cs = _corners(c)
         apex_k = H["top_apex"] if c is H["top"] else None
@@ -692,37 +846,42 @@ def _strings(ctx, H) -> dict:
                 kind = "slope"
             elif apex_k is not None and a == apex_k:
                 kind = "slope"
-            strings.append((c.order[a:b + 1], us, kind, 0, -1.0 if hops(j, a, b) % 2 else 1.0))
+            bulbs = c.order[a:b + 1]
+            strings.append((bulbs, us, kind, 0, -1.0 if hops(j, a, b) % 2 else 1.0, lag_of(bulbs)))
     zig = H["zig"]
-    for r, row in enumerate(zig):
-        if len(row) < 2:
-            continue
-        x0, x1 = px[row[0]].x, px[row[-1]].x
+    if zig:
+        xs = [px[i].x for i in zig[0]]
+        x0, x1 = min(xs), max(xs)
         span = (x1 - x0) or 1.0
-        strings.append((row, [(px[i].x - x0) / span for i in row], "row", r, -1.0 if r % 2 else 1.0))
+        for r, row in enumerate(zig):
+            if len(row) < 2:
+                continue
+            us = [min(1.0, max(0.0, (px[i].x - x0) / span)) for i in row]
+            strings.append((row, us, "row", r, 1.0, lag_of(row)))
+    by_run = {}
+    for i in H["rest"]:
+        by_run.setdefault(px[i].run, []).append(i)
+    for run, bulbs in sorted(by_run.items(), key=lambda kv: str(kv[0])):
+        bulbs.sort(key=lambda i: px[i].ri)
+        n = len(bulbs)
+        strings.append((bulbs, [(k + 0.5) / n for k in range(n)], "rest", 0, 1.0, lag_of(bulbs)))
     node = set(H["apex_cells"]) if zig and len(zig[-1]) == 1 else set()
     # per bulb, per chord: the three voices' sin(m pi u) * A (precomputed: a frame is
-    # multiply-adds only)
+    # multiply-adds only), the gable-slope impulse shape and the bulb's string
     W = {}
-    for bulbs, us, kind, r, sgn in strings:
-        n = len(bulbs)
-        cap = max(1, (n - 1) // 2)
+    for si, (bulbs, us, kind, r, sgn, lag) in enumerate(strings):
         for i, u in zip(bulbs, us):
             if i in node:
                 continue
             per = []
             for modes, amps, _ in CHORDS:
                 tot = sum(amps)
-                vals = []
-                for m, A in zip(modes, amps):
-                    mm = m if kind != "row" else min(cap, m + r)
-                    vals.append(sgn * math.sin(mm * math.pi * u) * A / tot)
-                per.append(tuple(vals))
+                per.append(tuple(sgn * math.sin(m * math.pi * u) * A / tot for m, A in zip(modes, amps)))
             slope = math.sin(math.pi * u) if kind == "slope" else 0.0
             if i in W and abs(W[i][1]) >= abs(slope) and kind != "row":
                 continue
-            W[i] = (per, slope)
-    res = {"W": W, "strings": strings, "node": node}
+            W[i] = (per, slope, si)
+    res = {"W": W, "strings": strings, "node": node, "lags": [s_[5] for s_ in strings]}
     ctx.cache[key] = (ctx.layout, res)
     return res
 
@@ -733,17 +892,34 @@ def _voices(c: int, t: float, seed: int, speed: float) -> tuple:
                  for j, r in enumerate(RATIOS))
 
 
+def _string_state(t: float, lag: float, every: float, seed: int, speed: float):
+    """A string's (chord, previous chord, crossfade weight, seconds since its chord change,
+    voices now, previous chord's voices) at time t, playing `lag` seconds behind the apex:
+    the chord change itself travels outward from the apex with the music."""
+    tl = t - lag
+    k = math.floor(tl / every)
+    tau = tl - k * every
+    c = k % len(CHORDS)
+    cprev = (k - 1) % len(CHORDS)
+    w = _smooth(tau / RS_FADE)
+    vn = _voices(c, tl, seed, speed)
+    vp = _voices(cprev, tl, seed, speed) if w < 1.0 else (0.0, 0.0, 0.0)
+    return c, cprev, w, tau, vn, vp
+
+
 @frame_effect("resonance", "Resonance (standing waves)", [
-    Param("colors", "colors", ["#2040ff", "#a000ff", "#fff0d0"], "Colours",
-          help="up-swing, down-swing, and the pluck at the apex when the chord changes"),
+    Param("colors", "colors", ["#00d0ff", "#ff0090", "#fff0d0"], "Colours",
+          help="up-swing, down-swing (pick two that look different from the street), and the "
+               "pluck at the apex when the chord changes"),
     Param("speed", "number", 1.0, "Speed", 0.2, 3, 0.05),
     Param("chord_every", "number", 20, "Chord change every (s)", 6, 120, 1),
     Param("seed", "int", 3, "Seed", 0, 9999, 1),
 ], "Every straight run of lights vibrates like a plucked string, pinned dark at the "
-   "building's corners: the gable feet, the apex, the wall corners and the garage peak. Each "
-   "zigzag row is a string too, a harmonic higher than the one below. One colour swings up, "
-   "the other down, with deep dark nodes that never move. Every 20 s the chord changes with a "
-   "soft white pluck at the apex.", group="Along the lights")
+   "building's corners: the gable feet, the apex, the wall corners and the garage peak. The "
+   "gable's rows swing together in vertical bands. One colour swings up, the other down, with "
+   "dark nodes that never move; each string plays a beat behind the one nearer the apex, so "
+   "the motion rolls from the gable down the roofline to the porch. Every 20 s the chord "
+   "changes with a soft white pluck at the apex.", group="Along the lights")
 def resonance(t, ctx, P, st):
     L = ctx.layout
     n = len(L.pixels)
@@ -757,21 +933,19 @@ def resonance(t, ctx, P, st):
     cb = cols[1] if len(cols) > 1 else cols[0]
     cp = cols[2] if len(cols) > 2 else WHITE
     every = max(1.0, P["chord_every"])
-    k = math.floor(t / every)
-    tau = t - k * every
-    c = k % len(CHORDS)
-    cprev = (k - 1) % len(CHORDS)
-    w = _smooth(tau / RS_FADE)
     seed, speed = P["seed"], P["speed"]
-    vn = _voices(c, t, seed, speed)
-    vp = _voices(cprev, t, seed, speed) if w < 1.0 else (0.0, 0.0, 0.0)
-    imp = 0.9 * math.exp(-tau / 0.3) if tau < 2.0 else 0.0
-    for i, (per, slope) in S["W"].items():
+    states = [_string_state(t, lag, every, seed, speed) for lag in S["lags"]]
+    for i, (per, slope, si) in S["W"].items():
+        c, cprev, w, tau, vn, vp = states[si]
         sn = per[c]
         a = sn[0] * vn[0] + sn[1] * vn[1] + sn[2] * vn[2]
         if w < 1.0:
+            # crossfade in energy, not amplitude: the normalised blend keeps the level up
+            # through the change instead of sagging where the two chords disagree
             sq = per[cprev]
-            a = w * a + (1.0 - w) * (sq[0] * vp[0] + sq[1] * vp[1] + sq[2] * vp[2])
+            ao = sq[0] * vp[0] + sq[1] * vp[1] + sq[2] * vp[2]
+            a = (w * a + (1.0 - w) * ao) / math.sqrt(w * w + (1.0 - w) * (1.0 - w))
+        imp = 0.9 * math.exp(-tau / 0.3) if slope and tau < 2.0 else 0.0
         a = a * RS_GAIN + imp * slope
         m = min(1.0, abs(a))
         if m < 0.02:
@@ -779,6 +953,8 @@ def resonance(t, ctx, P, st):
         v = m * math.sqrt(m)
         col = ca if a > 0 else cb
         frame[i] = (col[0] * v, col[1] * v, col[2] * v)
+    k = math.floor(t / every)
+    tau = t - k * every
     pl = math.exp(-tau / 0.8) if tau < 4.0 else 0.0
     for i in H["apex_cells"]:
         if i in S["node"] or not S["node"]:
@@ -794,6 +970,9 @@ SL_GROW = 0.035         # beam half-width grows this much per unit of distance (
 SL_FOOT = 2.5
 SL_HALO = 2.2          # spill out to this many beam half-widths
 FOOT_COL = (1.0, 0.55, 0.15)
+SL_LINE = 1.7           # on the level runs (flat eaves, porch) a beam lights a wider stretch
+SL_DIP = math.radians(82)  # once a swing, the outer pair dips this far, raking along the porch
+SL_DIP_FROM = 0.6       # ...through the part of its swing past this (of 1)
 
 
 def _beams_geo(ctx, H, nb: int) -> dict:
@@ -823,7 +1002,20 @@ def _beams_geo(ctx, H, nb: int) -> dict:
         for bm in beams:
             k = min(range(len(low.order)), key=lambda k: abs(low.x[k] - bm["ox"]))
             feet.append((low.order, k))
-    pos = [(i, px[i].x, px[i].y) for i in idx]
+    # a wider footprint on level roofline bulbs: a 0.9-wide beam across a level line is a
+    # moving dot; 1.7x makes it read as a beam landing on the roof (about 3 bulbs)
+    level = {}
+    gab = set(_gable(H))
+    for c in H["chains"]:
+        n_ = len(c.order)
+        for k, i in enumerate(c.order):
+            if i in gab:
+                continue
+            a, b = max(0, k - 2), min(n_ - 1, k + 2)
+            dx, dy = c.x[b] - c.x[a], c.y[b] - c.y[a]
+            if abs(dy) <= 0.5 * abs(dx):
+                level[i] = SL_LINE
+    pos = [(i, px[i].x, px[i].y, level.get(i, 1.0)) for i in idx]
     res = {"beams": beams, "feet": feet, "pos": pos, "gable": _gable(H),
            "tip": sorted(set(H["tip"]) | set(H["apex_cells"]))}
     ctx.cache[key] = (ctx.layout, res)
@@ -864,6 +1056,12 @@ def beam_angles(t: float, G: dict, P: dict) -> list[float]:
             # sways from a little outward to past the apex; the mirrored partner moves the
             # opposite way, so each pair crosses on the gable's centre line
             free = bm["apex"] * (0.45 + 0.9 * s)
+            if p == G["beams"][-1]["pair"] and s > SL_DIP_FROM:
+                # the outer pair, past the crossing, keeps going down until it rakes nearly
+                # level along the porch and garage, then climbs back: the long streaks
+                e = _smooth((s - SL_DIP_FROM) / (1.0 - SL_DIP_FROM))
+                dip = math.copysign(SL_DIP, bm["apex"])
+                free += (dip - free) * e
         else:
             free = 0.45 * s * bm["sign"]
         jit = math.radians(0.5) * 0.5 * (math.sin(0.71 * t + 6.2832 * hash01(seed, p, 3, bm["sign"]))
@@ -876,15 +1074,17 @@ def beam_angles(t: float, G: dict, P: dict) -> list[float]:
     Param("beams", "int", 4, "Beams", 2, 6, 1),
     Param("colors", "colors", ["#e8f0ff"], "Beam colours", help="one per beam, repeating"),
     Param("cross_color", "color", "#ffb020", "Where beams cross"),
-    Param("base_color", "color", "#000a4a", "Roofline between beams", help="the top roofline only; the rest stays dark"),
+    Param("base_color", "color", "#000a4a", "Roofline between beams",
+          help="the top roofline and the apex; the rest stays dark"),
     Param("speed", "number", 1.0, "Speed", 0.2, 3, 0.05),
     Param("converge_every", "number", 12, "Meet at the apex every (s)", 0, 120, 1,
           help="all beams swing onto the apex, the gable flashes white, then they part; 0 = never"),
     Param("seed", "int", 8, "Seed", 0, 9999, 1),
 ], "Searchlights standing on the lawn sweep across the house in mirrored pairs and cross over "
-   "the front gable; where two beams cross, the light turns gold. The porch glows warm at the "
-   "foot of each lamp. Every 12 s all the beams swing onto the apex: the Tip goes white, the "
-   "whole gable flashes once and the beams part again.", group="Across the house (2D)")
+   "the front gable; where two beams cross, the light turns gold. Once a swing the outer pair "
+   "dips low and rakes along the porch and garage. The porch glows warm at the foot of each "
+   "lamp. Every 12 s all the beams swing onto the apex: the Tip goes white, the whole gable "
+   "flashes once and the beams part again.", group="Across the house (2D)")
 def searchlights(t, ctx, P, st):
     L = ctx.layout
     n = len(L.pixels)
@@ -897,6 +1097,8 @@ def searchlights(t, ctx, P, st):
     if H["top"] is not None:
         for i in H["top"].order:
             frame[i] = base
+    for i in G["tip"]:                                  # the apex is never a hole
+        frame[i] = base
     for order, k in G["feet"]:
         for j in range(max(0, k - 3), min(len(order), k + 4)):
             v = max(0.0, 1.0 - abs(j - k) / SL_FOOT)
@@ -909,7 +1111,7 @@ def searchlights(t, ctx, P, st):
     dirs = [(bm["ox"], bm["oy"], math.sin(a), math.cos(a)) for bm, a in zip(G["beams"], angs)]
     cols = P["colors"]
     cross = P["cross_color"]
-    for i, x, y in G["pos"]:
+    for i, x, y, wm in G["pos"]:
         tot = r_ = g_ = b_ = 0.0
         hits = 0
         for b, (ox, oy, dx, dy) in enumerate(dirs):
@@ -918,7 +1120,7 @@ def searchlights(t, ctx, P, st):
             if along <= 0:
                 continue
             perp = abs(vx * dy - vy * dx)
-            wd = SL_WIDTH + SL_GROW * along
+            wd = (SL_WIDTH + SL_GROW * along) * wm
             if perp >= wd * SL_HALO:
                 continue
             if perp < wd:

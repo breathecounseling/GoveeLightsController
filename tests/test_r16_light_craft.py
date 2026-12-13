@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 from goveelights import addrun, livedata  # noqa: E402
+from goveelights.color import hex_to_rgb  # noqa: E402
 from goveelights.effects import EFFECTS  # noqa: E402
 import goveelights.effects_ext  # noqa: E402,F401
 from goveelights.effects_ext import light_craft as lc  # noqa: E402
@@ -31,6 +32,16 @@ HAS_OWNER = OWNER.exists()
 PRESETS = ["gallery-evening", "gallery-after-dusk", "hour-chimes", "resonance", "searchlights",
            "searchlight-party"]
 LIT = 0.02
+
+
+def light(f, ids):
+    """Light output of these bulbs as the street sees it: mean of the brightest channel
+    through the device's gamma 2.8 (0..1)."""
+    return sum(max(f[i]) ** 2.8 for i in ids) / len(ids)
+
+
+def run_ids(L, name):
+    return [p.i for p in L.run(name).pixels]
 
 
 def owner():
@@ -219,6 +230,84 @@ class Gallery(unittest.TestCase):
             if H["tip"]:
                 self.assertGreater(tip_peak, 0.5, name)                    # the Tip brightens at the pause
 
+    def test_the_gable_carries_the_composition(self):
+        for name, L in self.layouts():
+            f = scene("gallery", glint_every=0).render(1.0, L)
+            pk, ea = light(f, run_ids(L, "Peak")), light(f, run_ids(L, "Eaves"))
+            self.assertGreater(pk, 0.08, name)                        # not a dark hole
+            self.assertGreater(pk, 0.5 * ea, name)
+            H = lc.house(ctx_for(L))
+            out = [max(f[i]) for i in H["outline"]]
+            flat = [max(f[i]) for i in H["top"].order if i not in set(H["outline"])]
+            self.assertGreater(min(out), 1.2 * max(flat), name)         # the outline reads
+
+    def test_the_gable_breathes_slowly_and_the_lines_hold(self):
+        L = tipped()
+        sc = scene("gallery", glint_every=0)
+        H = lc.house(ctx_for(L))
+        z = H["zig"][0][3]
+        acc, top = run_ids(L, "Accent"), H["top"].order
+        fr = [sc.render(k * 0.5, L) for k in range(0, 120)]
+        lev = [max(f[z]) for f in fr]
+        self.assertGreater(max(lev) / min(lev), 1.12)                    # +-8%
+        self.assertLess(max(lev) / min(lev), 1.25)
+        steps = [abs(a - b) for a, b in zip(lev, lev[1:])]
+        self.assertLess(max(steps), 0.01)                                # 45 s: never a flicker
+        for f in fr[1:]:
+            self.assertEqual([f[i] for i in acc + top], [fr[0][i] for i in acc + top])
+
+    def test_glint_swells_the_porch_after_the_gable(self):
+        for name, L in self.layouts():
+            H = lc.house(ctx_for(L))
+            low = H["low"]
+            base = scene("gallery", glint_every=0)
+            sc = scene("gallery", glint_every=60, start_at=0)
+            fps = 10
+            first = {}
+            apex_t = None
+            for k in range(0, 30 * fps):
+                t = k / fps
+                f = sc.render(t, L)
+                b = base.render(t, L)
+                if apex_t is None and H["tip"] and sum(f[H["tip"][0]]) > sum(b[H["tip"][0]]) + 0.3:
+                    apex_t = t
+                for j, i in enumerate(low.order):
+                    if j not in first and max(f[i]) > max(b[i]) * 1.1:
+                        first[j] = t
+                    if max(b[i]) > 0:
+                        self.assertLessEqual(max(f[i]), max(b[i]) * 1.31 + 1e-9, (name, t))
+            self.assertGreater(len(first), len(low.order) // 2, name)
+            t0 = min(first.values())
+            self.assertGreater(t0, apex_t or 0.0, name)                    # after the gable
+            # it lands under the near (north) gable foot and runs on toward the garage peak
+            near = H["outline"][0] if L.pixels[H["outline"][0]].x > L.pixels[H["outline"][-1]].x else H["outline"][-1]
+            j0 = min(first, key=lambda j: (first[j], j))
+            self.assertLess(abs(low.x[j0] - L.pixels[near].x), 3.0, name)
+            self.assertLess(j0, 23, name)                                  # on the porch
+            pk = [low.order.index(i) for i in H["low_peaks"][0]]
+            self.assertTrue(all(j in first for j in pk), name)
+            self.assertGreater(min(first[j] for j in pk), t0, name)
+            north = [j for j in first if (low.x[j] - low.x[j0]) * (low.x[-1] - low.x[0]) < -3 * abs(low.x[1] - low.x[0])]
+            self.assertLess(len(north), 6, name)                           # not back toward the north
+            self.assertEqual(sc.render(40.0, L), base.render(40.0, L))
+
+    def test_a_short_glint_every_never_cuts_a_glint(self):
+        L = owner()
+        tr = lc._glint_track(lc.house(ctx_for(L)))
+        for every in (5, 10, 15, 25):
+            P = EFFECTS["gallery"].resolve({"glint_every": every, "start_at": 0})
+            dur = lc._glint_dur(tr)
+            for k in range(0, int(dur * 10) - 1):
+                ids = [g for _, g in lc._glint_at(k / 10, P, tr)]
+                self.assertIn(0, ids, (every, k / 10))
+
+    def test_after_dusk_differs_from_evening_from_the_start(self):
+        L = tipped()
+        a, b = (Scene.from_dict(json.loads((ROOT / "presets" / f"{p}.json").read_text()))
+                for p in ("gallery-evening", "gallery-after-dusk"))
+        with mock.patch("time.time", return_value=1796940000.0):
+            self.assertNotEqual([a.render(k / 2, L) for k in range(8)], [b.render(k / 2, L) for k in range(8)])
+
     def test_glints_are_rare_and_seeded(self):
         L = owner()
         H = lc.house(ctx_for(L))
@@ -285,15 +374,22 @@ class Chimes(unittest.TestCase):
         self.assertEqual([e[1] for e in q], ["ping"] * 4)
         self.assertEqual(lc.chime_events(local_ts(15, 30, 0) + 3.5, quarters=False), [])
 
-    def test_quarter_hour_pings_only_the_apex(self):
+    def test_quarter_hour_pings_ring_the_gable_only(self):
         for L in (owner(), tipped()):
-            apex = set(lc.house(ctx_for(L))["apex_cells"])
-            quiet = run_chimes(L, local_ts(15, 20, 0), 1)[0]
-            fr = run_chimes(L, local_ts(15, 15, 0), 6)
+            H = lc.house(ctx_for(L))
+            apex = set(H["apex_cells"])
+            gable = set(lc._gable(H))
+            quiet = run_chimes(L, local_ts(15, 20, 30), 1)[0]
+            fr = run_chimes(L, local_ts(15, 15, 0), 7)
             for f in fr:
                 for i in range(L.n):
-                    if i not in apex:
+                    if i not in gable:
                         self.assertEqual(f[i], quiet[i])
+            # each ping sends a quick ring through the zigzag and the outline
+            for ids in (run_ids(L, "Peak"), H["outline"]):
+                lev = [light(f, ids) for f in fr]
+                self.assertGreater(max(lev), light(quiet, ids) * 2, ids[:3])
+                self.assertLess(lev[-1], max(lev) * 0.3)                # short rings: over soon after
             a = sorted(apex)[0]
             lev = [max(f[a]) for f in fr]
             peaks = [k for k in range(1, len(lev) - 1) if lev[k] > lev[k - 1] and lev[k] >= lev[k + 1]
@@ -302,10 +398,45 @@ class Chimes(unittest.TestCase):
             fr = run_chimes(L, local_ts(15, 15, 0), 3, quarters=False)
             self.assertTrue(all(f == quiet for f in fr))
 
+    def test_minute_tick_at_the_top_of_the_gable(self):
+        for L in (owner(), tipped()):
+            H = lc.house(ctx_for(L))
+            quiet = run_chimes(L, local_ts(15, 7, 30), 1)[0]
+            fr = run_chimes(L, local_ts(15, 7, 0), 3)
+            top = [i for row in H["zig"][-2:] for i in row]
+            self.assertGreater(max(light(f, top) for f in fr), light(quiet, top) * 2)
+            low = H["zig"][0] + run_ids(L, "Accent") + run_ids(L, "Eaves")
+            self.assertTrue(all([f[i] for i in low] == [quiet[i] for i in low] for f in fr))
+            self.assertEqual(fr[-1], quiet)                                 # over within 3 s
+            self.assertTrue(all(f == quiet for f in run_chimes(L, local_ts(15, 7, 0), 2, ticks=False)))
+
+    def test_the_gable_is_lit_between_the_chimes(self):
+        for L in (owner(), tipped()):
+            f = run_chimes(L, local_ts(15, 7, 30), 1)[0]
+            self.assertGreater(light(f, run_ids(L, "Peak")), 0.02)          # not a black hole
+            self.assertLess(light(f, run_ids(L, "Peak")), light(f, run_ids(L, "Eaves")))
+
+    def test_steady_strikes_at_double_speed(self):
+        """Master speed 2: the layer clock runs twice as fast as the wall. The strikes must
+        not jump, repeat or skip when the clock is re-anchored to the wall."""
+        L = owner()
+        apex = lc.house(ctx_for(L))["apex_cells"]
+        sc = scene("chimes")
+        w = Wall(local_ts(15, 0, 0))
+        fr = []
+        with mock.patch.object(lc, "_now", lambda: w.start + w.clock / 2):
+            for k in range(int(40 * 20)):
+                w.clock = k / 20
+                fr.append(sc.render(k / 20, L))
+        on = self.apex_flashes(fr, apex)
+        self.assertEqual(len(on), 3, [k / 20 for k in on])
+        gaps = [(b - a) / 20 for a, b in zip(on, on[1:])]
+        self.assertTrue(all(abs(g - 3.5) < 0.11 for g in gaps), gaps)
+
     def test_the_ring_reaches_the_porch_after_the_gable(self):
         for L in (owner(), tipped()):
             fr = run_chimes(L, local_ts(15, 0, 0), 3)
-            quiet = run_chimes(L, local_ts(15, 20, 0), 1)[0]
+            quiet = run_chimes(L, local_ts(15, 20, 30), 1)[0]
 
             def first(ids):
                 for k, f in enumerate(fr):
@@ -368,8 +499,9 @@ class Resonance(unittest.TestCase):
             H = lc.house(ctx)
             S = lc._strings(ctx, H)
             ends = set()
-            for bulbs, us, kind, r, sgn in S["strings"]:
-                ends |= {bulbs[0], bulbs[-1]}
+            for bulbs, us, kind, r, sgn, lag in S["strings"]:
+                if kind in ("chain", "slope"):
+                    ends |= {bulbs[0], bulbs[-1]}
             ends -= set(H["apex_cells"])
             self.assertTrue(ends)
             sc = scene("resonance")
@@ -433,7 +565,7 @@ class Resonance(unittest.TestCase):
                                 break
                     self.assertAlmostEqual(vals[0], vals[1], delta=0.2)
 
-    def test_rows_play_rising_harmonics(self):
+    def test_rows_swing_in_vertical_bands(self):
         if not HAS_OWNER:
             self.skipTest("no owner layout")
         L = tipped()
@@ -441,6 +573,20 @@ class Resonance(unittest.TestCase):
         S = lc._strings(ctx, lc.house(ctx))
         rows = [s for s in S["strings"] if s[2] == "row"]
         self.assertEqual(len(rows), 8)                                  # 9 rows; the apex cell is a node
+        self.assertTrue(all(s[4] == 1.0 for s in rows))                 # one sign: no checkerboard
+        lags = [s[5] for s in rows]
+        self.assertEqual(lags, sorted(lags, reverse=True))              # each row a beat behind the one above
+        # bulbs in the same column of different rows share their mode shape
+        px = L.pixels
+        W = S["W"]
+        pairs = 0
+        for a, b in ((a, b) for r0 in rows for r1 in rows if r1[3] > r0[3] for a in r0[0] for b in r1[0]):
+            if abs(px[a].x - px[b].x) < 0.3:
+                pairs += 1
+                for c in range(len(lc.CHORDS)):
+                    for x, y in zip(W[a][0][c], W[b][0][c]):
+                        self.assertAlmostEqual(x, y, delta=0.08)
+        self.assertGreater(pairs, 5)
         self.assertEqual(S["node"], set(lc.house(ctx)["apex_cells"]))
         # the apex node is dark except for the pluck at each chord change
         apex = sorted(S["node"])[0]
@@ -449,6 +595,53 @@ class Resonance(unittest.TestCase):
         self.assertGreater(lev[0], 0.9)
         self.assertLess(lev[100], 0.01)
         self.assertGreater(lev[200], 0.9)
+
+    @unittest.skipUnless(HAS_OWNER, "the owner's layout is not in this copy")
+    def test_never_a_whole_house_blackout(self):
+        L = tipped()
+        sc = Scene.from_dict(json.loads((ROOT / "presets" / "resonance.json").read_text()))
+        allids = list(range(L.n))
+        runs = [run_ids(L, r.name) for r in L.runs]
+        whole, best = [], []
+        for k in range(0, 80 * 4):
+            f = sc.render(k / 4, L)
+            whole.append(light(f, allids))
+            best.append(max(light(f, ids) for ids in runs))
+        self.assertGreater(min(whole), 0.08)
+        self.assertGreater(min(best), 0.10)                             # some part always swinging
+        self.assertGreater(max(whole), 2.5 * min(whole))                # and it still moves
+
+    @unittest.skipUnless(HAS_OWNER, "the owner's layout is not in this copy")
+    def test_the_motion_rolls_outward_from_the_apex(self):
+        L = tipped()
+        S = lc._strings(ctx_for(L), lc.house(ctx_for(L)))
+        lag = {}
+        for bulbs, us, kind, r, sgn, lg in S["strings"]:
+            for i in bulbs:
+                lag[i] = min(lag.get(i, 99), lg)
+        gable = max(lag[i] for i in run_ids(L, "Peak"))
+        self.assertLess(gable, min(lag[i] for i in run_ids(L, "Accent")))
+        north = [p.i for p in L.run("Eaves").pixels if p.local < 6]
+        self.assertGreater(min(lag[i] for i in north), gable)
+
+    def test_preset_colours_tell_apart_from_the_street(self):
+        d = json.loads((ROOT / "presets" / "resonance.json").read_text())
+        a, b = (hex_to_rgb(c) for c in d["layers"][0]["params"]["colors"][:2])
+        self.assertGreater(sum(abs(x - y) for x, y in zip(a, b)), 1.5)
+        self.assertNotEqual(a.index(max(a)), b.index(max(b)))           # different dominant channel
+
+    def test_bulbs_off_the_roofline_still_play(self):
+        runs = [Run("a", "Roof", 60, geometry=[[0, 0, 0], [59, 59, 0]]),
+                Run("b", "Gable", 40, geometry=[[0, 70, 0], [20, 80, 10], [39, 90, 0]]),
+                Run("c", "Post", 4, geometry=[[0, 30, -6], [3, 30, -3]])]
+        L = Layout(runs)
+        sc = scene("resonance")
+        post = run_ids(L, "Post")
+        seen = set()
+        for k in range(0, 300, 3):
+            f = sc.render(k / 10, L)
+            seen |= {i for i in post if max(f[i]) > LIT}
+        self.assertEqual(seen, set(post))
 
     def test_chords_cross_fade(self):
         L = stranger()
@@ -531,6 +724,35 @@ class Searchlights(unittest.TestCase):
         top = H["top"].order
         self.assertTrue(all(max(f[i]) > 0.2 for i in top))                     # midnight blue line
         self.assertGreater(sum(1 for i in acc if max(f[i]) < 0.05), len(acc) // 3)  # the rest dark
+
+    @unittest.skipUnless(HAS_OWNER, "the owner's layout is not in this copy")
+    def test_the_apex_is_never_a_hole(self):
+        L = tipped()
+        sc = scene("searchlights")
+        tip = run_ids(L, "Tip")
+        for k in range(0, 600, 7):
+            f = sc.render(k / 20, L)
+            self.assertTrue(all(max(f[i]) >= 0.25 for i in tip), k / 20)
+
+    @unittest.skipUnless(HAS_OWNER, "the owner's layout is not in this copy")
+    def test_beams_land_on_the_level_runs_and_rake_the_porch(self):
+        for L in (owner(), tipped()):
+            sc = scene("searchlights", converge_every=0, base_color="#000000")
+            acc = run_ids(L, "Accent")
+            flat = [p.i for p in L.run("Eaves").pixels if p.local < 28]
+            streak, landing = 0, 0
+            for k in range(0, 400):
+                f = sc.render(k / 10, L)
+                lit = sum(1 for i in acc if max(f[i]) > 0.5)
+                streak = max(streak, lit)
+                # a beam on the level north wall lights a stretch, not a dot
+                run = best = 0
+                for i in flat:
+                    run = run + 1 if max(f[i]) > 0.5 else 0
+                    best = max(best, run)
+                landing = max(landing, best)
+            self.assertGreaterEqual(streak, 15)                          # the outer pair rakes the porch
+            self.assertGreaterEqual(landing, 4)
 
     def test_crossings_turn_gold(self):
         L = stranger()

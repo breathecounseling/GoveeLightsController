@@ -2,6 +2,6 @@
   "name": "Gallery after dusk",
   "tags": ["Ambient"],
   "layers": [
-    {"effect": "gallery", "params": {"dusk_aware": true, "glint_every": 60, "seed": 23}, "target": "all"}
+    {"effect": "gallery", "params": {"dusk_aware": true, "glint_every": 60, "start_at": 1, "seed": 23}, "target": "all"}
   ]
 }
