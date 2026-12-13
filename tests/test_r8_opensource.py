@@ -325,6 +325,9 @@ GOLDEN = {
     "text-merry-christmas": "510a6d043224f7d1", "text-scoreboard": "f6f797b64ad363bf", "text-touchdown": "9be67f4dd801c038",
     "twin-coasters": "40681a32a8acca37", "valentines-glow": "b6c6d3c5da65ad2f", "valentines-hearts": "1c29a5ee5f000e5d",
     "warm-white": "e1ba6a0b3f40d0a7", "winter-elegance": "34c6cbd5c3efbb07", "winter-sparkle": "1f2989c4db1a7dd2",
+    # r16 house-physics
+    "fireflies-in-step": "8e476819602af567", "galton-board": "6cba141bd392ce4c", "haunted-wiring": "f25ae51d40c586b4",
+    "pendulum-wave": "88d0f1d177e54a8b", "plucked-strings": "b22d3bd7a50fcca6", "signal-fire": "e5bd90728702bb26",
 }
 
 
