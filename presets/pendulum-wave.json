@@ -1,0 +1,28 @@
+{
+  "name": "Pendulum wave",
+  "tags": [
+    "Party"
+  ],
+  "layers": [
+    {
+      "effect": "pendulum_wave",
+      "params": {
+        "colors": [
+          "#ff0000",
+          "#ff5a00",
+          "#ffb000",
+          "#00ff30",
+          "#00e0ff",
+          "#0030ff",
+          "#8000ff",
+          "#ff00b0"
+        ],
+        "cycle": 60,
+        "trail": 0.5,
+        "frame_level": 0.6,
+        "start_at": 8
+      },
+      "target": "all"
+    }
+  ]
+}

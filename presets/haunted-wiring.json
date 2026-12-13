@@ -1,0 +1,22 @@
+{
+  "name": "Haunted wiring",
+  "tags": [
+    "Holiday",
+    "Halloween"
+  ],
+  "layers": [
+    {
+      "effect": "signal_fire",
+      "params": {
+        "color": "#30ff20",
+        "tail_color": "#6000c0",
+        "speed": 14,
+        "period_top": 3.4,
+        "period_bottom": 4.3,
+        "misfire": 0.4,
+        "seed": 13
+      },
+      "target": "all"
+    }
+  ]
+}

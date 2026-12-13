@@ -1,0 +1,20 @@
+{
+  "name": "Plucked strings",
+  "tags": [
+    "Ambient"
+  ],
+  "layers": [
+    {
+      "effect": "strings",
+      "params": {
+        "pos_color": "#ffa000",
+        "neg_color": "#00c8c8",
+        "pluck_every": 4.5,
+        "damping": 0.7,
+        "coupling": 0.35,
+        "seed": 2
+      },
+      "target": "all"
+    }
+  ]
+}
