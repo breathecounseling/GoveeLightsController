@@ -20,7 +20,9 @@ the content is timing, travel, darkness and brilliant colour across every run at
            cascade from the apex to the porch), then the method, then rounds again and
            "firing": every bell at once, three times, then three seconds of darkness.
            Higher bells ring shorter; each strike starts white and settles into the bell's
-           colour (white-gold at the top down to copper at the bottom).
+           colour (white-gold at the top down to copper at the bottom). At every lead end
+           (where the treble leads, about every 30 s) a shimmer runs down the house from
+           the apex: a landmark the eye can follow through the method.
     pour   "Poured colour". Colour is poured into the apex and flows DOWN through the
            house: across each zigzag row from its centre, down the gable slopes, out
            along the eaves, dripping onto the lower roofline and rising up its peak as a
@@ -30,9 +32,11 @@ the content is timing, travel, darkness and brilliant colour across every run at
 Structure is found from geometry, never from run names: rooflines are the target's
 continuous chains of bulbs that are not a zigzag fill (showpieces._roof_chains), the
 zigzag is hexcanvas.true() (the Tip rows included when the Tip continues the Peak), the
-gable apex is dusk_depth.apex_point(). All three are stateless in time (any frame for
-any t, scrubbing works) and seeded: no unseeded randomness, no wall clock except the
-fuse's opt-in clock_finale.
+gable apex is dusk_depth.apex_point(). All three place themselves by travel (speed
+integrated over time by the engine, so a speed edit or an LFO never makes them jump); a
+frame depends only on that position (scrubbing works) and the seed: no unseeded
+randomness, no wall clock except the fuse's opt-in clock_finale. Levels are chosen for
+the house's gamma 2.8: a background below about 0.25 reads as dark from the street.
 """
 from __future__ import annotations
 
@@ -43,7 +47,7 @@ import datetime as _dt
 
 from .. import geometry as geo
 from ..color import BLACK, hash01
-from ..effects import Param, frame_effect
+from ..effects import Param, frame_effect, travel
 from . import dusk_depth
 from . import hexcanvas as hx
 from . import showpieces
@@ -76,6 +80,13 @@ def _clamp01(frame, idx):
         if r > 1.0 or g > 1.0 or b > 1.0 or r < 0.0 or g < 0.0 or b < 0.0:
             frame[i] = (min(1.0, max(0.0, r)), min(1.0, max(0.0, g)), min(1.0, max(0.0, b)))
     return frame
+
+
+def _travel(t, P) -> float:
+    """How far the effect has moved: speed integrated over time by the engine (P["_travel"]),
+    so a speed edit or an LFO on speed never makes the show jump. Rounded so a frame for a
+    given position is the same whether reached by rendering in sequence or directly."""
+    return round(travel(t, P), 9)
 
 
 def _sig(ctx) -> tuple:
@@ -158,12 +169,13 @@ def _sub(pth, j0: int, j1: int) -> tuple[list[int], list[float]]:
 
 
 # ====================================================================== 1. the fuse
-SMOULDER, FLAT, CLIMB = 9.0, 18.0, 26.0       # bulbs per second by section
+SMOULDER, FLAT, CLIMB = 13.0, 18.0, 26.0       # bulbs per second by section
 HOLD = 0.25                                   # hand-off between lines
 SUSPENSE, FLASH, GAP = 0.4, 0.15, 0.10        # the finale: dark beat, white flash, black
 LUT_STEP = 0.025
 LUT_LEN = 160                                 # 4 s of ember
-STALL_MAX = 1.2
+GAMMA = 2.8                                   # the house's output gamma: dim levels read darker
+REL_FADE = 0.5                                # the release's last moments ease into the background
 START_AT = ["the start", "half way", "the finale"]
 
 
@@ -283,7 +295,9 @@ def _fuse_plan(layout, idx) -> dict:
         tau[i] = 0.6 if i in H["zig"] else (1.6 if i in low_set else 1.0)
     plan["off"] = {i: max(0.0, (ya - px[i].y) / span) for i in idx}
     plan["tau"] = tau
-    plan["rel_len"] = 1.0 + 3.0 * max(tau.values() or [1.0])
+    # the release lasts until the slowest line has visibly settled: after gamma 2.8 a decay
+    # with time constant tau reads like one of tau / 2.8
+    plan["rel_len"] = 1.0 + 3.0 * max(tau.values() or [1.0]) / GAMMA
     return plan
 
 
@@ -293,7 +307,9 @@ def _noise(u: float, ph: tuple) -> float:
 
 def _timed(bulbs, arc, v0, t0, spd, ph, u0, stall=None):
     """Times the head reaches each bulb of a stretch: speed v0 with arc-length noise (the
-    stretch's total time kept at its nominal), plus an optional stall (s, seconds)."""
+    stretch's total time kept at its nominal), plus an optional stall (s, seconds) during
+    which it crawls; the rest of the stretch then burns faster to make up the time, so a
+    stall never changes when the stretch ends."""
     raw = [0.0]
     for k in range(1, len(arc)):
         ds = arc[k] - arc[k - 1]
@@ -314,19 +330,24 @@ def _timed(bulbs, arc, v0, t0, spd, ph, u0, stall=None):
                 k1 = len(arc) - 1
             te = T[k1 - 1] + (T[k1] - T[k1 - 1]) * (ss + crawl - arc[k1 - 1]) / max(1e-9, arc[k1] - arc[k1 - 1]) \
                 if k1 > 0 else T[0]
-            shift = dur - (te - ts)
+            end = T[-1]
+            back = ts + dur / spd                     # the crawl ends here
+            f = (end - back) / (end - te) if end - te > 1e-9 and end > back else 1.0
+            nom = list(T)
             for k in range(k0, len(arc)):
                 if arc[k] <= ss + crawl:
                     T[k] = ts + (arc[k] - ss) / (0.1 * v0) / spd
                 else:
-                    T[k] += shift / spd
+                    T[k] = back + (nom[k] - te) * f
     return T
 
 
 def _fuse_cycle(plan, P, n: int) -> dict:
-    """One cycle's timetable: per-bulb ignition times, the heads (for drawing and sparks),
-    and when the apex lights. Seeded by (seed, cycle)."""
-    spd = P["speed"]
+    """One cycle's timetable at speed 1 (the effect places itself in it by travel, speed
+    integrated over time): per-bulb ignition times, the heads (for drawing and sparks),
+    and when the apex lights. Seeded by (seed, cycle). A stall never changes when the apex
+    lights, so every cycle is the same length."""
+    spd = 1.0
     seed = P["seed"]
     ph = (hash01(seed, n, 1) * 6.283, hash01(seed, n, 2) * 6.283)
     T: dict[int, float] = {}
@@ -336,8 +357,10 @@ def _fuse_cycle(plan, P, n: int) -> dict:
     cand = [k for k, lg in enumerate(legs) if lg[3] and lg[1][-1] > 4]
     if cand and hash01(seed, n, 3) < 0.6:
         k = cand[int(hash01(seed, n, 4) * len(cand)) % len(cand)]
-        ln = legs[k][1][-1]
-        stall = (k, ln * (0.2 + 0.6 * hash01(seed, n, 5)), 0.5 + 0.7 * hash01(seed, n, 6))
+        ln, v0 = legs[k][1][-1], legs[k][2]
+        ss = ln * (0.15 + 0.4 * hash01(seed, n, 5))
+        # at most half the time left in the stretch, so the rest burns at most twice as fast
+        stall = (k, ss, min(0.5 + 0.7 * hash01(seed, n, 6), 0.5 * (ln - ss) / v0))
     t, u = 0.0, 0.0
     climb_start = climb_dur = None
     stall_win = None
@@ -364,6 +387,13 @@ def _fuse_cycle(plan, P, n: int) -> dict:
     double = P["double_every"] > 0 and n % P["double_every"] == P["double_every"] - 1 and plan["dbl"]
     if climb_start is None:
         climb_start, climb_dur = t_meet, 0.0
+
+    def slope_times(s):
+        # up a slope so it reaches the apex as the main head does; when the main head had
+        # no climb of its own (dead bulbs split the line at the apex) at climbing speed
+        if climb_dur > 1e-6:
+            return [climb_start + climb_dur * (x / s[-1] if s[-1] else 1.0) for x in s]
+        return [t_meet - (s[-1] - x) / (CLIMB * spd) for x in s]
     if double:
         flat, slope = plan["dbl"]
         t_foot = climb_start
@@ -379,14 +409,14 @@ def _fuse_cycle(plan, P, n: int) -> dict:
                 T[i] = min(T.get(i, tt), tt)
         if slope:
             b, s = slope
-            ts = [climb_start + climb_dur * (x / s[-1] if s[-1] else 1.0) for x in s]
+            ts = slope_times(s)
             heads.append((b, ts, "line"))
             for i, tt in zip(b, ts):
                 T[i] = min(T.get(i, tt), tt)
     else:
         if plan["fork"]:
             b, s = plan["fork"]
-            ts = [climb_start + climb_dur * (x / s[-1] if s[-1] else 1.0) for x in s]
+            ts = slope_times(s)
             heads.append((b, ts, "line"))
             for i, tt in zip(b, ts):
                 T[i] = min(T.get(i, tt), tt)
@@ -451,10 +481,10 @@ def _head_at(b, ts, u):
 
 
 def _fuse_period(plan, P, cyc0) -> tuple[float, float]:
-    """(cycle length, the fuse's nominal length) at this speed: the fuse, room for a stall,
-    the finale, the release and the rest."""
-    F = cyc0["t_apex"] - (cyc0["stall"][1] - cyc0["stall"][0] if cyc0["stall"] else 0.0)
-    return F + STALL_MAX / P["speed"] + SUSPENSE + FLASH + GAP + plan["rel_len"] + P["rest"], F
+    """(cycle length, the fuse's length) at speed 1: the fuse, the finale, the release and
+    the rest. Stalls make up their time within their stretch, so need no room of their own."""
+    F = cyc0["t_apex"]
+    return F + SUSPENSE + FLASH + GAP + plan["rel_len"] + P["rest"], F
 
 
 def _parse_hhmm(s: str) -> tuple[int, int]:
@@ -471,10 +501,13 @@ def _parse_hhmm(s: str) -> tuple[int, int]:
     Param("colors", "colors", ["#ff00a0", "#00e0ff", "#ffb000", "#8a20ff", "#ff1010", "#10ff40"],
           help="the colour each finale releases, in turn; it stays as the faint background the next fuse burns over"),
     Param("fuse_color", "color", "#ffd060", "Fuse", help="the burning head and the trail just behind it"),
-    Param("speed", "number", 1.0, "Speed", 0.3, 3, 0.05, help="how fast the fuse burns"),
-    Param("ember", "number", 0.15, "Background", 0, 0.5, 0.01,
-          help="how much of the last release colour stays lit between finales (0 = dark)"),
-    Param("rest", "number", 1.5, "Pause after (s)", 0, 120, 0.5, help="darkness/background before the next fuse"),
+    Param("speed", "number", 1.0, "Speed", 0.3, 3, 0.05,
+          help="how fast the whole cycle plays: the fuse, the finale and the pause"),
+    Param("ember", "number", 0.38, "Background", 0, 0.6, 0.01,
+          help="how much of the last release colour stays lit between finales (0 = dark; "
+               "below about 0.25 reads as dark on the house)"),
+    Param("rest", "number", 0.5, "Pause after (s)", 0, 120, 0.5,
+          help="time on the background colour before the next fuse (at speed 1)"),
     Param("double_every", "int", 4, "Double fuse every", 0, 8, 1,
           help="every Nth fuse a second one races in from the far end; 0 = never"),
     Param("start_at", "choice", "half way", "Start at", options=START_AT,
@@ -497,7 +530,8 @@ def fuse(t, ctx, P, st):
     plan = ctx.cache.get(key)
     if plan is None:
         plan = ctx.cache[key] = _fuse_plan(L, idx)
-    pk = (P["speed"], P["seed"], P["double_every"])
+    # the timetables depend on the route (the target), not on speed (placed by travel)
+    pk = (key, P["seed"], P["double_every"], tuple(map(tuple, P["colors"] or ())))
     if st.get("pk") != pk:
         st.clear()
         st["pk"] = pk
@@ -522,17 +556,17 @@ def fuse(t, ctx, P, st):
             if nxt.timestamp() <= now:
                 nxt += _dt.timedelta(days=1)
             last = nxt - _dt.timedelta(days=1)
-            ref = last.timestamp() if now - last.timestamp() < period else nxt.timestamp()
+            ref = last.timestamp() if (now - last.timestamp()) * P["speed"] < period else nxt.timestamp()
         except (OverflowError, OSError, ValueError):
             ref = now
         flash_at = c0["t_apex"] + SUSPENSE           # the cycle numbered 0 flashes at the reference
-        x = now - ref + flash_at
+        x = (now - ref) * P["speed"] + flash_at
         n = math.floor(x / period)
         u = x - n * period
     else:
         off = {"the start": 0.0, "half way": 0.5 * F,
                "the finale": max(0.0, c0["t_apex"] - 2.5)}.get(P["start_at"], 0.0)
-        x = t + off
+        x = _travel(t, P) + off
         n = math.floor(x / period)
         u = x - n * period
     cyc = cycle(n)
@@ -543,7 +577,7 @@ def fuse(t, ctx, P, st):
     resid, bgp = _sc(C, ember), _sc(Cp, ember)
     T, ta = cyc["T"], cyc["t_apex"]
     if u < ta:
-        lk = ("lut", n % len(cols), ember, tuple(P["fuse_color"]))
+        lk = ("lut", tuple(C), ember, tuple(P["fuse_color"]))
         lut = st.get(lk)
         if lut is None:
             for k in [k for k in st if isinstance(k, tuple) and k and k[0] == "lut"]:
@@ -557,14 +591,15 @@ def fuse(t, ctx, P, st):
                 k = int(a / LUT_STEP)
                 frame[i] = lut[k] if k < LUT_LEN else resid
         _fuse_heads(frame, L, idx, cyc, u, P, n)
-    elif u < ta + SUSPENSE:                           # the beat of suspense: the apex alone
-        v = 0.75 + 0.25 * (u - ta) / SUSPENSE
+    elif (w := round(u - ta, 6)) < SUSPENSE:          # the beat of suspense: the apex alone
+        # (w rounded: the finale's frames fall the same way however travel was summed)
+        v = 0.75 + 0.25 * w / SUSPENSE
         for i in plan["apex_cells"] or [max(idx, key=lambda i: px[i].y)]:
             frame[i] = _sc(CORE, v)
-    elif u < ta + SUSPENSE + FLASH:
+    elif w < SUSPENSE + FLASH:
         for i in idx:
             frame[i] = WHITE
-    elif u < ta + SUSPENSE + FLASH + GAP:
+    elif w < SUSPENSE + FLASH + GAP:
         pass
     else:
         tr = u - (ta + SUSPENSE + FLASH + GAP)
@@ -574,12 +609,13 @@ def fuse(t, ctx, P, st):
         else:
             off, tau = plan["off"], plan["tau"]
             d0 = (C[0] - resid[0], C[1] - resid[1], C[2] - resid[2])
+            fade = min(1.0, (plan["rel_len"] - tr) / REL_FADE)
             for i in idx:
                 d = tr - off[i]
                 if d <= 0:
                     frame[i] = C
                 else:
-                    e = math.exp(-d / tau[i])
+                    e = math.exp(-d / tau[i]) * fade
                     frame[i] = (resid[0] + d0[0] * e, resid[1] + d0[1] * e, resid[2] + d0[2] * e)
             if cyc["double"] and tr < 1.5:          # the double fuse's release glitters white to gold
                 g = _lerp(WHITE, GOLD, tr / 1.5)
@@ -654,7 +690,8 @@ def _fuse_heads(frame, L, idx, cyc, u, P, n):
 
 
 # ====================================================================== 2. the peal
-TOUCHES = ["short touch (120 changes)", "full extent"]
+TOUCHES = ["Short", "Long"]
+ATTACK, SETTLE = 0.03, 0.12                   # a strike: white, then white to the bell's colour
 # Callings found by search and checked by the tests (true: no row twice, back to rounds).
 # P plain lead end (12), B bob (14), S single (1234); one letter per lead.
 CALLINGS = {
@@ -805,11 +842,27 @@ def _peal_plan(P, nb: int) -> dict:
     """The whole performance in strike slots: rounds, the touch, rounds, then the firing."""
     touch = P["touch"] if P["touch"] in TOUCHES else TOUCHES[0]
     rows = [tuple(range(nb))] * 4 + plain_bob(nb, CALLINGS[(nb, touch)]) + [tuple(range(nb))] * 2
-    return {"rows": rows}
+    # the lead ends: where the treble leads, every 2n rows of the method (rounds included at
+    # the end); each one is marked with a shimmer down the house, a landmark the eye returns to
+    lead_ends = list(range(4 + 2 * nb - 1, len(rows) - 2, 2 * nb))
+    return {"rows": rows, "lead_ends": lead_ends}
 
 
 def _row_start(r: int, nb: int) -> int:
     return r * nb + r // 2                           # an open handstroke gap every second row
+
+
+def _strike(col, dt: float, tau: float):
+    """A bell's colour dt seconds after its strike: white, then easing into the colour over
+    SETTLE (long enough that a frame shows white at any frame rate down to 12 fps), decaying
+    with time constant tau."""
+    e = math.exp(-dt / tau)
+    if dt < ATTACK:
+        return WHITE
+    return _sc(_lerp(WHITE, col, min(1.0, (dt - ATTACK) / SETTLE)), e)
+
+
+SHIMMER, SHIMMER_STEP = 0.5, 0.09             # the lead-end shimmer: per bell, and bell to bell
 
 
 @frame_effect("peal", "Peal of bells", [
@@ -817,11 +870,11 @@ def _row_start(r: int, nb: int) -> int:
           help="the bells from the top of the house (treble) to the bottom (tenor)"),
     Param("speed", "number", 1.0, "Speed", 0.3, 3, 0.05, help="1 = 2.5 strikes a second"),
     Param("glow", "number", 0.06, "Glow between strikes", 0, 0.6, 0.01,
-          help="0.06 reads dark on the house; 0.3 is a warm glow"),
+          help="below about 0.25 reads dark on the house; 0.4 is a warm glow"),
     Param("bells", "choice", "6", "Bells", options=["6", "8"]),
     Param("touch", "choice", TOUCHES[0], "Length", options=TOUCHES,
-          help="short touch: about 5 minutes; full extent: all 720 changes on 6 bells (about 30 "
-               "minutes; 1,280 changes on 8)"),
+          help="Short: about 5 minutes on 6 bells, 9 on 8. Long: about 30 minutes on 6 bells "
+               "(every possible order, 720 changes), 75 on 8"),
     Param("seed", "int", 3, "Seed", 0, 9999, 1),
 ], "Change ringing on the house: six sections from the top of the gable to the porch are bells, "
    "struck in the order of Plain Bob, a real ringing method. Rounds, the method, rounds, then all "
@@ -843,13 +896,14 @@ def peal(t, ctx, P, st):
         st.clear()
         plan = st[pk] = _peal_plan(P, nb)
     rows = plan["rows"]
-    h = 0.4 / P["speed"]
+    h = 0.4                                          # at speed 1; placed by travel
     nrows = len(rows)
     end_slot = _row_start(nrows, nb) + 1
     fire0 = end_slot * h
     cycle = fire0 + 1.2 + 1.2 + 3.0
-    u = t % cycle
-    k = math.floor(t / cycle)
+    x = _travel(t, P)
+    u = x % cycle
+    k = math.floor(x / cycle)
     cols = P["colors"] or [WHITE]
     seed = P["seed"]
     gold = cols[min(1, len(cols) - 1)]
@@ -859,14 +913,11 @@ def peal(t, ctx, P, st):
             return frame                             # three seconds of darkness
         s = min(2, int(f / 0.6))
         a = f - s * 0.6
-        if a < 0.04:
-            c = WHITE
-        else:
-            c = _sc(gold, math.exp(-(a - 0.04) / 0.35))
+        c = _strike(gold, a, 0.35)
         for i in idx:
             frame[i] = c
         return _clamp01(frame, idx)
-    slot = u / h
+    slot = (u + 1e-9) / h
     r = min(nrows - 1, max(0, int(slot / (nb + 0.5))))
     while r + 1 < nrows and _row_start(r + 1, nb) <= slot:
         r += 1
@@ -879,20 +930,19 @@ def peal(t, ctx, P, st):
         s0 = _row_start(rr, nb)
         for p, bell in enumerate(rows[rr]):
             ts = (s0 + p) * h
-            if ts <= u and bell not in last:
+            if ts <= u + 1e-9 and bell not in last:       # (travel is rounded to 1e-9)
                 last[bell] = (ts, s0 + p)
     for b in range(nb_live):
         g = groups[b]
         col = _spread(cols, b, nb_live)
-        tau = 0.25 + (1.3 - 0.25) * b / max(1, nb_live - 1)
+        tau = 0.4 + (1.3 - 0.4) * b / max(1, nb_live - 1)       # the treble too long enough to see
         hum = 2.2 - 1.5 * b / max(1, nb_live - 1)
         base = _sc(col, P["glow"])
         bell = b if b < nb else nb - 1
         if bell in last:
             ts, sid = last[bell]
-            dt = u - ts
-            e = math.exp(-dt / tau) * (1 + 0.08 * math.sin(2 * math.pi * hum * u))
-            c = _lerp(WHITE, col, min(1.0, dt / 0.04)) if dt < 0.04 else _sc(col, e)
+            dt = max(0.0, u - ts)
+            c = _sc(_strike(col, dt, tau), 1 + 0.08 * math.sin(2 * math.pi * hum * u))
             c = _max(base, c)
         else:
             c = base
@@ -905,7 +955,23 @@ def peal(t, ctx, P, st):
             for q in range(m):
                 i = g[int(hash01(seed, k, sid, q + 1) * len(g)) % len(g)]
                 frame[i] = _max(frame[i], _sc(_lerp(WHITE, GOLD, 0.4), w))
-    # bells the house had no room for (tiny targets) ring with their neighbours
+    # the lead end: a gold-white shimmer runs down the house from the treble to the tenor
+    for le in plan["lead_ends"]:
+        a = u - _row_start(le, nb) * h
+        if a < 0:
+            break
+        if a > SHIMMER + SHIMMER_STEP * nb_live:
+            continue
+        tick = int(a * 20)
+        for b in range(nb_live):
+            ab = a - SHIMMER_STEP * b
+            if not 0 <= ab < SHIMMER:
+                continue
+            w = 1.0 - ab / SHIMMER
+            for i in groups[b]:
+                hsh = hash01(i, tick, seed, le)
+                if hsh > 0.6:
+                    frame[i] = _max(frame[i], _sc(_lerp(WHITE, GOLD, 0.3), w * (0.5 + 1.25 * (hsh - 0.6))))
     return _clamp01(frame, idx)
 
 
@@ -1032,15 +1098,17 @@ def pour_bands(plan, P, t) -> tuple:
     """Where the poured colours are at time t: (u, bands, edges, newest). bands newest first
     as [amount, colour (None for the black drain), pour number, inflow rate]; edges[k] is
     (flow distance of band k's bottom, how fast that edge moves). A bulb at flow distance D
-    shows the first band whose bottom edge is below it (D < bottom); none: dark."""
+    shows the first band whose bottom edge is below it (D < bottom); none: dark.
+    Placed by travel (speed integrated over time), so a speed edit never jumps; the
+    timings below are at speed 1."""
     dmax = max(0.5, plan["dmax"])
-    spd = P["speed"]
+    spd = 1.0
     iv = P["interval"]
     ppc = P["pours_per_cycle"]
     cols = P["colors"] or [WHITE]
     vol = dmax / (ppc if ppc > 0 else 4) * 1.02
     tau = min(iv / 4.0, vol / spd)                   # each pour gushes, then trickles to its volume
-    x = t + (2 * iv if P["start_at"] == POUR_START[1] else 0.0)
+    x = _travel(t, P) + (2 * iv if P["start_at"] == POUR_START[1] else 0.0)
     bands = []
 
     def amount(age):
@@ -1074,8 +1142,9 @@ def pour_bands(plan, P, t) -> tuple:
 
 @frame_effect("pour", "Poured colour", [
     Param("colors", "colors", ["#ff0090", "#ffa000", "#00d8ff", "#8a20ff"], help="poured in this order"),
-    Param("speed", "number", 1.0, "Speed", 0.3, 3, 0.05, help="how fast the colour flows"),
-    Param("interval", "number", 8.0, "New pour every (s)", 2, 60, 0.5),
+    Param("speed", "number", 1.0, "Speed", 0.3, 3, 0.05,
+          help="how fast the colour flows and how often it is poured"),
+    Param("interval", "number", 8.0, "New pour every (s)", 2, 60, 0.5, help="at speed 1"),
     Param("pours_per_cycle", "int", 4, "Pours before it drains", 0, 12, 1,
           help="the house is full after this many; then a black pour drains it from the top. "
                "0 = never drain (the oldest colour runs off the bottom)"),

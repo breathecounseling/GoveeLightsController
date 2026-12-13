@@ -19,6 +19,7 @@ from goveelights import addrun  # noqa: E402
 from goveelights.effects import EFFECTS  # noqa: E402
 from goveelights.effects_ext import hexcanvas as hx  # noqa: E402
 from goveelights.effects_ext import house_relay as hr  # noqa: E402
+from goveelights.fx import Ctx  # noqa: E402
 from goveelights.layout import Layout, Run  # noqa: E402
 from goveelights.scene import Scene  # noqa: E402
 
@@ -54,6 +55,26 @@ def scene(effect, **params):
 
 def run_of(L, name):
     return [p.i for p in L.run(name).pixels]
+
+
+def with_dead(L, dead: dict):
+    runs = addrun.copy_runs(L)
+    for r in runs:
+        r.dead = set(dead.get(r.name, ()))
+    return Layout(runs, L.zone_specs, L.aliases)
+
+
+def street(c):
+    """What the street sees of a linear value: the house's gamma 2.8."""
+    return max(c) ** 2.8
+
+
+def call(name, L, t, target="all", st=None, cache=None, dt=0.05, **params):
+    """One frame straight from the effect (state and cache passed in, as the scene does)."""
+    P = EFFECTS[name].resolve(params)
+    P.update({k: v for k, v in params.items() if k.startswith("_")})
+    ctx = Ctx(L, L.indices(target), t, dt, 120.0, {} if cache is None else cache)
+    return EFFECTS[name].fn(t, ctx, P, {} if st is None else st)
 
 
 class Registered(unittest.TestCase):
@@ -200,7 +221,7 @@ class FuseRoute(unittest.TestCase):
             if a["stall"]:
                 seen += 1
                 s0, s1 = a["stall"]
-                self.assertTrue(0.5 - 1e-6 <= s1 - s0 <= 1.2 + 1e-6)
+                self.assertTrue(0.25 - 1e-6 <= s1 - s0 <= 1.2 + 1e-6)
                 outline = [a["T"][i] for i in range(30, 54)]
                 self.assertTrue(s1 <= min(outline) or s0 >= max(outline))
         self.assertTrue(0 < seen < 30)
@@ -209,12 +230,58 @@ class FuseRoute(unittest.TestCase):
         L = tipped()
         idx = L.indices("all")
         plan = hr._fuse_plan(L, idx)
+        P = EFFECTS["fuse"].resolve(preset("lit-fuse")["layers"][-1]["params"])
+        period, _ = hr._fuse_period(plan, P, hr._fuse_cycle(plan, P, 0))
+        self.assertTrue(12 <= period <= 16, period)
+        P = EFFECTS["fuse"].resolve(preset("fuse-on-warm-white")["layers"][-1]["params"])
+        period, _ = hr._fuse_period(plan, P, hr._fuse_cycle(plan, P, 0))
+        self.assertTrue(70 <= period <= 80, period)
+
+    def test_warm_white_goes_truly_dark_for_the_beat(self):
+        """Fuse over warm white: the warm white is the fuse's own background, so the beat
+        before the flash is black, and the release settles back to warm white."""
+        L = owner()
+        d = preset("fuse-on-warm-white")
+        self.assertEqual(len(d["layers"]), 1)
+        params = dict(d["layers"][0]["params"], start_at="the finale")
+        sc = scene("fuse", **params)
+        frames = [sc.render(k / 20, L) for k in range(200)]
+        k = next(k for k, f in enumerate(frames) if sum(1 for c in f if min(c) >= 0.999) >= 0.95 * L.n)
+        apex = set(hr._fuse_plan(L, L.indices("all"))["apex_cells"])
+        self.assertTrue(all(max(frames[k - 1][i]) < LIT for i in range(L.n) if i not in apex))
+        self.assertTrue(all(max(c) < LIT for c in frames[k + 3]))
+        warm = EFFECTS["fuse"].resolve(params)["colors"][0]
+        settled = frames[-1]
+        for c in settled:
+            self.assertAlmostEqual(c[0], warm[0] * params["ember"], places=6)
+
+    def test_a_stall_makes_up_its_time(self):
+        L = tipped()
+        plan = hr._fuse_plan(L, L.indices("all"))
         P = EFFECTS["fuse"].resolve({})
-        period, _ = hr._fuse_period(plan, P, hr._fuse_cycle(plan, P, 0))
-        self.assertTrue(18 <= period <= 22, period)
-        P = EFFECTS["fuse"].resolve(preset("fuse-on-warm-white")["layers"][1]["params"])
-        period, _ = hr._fuse_period(plan, P, hr._fuse_cycle(plan, P, 0))
-        self.assertTrue(70 <= period <= 90, period)
+        cycles = [hr._fuse_cycle(plan, P, n) for n in range(12)]
+        self.assertTrue(any(c["stall"] for c in cycles) and not all(c["stall"] for c in cycles))
+        for c in cycles:
+            self.assertAlmostEqual(c["t_apex"], cycles[0]["t_apex"], places=6)
+        acc = run_of(L, "Accent")
+        for c in cycles:                                   # each stretch still ends on time
+            self.assertAlmostEqual(c["T"][acc[-1]], cycles[0]["T"][acc[-1]], places=6)
+
+    def test_the_background_shows_all_cycle(self):
+        """Lit fuse on the owner's house, as the street sees it (gamma 2.8): apart from the
+        finale's beat of darkness, most bulbs always show some colour."""
+        L = tipped()
+        sc = Scene.from_dict(preset("lit-fuse"))
+        plan = hr._fuse_plan(L, L.indices("all"))
+        P = EFFECTS["fuse"].resolve(preset("lit-fuse")["layers"][-1]["params"])
+        period, F = hr._fuse_period(plan, P, hr._fuse_cycle(plan, P, 0))
+        dark = 0
+        for k in range(0, int(2 * period * 20)):
+            f = sc.render(k / 20, L)
+            lit = sum(1 for c in f if street(c) > 0.02) / L.n
+            if lit < 0.6:
+                dark += 1
+        self.assertLessEqual(dark / 20, 2 * (hr.SUSPENSE + hr.FLASH + hr.GAP) + 0.2)
 
     def test_clock_finale_flashes_on_the_minute(self):
         L = owner()
@@ -233,6 +300,67 @@ class FuseRoute(unittest.TestCase):
             sc.render(1.0, L)                                                # off by default
 
 
+@unittest.skipUnless(OWNER.exists(), "the owner's layout is not in this copy")
+class FuseEdits(unittest.TestCase):
+    def test_a_new_target_gets_a_new_route(self):
+        L = tipped()
+        st, cache = {}, {}
+        for k in range(100):
+            call("fuse", L, k / 20, st=st, cache=cache, start_at="the start")
+        for k in range(100, 160):                              # the editor moves it to the Accent
+            got = call("fuse", L, k / 20, target="Accent", st=st, cache=cache, start_at="the start")
+            want = call("fuse", L, k / 20, target="Accent", start_at="the start")
+            self.assertEqual(got, want, k)
+
+    def test_a_new_colour_shows_at_once(self):
+        L = owner()
+        st, cache = {}, {}
+        t = 3.0                                                # burning: the trail fades to the colour
+        call("fuse", L, t, st=st, cache=cache, colors=["#ff0000"], start_at="the start")
+        got = call("fuse", L, t + 0.05, st=st, cache=cache, colors=["#0000ff"], start_at="the start")
+        want = call("fuse", L, t + 0.05, colors=["#0000ff"], start_at="the start")
+        self.assertEqual(got, want)
+
+    def test_dead_bulbs_at_the_apex_still_climb(self):
+        """Eaves 40-43 dead split the gable outline at its apex: the far slope still climbs
+        bulb by bulb at climbing speed and meets the main head at the apex."""
+        L = with_dead(owner(), {"Eaves": {40, 41, 42, 43}})
+        plan = hr._fuse_plan(L, L.indices("all"))
+        cyc = hr._fuse_cycle(plan, EFFECTS["fuse"].resolve({}), 0)
+        b, s = plan["fork"]
+        ts = [cyc["T"][i] for i in b]
+        self.assertEqual(ts, sorted(ts))
+        self.assertGreater(ts[-1] - ts[0], 0.8 * s[-1] / hr.CLIMB)
+        self.assertGreater(len(set(round(v, 4) for v in ts)), len(b) - 1)
+
+
+class FollowsTravel(unittest.TestCase):
+    """Every effect places itself by travel (speed integrated by the engine), so a speed
+    edit or an LFO on speed moves on smoothly instead of jumping."""
+
+    @unittest.skipUnless(OWNER.exists(), "the owner's layout is not in this copy")
+    def test_the_frame_depends_on_travel_not_time(self):
+        L = tipped()
+        for name in ("fuse", "peal", "pour"):
+            for tr in (2.0, 9.35, 31.7):
+                a = call(name, L, tr, speed=1.0, _travel=tr)
+                b = call(name, L, tr / 2.5, speed=2.5, _travel=tr)
+                self.assertEqual(a, b, (name, tr))
+
+    @unittest.skipUnless(OWNER.exists(), "the owner's layout is not in this copy")
+    def test_a_speed_edit_does_not_jump(self):
+        L = owner()
+        for name in ("fuse", "peal", "pour"):
+            a = Scene.from_dict({"layers": [{"effect": name, "target": "all"}]})
+            for k in range(200):
+                last = a.render(k / 20, L)
+            b = Scene.from_dict({"layers": [{"effect": name, "target": "all", "params": {"speed": 2.0}}]})
+            b.adopt_state(a)
+            nxt = b.render(200 / 20, L)
+            moved = sum(1 for p, q in zip(last, nxt) if max(abs(x - y) for x, y in zip(p, q)) > 0.25)
+            self.assertLess(moved, 0.2 * L.n, name)
+
+
 # ====================================================================== peal
 class PlainBob(unittest.TestCase):
     def test_callings_are_true_and_come_round(self):
@@ -248,6 +376,7 @@ class PlainBob(unittest.TestCase):
                 self.assertTrue(moved)
                 self.assertTrue(all(b[k] == a[k + 1] and b[k + 1] == a[k] for k in moved[::2]))
         self.assertEqual(len(hr.plain_bob(6, hr.CALLINGS[(6, hr.TOUCHES[1])])), 720)   # the extent
+        self.assertEqual(hr.TOUCHES, ["Short", "Long"])                     # plain names, no jargon
         self.assertEqual(len(hr.plain_bob(6, hr.CALLINGS[(6, hr.TOUCHES[0])])), 120)
 
     def test_plain_course_is_the_method(self):
@@ -312,10 +441,42 @@ class PealBells(unittest.TestCase):
 
     def test_scrubs(self):
         L = owner()
-        a = scene("peal", touch="full extent")
+        a = scene("peal", touch="Long")
         seq = [a.render(100 + k / 20, L) for k in range(40)]
         for k in (0, 13, 39):
-            self.assertEqual(scene("peal", touch="full extent").render(100 + k / 20, L), seq[k])
+            self.assertEqual(scene("peal", touch="Long").render(100 + k / 20, L), seq[k])
+
+    def test_every_strike_shows_white_at_any_frame_rate(self):
+        """The first frame after a strike shows it white-ish however the frames fall, down
+        to the governor's 12 fps; the treble rings long enough to see."""
+        L = tipped()
+        groups = hr._bells_of(L, L.indices("all"), 6)
+        P = preset("peal-of-bells")["layers"][-1]["params"]
+        for b in range(6):                                  # rounds: bell b strikes at 0.4 b
+            for late in (0.0, 0.03, 0.05, 1 / 12 - 1e-3):
+                f = call("peal", L, 0.4 * b + late, **P)
+                self.assertTrue(all(min(f[i]) > 0.4 for i in groups[b]), (b, late))
+        f = call("peal", L, 0.2, **P)                       # the treble 0.2 s on, after gamma
+        self.assertGreater(min(street(f[i]) for i in groups[0]), 0.15)
+        f = call("peal", L, 5.0, **P)                       # the glow between strikes shows
+        self.assertTrue(all(street(f[i]) > 0.04 for g in groups for i in g))
+
+    def test_lead_ends_shimmer_down_the_house(self):
+        L = owner()
+        groups = hr._bells_of(L, L.indices("all"), 6)
+        P = EFFECTS["peal"].resolve({})
+        plan = hr._peal_plan(P, 6)
+        self.assertEqual(plan["lead_ends"][:2], [4 + 11, 4 + 23])
+        self.assertEqual(plan["rows"][plan["lead_ends"][0]][0], 0)        # the treble leads there
+        t0 = hr._row_start(plan["lead_ends"][0], 6) * 0.4
+        quiet = call("peal", L, t0 - 0.01, glow=0.0)
+        shim = call("peal", L, t0 + 0.05, glow=0.0)
+        top = sum(1 for i in groups[0] if min(shim[i]) > 0.3 and min(quiet[i]) < 0.3)
+        low = sum(1 for i in groups[5] if min(shim[i]) > 0.3 and min(quiet[i]) < 0.3)
+        self.assertGreater(top, 0)
+        self.assertEqual(low, 0)                                         # not down there yet
+        later = call("peal", L, t0 + 0.05 + 5 * hr.SHIMMER_STEP, glow=0.0)
+        self.assertGreater(sum(1 for i in groups[5] if min(later[i]) > 0.3), 0)
 
 
 # ====================================================================== pour
@@ -390,6 +551,18 @@ class Pour(unittest.TestCase):
         self.assertTrue(lit and dark)
         self.assertGreater(min(D[i] for i in lit), max(D[i] for i in dark) - 0.15)
         self.assertTrue(all(i in dark for i in run_of(L, "Tip")))
+
+
+class PouredChristmas(unittest.TestCase):
+    def test_next_pours_differ_on_the_house(self):
+        """Neighbouring pours must not read the same after gamma (warm white beside gold
+        both read amber). The last and the first never touch: the drain comes between."""
+        P = EFFECTS["pour"].resolve(preset("poured-christmas")["layers"][-1]["params"])
+        self.assertEqual(P["pours_per_cycle"], len(P["colors"]))
+        cols = [tuple(v ** 2.8 for v in c) for c in P["colors"]]
+        for a, b in zip(cols, cols[1:]):
+            na, nb = (tuple(v / max(c) for v in c) for c in (a, b))
+            self.assertGreater(max(abs(x - y) for x, y in zip(na, nb)), 0.4, (a, b))
 
 
 # ====================================================================== everyone

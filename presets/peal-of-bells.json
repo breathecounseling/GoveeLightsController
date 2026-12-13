@@ -6,9 +6,9 @@
       "effect": "peal",
       "params": {
         "colors": ["#fff0c0", "#ffc040", "#ff9020", "#ff6a10", "#ff4a00", "#ff3000"],
-        "glow": 0.25,
+        "glow": 0.38,
         "bells": "6",
-        "touch": "short touch (120 changes)"
+        "touch": "Short"
       },
       "target": "all"
     }

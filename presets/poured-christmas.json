@@ -5,7 +5,7 @@
     {
       "effect": "pour",
       "params": {
-        "colors": ["#ff0a0a", "#00c830", "#ffc890", "#ffb020"],
+        "colors": ["#ff0a0a", "#fff0e0", "#00c830", "#ffb020"],
         "interval": 8,
         "pours_per_cycle": 4,
         "glint": 0.7
