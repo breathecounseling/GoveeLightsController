@@ -105,9 +105,42 @@ class Glitter(unittest.TestCase):
         self.assertGreater(max(thirds), 1.15 * min(thirds))       # some stretches sparkle more
 
     def test_downward_run_glints_softer(self):
+        # the same bulbs hung twice: once on the roof edge, once pointing down at the porch
+        geo = [[0, 0, 0], [59, 59, 0]]
+        L = Layout([Run(mac="A", name="Eaves", count=60, geometry=geo),
+                    Run(mac="B", name="Accent", count=60, geometry=geo)])
+        e = EFFECTS["glitter"]
+        R = e.resolve({"colors": ["#ffffff"], "level": 0, "shimmer": 0, "density": 0.6, "bloom": 0})
+        on = {"Eaves": 0, "Accent": 0}
+        lit = {"Eaves": 0, "Accent": 0}
+        prev = [0.0] * len(L.pixels)
+        for k in range(1200):                                   # 60 s at 20 fps
+            for j, p in enumerate(L.pixels):
+                v = max(e.fn(k / 20, p, R))
+                if v > 0.3:
+                    lit[p.run] += 1
+                    if prev[j] <= 0.3:
+                        on[p.run] += 1
+                prev[j] = v
+        self.assertLess(on["Accent"], 0.85 * on["Eaves"])               # fewer glints
+        self.assertGreater(lit["Accent"] / on["Accent"], 1.2 * lit["Eaves"] / on["Eaves"])  # longer fades
+
+    def test_depth_follows_the_run_role_before_its_name(self):
         self.assertEqual(street.depth(line(5, "Accent").pixels[0]), 1.0)
         self.assertEqual(street.depth(line(5, "Eaves").pixels[0]), 0.0)
         self.assertEqual(street.depth(line(5, "Porch lights").pixels[0]), 1.0)
+        # a run added "at the porch" points down whatever it is called
+        L = Layout([Run(mac="A", name="Lights 3", count=5, role="porch")])
+        self.assertEqual(street.depth(L.pixels[0]), 1.0)
+        # a roofline run named after the garage hangs on the roof edge, pointing out
+        L = Layout([Run(mac="A", name="Garage roof", count=5, role="roofline")])
+        self.assertEqual(street.depth(L.pixels[0]), 0.0)
+        # the house's Tip continues the Peak: on the roof edge
+        H = house()
+        tip = [p for p in H.pixels if p.ext]
+        self.assertTrue(tip)
+        self.assertTrue(all(street.depth(p) == 0.0 for p in tip))
+        self.assertTrue(all(street.depth(p) == 1.0 for p in H.pixels if p.run == "Accent"))
 
     def test_old_parameters_still_resolve(self):
         for name in ("glitter", "sparkle", "twinkle", "shimmer", "ripple", "sweep", "plasma", "aurora", "bursts"):
@@ -170,12 +203,22 @@ class StreetField(unittest.TestCase):
                 self.assertAlmostEqual(d, math.hypot(dx, dy))
                 self.assertAlmostEqual(dy, p.sy - 0.5 * p.spany)    # no stretching of heights
 
-    def test_accent_sits_further_back(self):
-        L = house()
-        P = {"center_x": 0.5, "center_y": 0.5}
-        acc = next(p for p in L.pixels if p.run == "Accent")
-        dx, dy, d = dist_from_center(acc, P)
-        self.assertAlmostEqual(d, math.sqrt(dx * dx + dy * dy + street.DEPTH ** 2))
+    def test_a_ring_reaches_the_accent_later(self):
+        # the same bulbs hung twice; the Accent copy points down, so it sits further back
+        geo = [[0, 0, 0], [39, 39, 0]]
+        L = Layout([Run(mac="A", name="Eaves", count=40, geometry=geo),
+                    Run(mac="B", name="Accent", count=40, geometry=geo)])
+        e = EFFECTS["ripple"]
+        R = e.resolve({"colors": ["#ffffff"], "wavelength": 100, "sharpness": 4, "speed": 8,
+                       "center_x": 0.5, "center_y": 0.5})
+        arrive = {}
+        for k in range(1, 400):
+            t = k / 50
+            for p in L.pixels:
+                if (p.run, p.local) not in arrive and max(e.fn(t, p, R)) > 0.97:
+                    arrive[(p.run, p.local)] = t
+        for j in (5, 15, 20, 25, 35):
+            self.assertGreater(arrive[("Accent", j)], arrive[("Eaves", j)] + 0.02, j)
 
     def test_burst_is_born_white(self):
         L = line(60)
@@ -203,17 +246,93 @@ class StreetField(unittest.TestCase):
         cols = sc.render(5.0, L)
         for r in ("Eaves", "Peak", "Accent"):
             self.assertGreater(max(max(c) for p, c in zip(L.pixels, cols) if p.run == r), 0.6, r)
-        # a ring reaches the porch (behind) later than eaves bulbs as far across and down
-        tip = [p for p in L.pixels if p.ext]
-        self.assertTrue(tip)
-        self.assertTrue(any(max(c) > 0.3 for p, c in zip(L.pixels, cols) if p.ext))
+        self.assertTrue(any(max(c) > 0.3 for p, c in zip(L.pixels, cols) if p.ext))      # the Tip too
+        # between the rings the house keeps its shape: every bulb glows, as lit at gamma 2.8
+        for k in range(0, 100, 7):
+            cols = sc.render(k / 10, L)
+            self.assertGreater(min(max(c) ** 2.8 for c in cols), 0.07, k)
 
     def test_sheens_sweep_across_the_house(self):
+        L = house()
+        eaves = [p for p in L.pixels if p.run == "Eaves"]
         for pid in ("golden-shimmer", "winter-elegance", "sequin-wave"):
             d = json.loads((ROOT / "presets" / f"{pid}.json").read_text())
-            axes = [l["params"].get("axis") for l in d["layers"] if l["effect"] in ("shimmer", "sequins")]
-            self.assertEqual(axes, ["x"], pid)
+            lay = next(l for l in d["layers"] if l["effect"] in ("shimmer", "sequins"))
+            e = EFFECTS[lay["effect"]]
+            P = dict(lay["params"], seed=1)
+            if lay["effect"] == "shimmer":
+                P.update(density=0, flicker=0)
+            else:
+                P.update(ragged=0)
+            R = e.resolve(P)
+            v = R["speed"]
+            # where the sheen (or the brush's newest flips) is, frame by frame, across the house
+            xs = []
+            for k in range(40):
+                t = 2.0 + k * 0.25
+                vals = [max(e.fn(t, p, R)) for p in eaves]
+                xs.append(eaves[max(range(len(eaves)), key=vals.__getitem__)].sx)
+            steps = [b - a for a, b in zip(xs, xs[1:])]
+            ahead = sum(1 for s in steps if 0 < s * (1 if v > 0 else -1) < abs(v))
+            self.assertGreater(ahead, 0.7 * len(steps), (pid, xs))
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Findings(unittest.TestCase):
+    """Review fixes: the glint store stays small; aurora keeps every colour it is given."""
+
+    def test_glint_store_stays_small_through_a_long_shimmer(self):
+        L = house()
+        sc = Scene.from_dict(json.loads((ROOT / "presets" / "golden-shimmer.json").read_text()))
+        sparkle._events.clear()
+        most = 0
+        for k in range(600):                                    # 60 s at 10 fps
+            sc.render(k / 10, L)
+            most = max(most, len(sparkle._events))
+        self.assertLess(most, 5 * len(L.pixels))
+
+    @staticmethod
+    def _seen(cols_given, frames):
+        """For each given colour, how close any bulb's hue came to it over the frames."""
+        best = [9.0] * len(cols_given)
+        for f in frames:
+            for c in f:
+                m = max(c)
+                if m < 0.2:
+                    continue
+                n = (c[0] / m, c[1] / m, c[2] / m)
+                for j, g in enumerate(cols_given):
+                    gm = max(g)
+                    d = sum(abs(a - b / gm) for a, b in zip(n, g))
+                    if d < best[j]:
+                        best[j] = d
+        return best
+
+    def test_aurora_shows_every_colour_it_is_given(self):
+        from goveelights.color import hex_to_rgb
+        L = house()
+        d = json.loads((ROOT / "presets" / "northern-lights.json").read_text())
+        given = next(l for l in d["layers"] if l["effect"] == "aurora")["params"]["colors"]
+        self.assertEqual(len(given), 4)
+        sc = Scene.from_dict(d)
+        frames = [sc.render(k / 2, L) for k in range(120)]       # 60 s
+        best = self._seen([hex_to_rgb(h) for h in given], frames)
+        for h, b in zip(given, best):
+            self.assertLess(b, 0.35, (h, best))
+
+    def test_aurora_drops_only_a_last_colour_that_repeats_the_first(self):
+        e = EFFECTS["aurora"]
+        L = house()
+        own = ["#ff0000", "#00ff00", "#0000ff", "#ffff00"]
+        R = e.resolve({"colors": own})
+        frames = [[e.fn(k / 2, p, R) for p in L.pixels] for k in range(120)]
+        from goveelights.color import hex_to_rgb
+        best = self._seen([hex_to_rgb(h) for h in own], frames)
+        self.assertLess(max(best), 0.35, best)
+        # the default list closes its loop with a near-repeat of its first colour: left out
+        from goveelights.effects import aurora_colors
+        self.assertEqual(len(aurora_colors(e.resolve({})["colors"])), 3)
+        self.assertEqual(len(aurora_colors(R["colors"])), 4)

@@ -76,6 +76,13 @@ _phase: dict = {}
 _events: dict = {}
 
 
+def _roll(i: int, kk: int, v: int, seed: int, p: float):
+    """A slot's dice: (when in the slot, how bright) if it glints there, else False."""
+    if hash01(i, kk, v, seed) < p:
+        return hash01(i, kk, v, seed, 5), hash01(i, kk, v, seed, 61)
+    return False
+
+
 def glint_star(i: int, t: float, rate: float, attack: float, decay: float, seed: int = 0,
                voices: int = 2, star: float = STAR_SHARE) -> tuple[float, int, bool]:
     """Like glint(), but glints differ the way real glitter does: most flash at 55-100 %
@@ -95,14 +102,20 @@ def glint_star(i: int, t: float, rate: float, attack: float, decay: float, seed:
             h0 = _phase[pk] = hash01(i, v, seed, 91)
         ph = h0 * L
         k = math.floor((t + ph) / L)
-        for kk in (k, k - 1):
-            ek = (i, kk, v, seed, p)
-            ev = _events.get(ek)
-            if ev is None:                      # a slot's dice, rolled once and kept while it plays
-                if len(_events) > 200000:
-                    _events.clear()
-                ev = _events[ek] = ((hash01(i, kk, v, seed, 5), hash01(i, kk, v, seed, 61))
-                                    if hash01(i, kk, v, seed) < p else False)
+        # a slot's dice are rolled once and kept while it plays; only the current and the
+        # previous slot of each (bulb, voice) are kept, so the store stays one entry a voice
+        st = _events.get(pk)
+        if st is not None and st[0] == k and st[1] == p:
+            pair = st[2]
+        else:
+            if st is not None and st[0] == k - 1 and st[1] == p:
+                pair = (_roll(i, k, v, seed, p), st[2][0])
+            else:
+                pair = (_roll(i, k, v, seed, p), _roll(i, k - 1, v, seed, p))
+            if st is None and len(_events) > 50000:
+                _events.clear()
+            _events[pk] = (k, p, pair)
+        for kk, ev in ((k, pair[0]), (k - 1, pair[1])):
             if ev:
                 age = t - (kk * L - ph + ev[0] * L * 0.5)
                 if age < 0:

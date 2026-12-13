@@ -289,8 +289,8 @@ phone; the app is designed phone-first.
 * **Create:** a rack per layer: **Source** (20 generators, including 2D ones that use the
   house shape: ripple, sweep, plasma, aurora, bursts; they treat the eaves, the gable, the
   Tip and the porch as one picture in the house's true proportions, so rings are round,
-  and a run whose name says porch, garage or accent sits a little further back, since its
-  bulbs point down), then an **FX** chain (trails, blur,
+  and a run added "at the porch", or one whose name says porch, garage or accent, sits a
+  little further back, since its bulbs point down; a run added at the roof never does), then an **FX** chain (trails, blur,
   glow, mirror, kaleidoscope, echo, strobe, hue shift, adjust, colorize, pixelate, invert,
   gate), then **Mix** (blend mode, opacity, and where: runs or zones such as "North wall"
   or "Whole front gable", outlined on the preview).

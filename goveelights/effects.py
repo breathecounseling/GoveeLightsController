@@ -505,9 +505,20 @@ def _surge(t: float) -> float:
     return m[1]
 
 
+def aurora_colors(cols: list) -> list:
+    """The aurora's colours low to high: all of them, except a last one that nearly
+    repeats the first (a list written to loop round, like the default) is left out."""
+    if len(cols) > 2:
+        a, z = cols[0], cols[-1]
+        if abs(a[0] - z[0]) + abs(a[1] - z[1]) + abs(a[2] - z[2]) < 0.4:
+            return cols[:-1]
+    return cols
+
+
 @effect("aurora", "Aurora", [
     Param("colors", "colors", ["#00ff80", "#00a0ff", "#8000ff", "#00ff40"],
-          help="low to high: the first colour along the curtain's lower edge, the later ones above"),
+          help="low to high: the first colour along the curtain's lower edge, the later ones above "
+               "(a last colour that repeats the first is left out)"),
     Param("scale", "number", 15, "Curtain size (bulbs)", 2, 80, 0.5),
     Param("contrast", "number", 1.5, "Contrast", 0.5, 4, 0.1),
     P_speed(4, -20, 20, "Drift"),
@@ -533,7 +544,7 @@ def aurora(t, p, P):
     w = x / sc - tr * 0.5
     tone = clamp(0.75 * h + 0.2 * math.sin(w * 0.37 + t * 0.013) + 0.12 * math.sin(w * 0.9 - t * 0.021 + 2.0)
                  + 0.15 * surge)
-    c = palette(cols[:-1] if len(cols) > 3 else cols, tone, cyclic=False)
+    c = palette(aurora_colors(cols), tone, cyclic=False)
     k = min(1.0, v * 1.3) ** 1.6 * vert
     if street.depth(p):                                     # the Accent washes the porch below
         k = 0.15 + 0.7 * k
