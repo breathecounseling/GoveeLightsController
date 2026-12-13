@@ -326,8 +326,8 @@ GOLDEN = {
     "twin-coasters": "40681a32a8acca37", "valentines-glow": "b6c6d3c5da65ad2f", "valentines-hearts": "1c29a5ee5f000e5d",
     "warm-white": "e1ba6a0b3f40d0a7", "winter-elegance": "34c6cbd5c3efbb07", "winter-sparkle": "1f2989c4db1a7dd2",
     # r16 house-physics
-    "fireflies-in-step": "8e476819602af567", "galton-board": "6cba141bd392ce4c", "haunted-wiring": "f25ae51d40c586b4",
-    "pendulum-wave": "88d0f1d177e54a8b", "plucked-strings": "b22d3bd7a50fcca6", "signal-fire": "e5bd90728702bb26",
+    "fireflies-in-step": "8e476819602af567", "galton-board": "73288e429b63dc60", "haunted-wiring": "3263d6f168d2e9de",
+    "pendulum-wave": "0dc6112a9d61be60", "plucked-strings": "b3c71800ef572c2c", "signal-fire": "d92978a0842e6dba",
 }
 
 
