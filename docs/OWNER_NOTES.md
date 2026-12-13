@@ -128,6 +128,21 @@ so tonight's show would look very slightly different: mark bulbs after Thanksgiv
   and Christmas Day rotations from 27 November (Thanksgiving is unchanged). After the
   update the Tonight card says "The holiday calendar has an update" once more: tap it
   to add the pictures to the rotations.
+* Pictures retired (Dec 2026). Your words: "I don't think we have enough pixels on the
+  peak for the pictures or text. Leave the text, but instead of images, focus on making
+  the lights cool in other ways." So every preset that draws an object on the zigzag
+  (the trees, the Peak picture set, the pumpkin, the haunted house, the Fourth of July
+  flag, the hearts, the Easter eggs, the turkey, the gift wrap: 21 in all) is out of the
+  built-in shows and the holiday calendar, and sits in a folded *Old pictures* section at
+  the bottom of Play. Nothing is deleted: they still play and edit, and your own
+  playlists, shows and schedule keep playing them. The words (MERRY CHRISTMAS, GIVE
+  THANKS, JOY, the ball drop, the scoreboard) stay. In their place, for now: the gable
+  filling bottom to top, the sleigh's grand tour, candy-cane stripes, falling embers, glitter,
+  icicles and the northern lights; Valentine's week is the heartbeat from the apex, Easter
+  is the spring garden, Halloween is fire on the peak. The show *Peak pictures* is kept
+  (under *Old pictures* in Shows) so a showtime that names it still plays. The Tonight
+  card says "The holiday calendar has an update": tap it to swap the pictures out of the
+  calendar's rotations. New whole-house effects will take these slots next.
 * Open-source prep: neutral defaults for new installs with the one-time migration above,
   target aliases, first-run setup, example layout, docs and `tools/export_public.py`.
 

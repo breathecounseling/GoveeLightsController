@@ -101,7 +101,7 @@ roofline. After setup each box is a straight line. To get the real shape:
   differs from the file keeps its own shape and hidden bulbs, and zones for runs you don't
   have (or named like one of your runs) are skipped.
 * Preview any preset on a layout file without lights:
-  `python3 tools/preview.py christmas-tree --layout layouts/examples/gable-house.json`.
+  `python3 tools/preview.py sleigh-grand-tour --layout layouts/examples/gable-house.json`.
 
 ## Match the runs (colour and brightness balance)
 
@@ -365,6 +365,15 @@ what is below what). They are plug-ins in `goveelights/effects_ext/`:
   automatically, add a showtime at 23:55 with date `12-31` and "only when on" unticked
   (it switches the lights on for the show if needed). See `goveelights/shows_builtin.py`.
 * **Featured tonight** (top of Play): the big scenes in one swipeable row.
+* **Old pictures** (bottom of Play, folded): the presets that draw an object on the
+  zigzag: the Christmas trees, the *Peak picture* set (wreath, snowman, gingerbread house,
+  present, star, ornament, Rudolph), the pumpkin, the haunted house, the flag, the hearts,
+  the eggs, the turkey and the gift wrap. The zigzag has too few bulbs to draw them well,
+  so the built-in shows and the holiday calendar no longer use them, and the main lists
+  leave them out (the show *Peak pictures* sits under *Old pictures* in Shows). Nothing is
+  deleted: tap one to play it, long-press to edit it, and your own playlists, shows and
+  schedule that name one keep playing it. Words and numbers (MERRY CHRISTMAS, JOY, the
+  ball drop, the scoreboard) stay where they were.
 * **Tonight card** (top of Shows): the evening's plan at a glance, with on and off times
   and why, the program (and which rule picked it), showtimes, countdowns, games, weather
   and the visitor page. Below that is a checklist (boxes answering, schedule on, bulb
@@ -378,6 +387,10 @@ what is below what). They are plug-ins in `goveelights/effects_ext/`:
   - Christmas Eve (with the *Santa's coming* show), Christmas Day, and New Year's Eve
     (on until 12:30 am, with the countdown show at 23:55), then New Year's Day.
   - January winter scenes.
+
+  The calendar and the built-in shows play whole-house looks only: motion along the
+  lines, colour and sparkle. The pictures drawn on the zigzag are retired from them (see
+  *Old pictures* below).
 
   The preview lists any of your own rules that would hide calendar nights, so you can
   switch them off. Tap again later to refresh it, or remove it.
@@ -395,7 +408,7 @@ what is below what). They are plug-ins in `goveelights/effects_ext/`:
 * *Winter elegance*, *Spring garden* and *Summer evening*.
 
 Preview any effect or preset on the house without lights:
-`python tools/preview.py christmas-tree --seconds 8 --out preview` writes `preview.html`/`.png`
+`python tools/preview.py sleigh-grand-tour --seconds 8 --out preview` writes `preview.html`/`.png`
 (`--layout <file>` picks the layout).
 
 **Camera mapping** (More → Map the bulbs with your camera): the lights blink a binary ID
