@@ -211,7 +211,7 @@ class ShowsAndCalendar(unittest.TestCase):
     def test_a_prefix_never_picks_a_retired_picture(self):
         """'halloween*' used to pick up the pumpkin and the haunted house."""
         hall = self.calendar()["playlists"]["Holiday: Halloween"]["items"]
-        self.assertEqual([i["preset"] for i in hall], ["peak-fire", "halloween", "sequin-wave"])
+        self.assertEqual([i["preset"] for i in hall], ["halloween-power-cut", "peak-fire", "halloween", "sequin-wave"])  # the new power cut joins Halloween through 'halloween*'
 
     def test_every_holiday_still_has_its_night(self):
         c = self.calendar()

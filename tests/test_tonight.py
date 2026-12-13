@@ -126,7 +126,7 @@ class CalendarTests(_Denver, unittest.TestCase):
         self.assertEqual(progs["Easter week"], {"playlist": "Holiday: Easter"})
         self.assertEqual(progs["Broncos Sundays"]["evolve"], "broncos-game-day")
         hall = [i["preset"] for i in c["playlists"]["Holiday: Halloween"]["items"]]
-        self.assertEqual(hall, ["peak-fire", "halloween", "sequin-wave"])
+        self.assertEqual(hall, ["halloween-power-cut", "peak-fire", "halloween", "sequin-wave"])
         # with the heartbeat gone, a Valentine's look of the track still gets the week
         one = cal.build([i for i in IDS if i != "heartbeat-from-the-apex"] + ["valentines", "valentines-glow"],
                         SHOWS, TEAMS)
