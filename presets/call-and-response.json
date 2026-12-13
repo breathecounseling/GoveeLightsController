@@ -1,0 +1,18 @@
+{
+  "name": "Call and response",
+  "tags": [
+    "Party"
+  ],
+  "layers": [
+    {
+      "effect": "call_response",
+      "params": {
+        "color_call": "#ff00a0",
+        "color_answer": "#00e5ff",
+        "color_tutti": "#ffffff",
+        "start_bar": 4
+      },
+      "target": "all"
+    }
+  ]
+}

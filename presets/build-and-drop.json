@@ -1,0 +1,23 @@
+{
+  "name": "Build and drop",
+  "tags": [
+    "Party"
+  ],
+  "layers": [
+    {
+      "effect": "build_drop",
+      "params": {
+        "colors": [
+          "#ff00a0",
+          "#00e5ff",
+          "#ffa000",
+          "#ff00a0",
+          "#00e5ff",
+          "#ffa000"
+        ],
+        "start_bar": 20
+      },
+      "target": "all"
+    }
+  ]
+}
