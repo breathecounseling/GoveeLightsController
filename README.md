@@ -324,8 +324,8 @@ what is below what). They are plug-ins in `goveelights/effects_ext/`:
   opening burst and the closing salvo (*Grand finale*, *Fireworks*, *Porch fireworks* and
   *Fourth of July fireworks* do this).
 * **Whole-house hit (blackout and flash):** every run goes dark for a moment, then flashes
-  together. Two layers: *Blackout* with the Multiply blend under what should go dark,
-  *Flash* with Add on top; cue them to a timer (the touchdown hit every 30 s in the game-day
+  together. Two layers: *Blackout* above what should go dark, *Flash* on top (on the
+  Normal blend they multiply and add by themselves); cue them to a timer (the touchdown hit every 30 s in the game-day
   presets), the fireworks' finales or the music's drops.
   **Snow that piles up:** flakes land on whatever is below them, so the porch and flat eaves
   slowly fill with snow (and melt if you want).
@@ -494,11 +494,14 @@ microphone hears the music and the house keeps time with it:
   *Party beat* (dots that jump ahead on every beat and turn round every 8 beats, while the
   gaps between them pulse in the beat's colour on every run). Both keep time with the
   master tempo when no music is playing.
-* **Drops:** both go dark when the music breaks down (the loudness falls well below its
-  average for a couple of seconds) and hit every run with a white flash on the first big
-  kick after it. Without music they stage one every 32 beats: the rows climb and the dots
-  race for four beats, the house goes black for a beat, then the hit. *Drops* and
-  *Drop every (beats)* on the layer turn it off or change it. *Plasma party* and *Glitter ball*
+* **Drops:** both go dark when the music breaks down (the loudness suddenly falls to under
+  half of what it was and stays there for a second and a half) and hit every run with a
+  white flash on the kick that brings the song back to full loudness. Soft kicks inside
+  the breakdown and a song's slow swells don't count; a breakdown that ends without a kick
+  just fades back up. Without music they stage one every 32 beats: the rows climb and the
+  dots race for four beats, the house goes black for a beat, then the hit. *Drops* and
+  *Drop every (beats)* on the layer turn it on or off or change it (new Music rows and
+  Beat chase layers start with drops off). *Plasma party* and *Glitter ball*
   speed up with the loudness and pulse on the beat when music is heard (unchanged
   otherwise).
 * **Make anything dance:** in Create, the ∿ on any slider can follow **Loudness**, **Bass**
