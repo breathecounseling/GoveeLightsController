@@ -53,6 +53,9 @@ class Effect:
     description: str = ""
     group: str = ""            # picker group, e.g. "Scenes", "Physics"
     frame: bool = False        # True: fn(t, ctx, P, state) -> whole frame (effects with memory)
+    # the blend a layer left on "normal" really uses, from its params (None: normal). For
+    # effects that only make sense added or multiplied over the layers below (house_hit).
+    normal_blend: Callable[[dict], str] | None = None
 
     def resolve(self, params: dict | None) -> dict:
         """Merge with defaults, coerce types, convert colours to floats."""

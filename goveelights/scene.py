@@ -350,6 +350,8 @@ class Scene:
                         UP = resolve_mod(U.fx, UP, U.mod, clock, bpm, li * 7 + ui * 3 + 101, L.beats, audio)
                         frame = U.fx.fn(frame, ctx, UP, U.state)
             mode, o = (L.blend if li else "normal"), L.opacity
+            if mode == "normal" and L.gen.normal_blend is not None:
+                mode = L.gen.normal_blend(P)
             if mode == "normal" and o == 1.0:
                 for i in idx:
                     out[i] = frame[i]

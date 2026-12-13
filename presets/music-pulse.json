@@ -22,7 +22,9 @@
         "floor": 0.08,
         "rest": 0.75,
         "ripple": 0.8,
-        "accent": 0.55
+        "accent": 0.55,
+        "drops": "on",
+        "phrase": 32
       },
       "fx": [
         {

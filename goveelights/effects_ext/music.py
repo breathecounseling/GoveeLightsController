@@ -13,9 +13,10 @@
     beat (FX)   any layer's brightness follows the beat, the loudness or the bass, with an
                 optional white flash on the beat.
 
-Drops: music_rows and beat_chase hush the house when the music breaks down (the loudness
-falls well below its recent average for a couple of seconds) and hit every run with a
-white flash on the first strong kick after it. Without music they stage one every
+Drops (off unless a layer turns them on): music_rows and beat_chase hush the house when
+the music breaks down (the loudness steps down to under half of what it just was and stays
+there) and hit every run with a white flash on the first strong kick that brings the song
+back to full loudness. Without music they stage one every
 `phrase` beats on the tempo: the rows climb for four beats, the house goes black
 for the last beat, then the hit.
 
@@ -29,7 +30,7 @@ import math
 
 from ..audio import NO_BEAT, env, pulse
 from ..color import BLACK
-from ..effects import Param, coord, frame_effect
+from ..effects import EFFECTS, Param, coord, frame_effect
 from ..fx import fx
 from .occasions import field
 
@@ -59,13 +60,58 @@ def _new_beat(st: dict, m: dict) -> bool:
     return prev is not None and age < prev - 0.03 and age < prev * 0.5
 
 
-# drops: a breakdown is the loudness under QUIET x its slow average for ARM seconds; the
-# first moment after it with the bass over HIT_BASS and the loudness back over BACK x the
-# average is the drop (the kick itself, not the beat grid, so it lands on the kick)
-SLOW_S, FAST_S = 6.0, 0.3
-QUIET, ARM, HIT_BASS, BACK = 0.55, 1.5, 0.5, 0.5
+# drops (live music). A breakdown is the loudness falling, within a couple of seconds, under
+# QUIET x the loudest it was just before (ONSET_S): a sudden step down, not a song's slow
+# swell. That loudness is then held as the song's reference while the breakdown lasts
+# (an average that kept adapting would call the breakdown's own soft kicks a return). After
+# ARM s of it the house hushes; the drop is the first kick (bass over HIT_BASS) with the
+# loudness back up to BACK x the reference and at least JUMP x the breakdown's own quietest,
+# within LATE s of the breakdown ending. A breakdown that ends without a drop eases the
+# house back up; one that lasts longer than LONG s is a quiet verse: the house eases back
+# up but the drop still waits for the song to return.
+FAST_S, ONSET_S, BUCKET_S = 0.3, 1.5, 0.25
+QUIET, ARM, HIT_BASS, BACK, JUMP = 0.5, 1.5, 0.5, 0.75, 1.6
+LATE, LONG, GIVE_UP = 1.5, 10.0, 60.0
 HUSH = 0.85                         # how dark the house gets in a breakdown (live music)
 WHITE = (1.0, 1.0, 1.0)
+
+
+def _live_drops(d: dict, m: dict, dt: float) -> tuple[float, bool]:
+    """One frame of the live drop detector (state ``d``): (how dark the house should be
+    0..1 before easing, True on the frame of the drop)."""
+    lv = m["level"]
+    d["fast"] = lv if d.get("fast") is None else d["fast"] + (lv - d["fast"]) * _ease(dt, FAST_S)
+    fast = d["fast"]
+    # the loudest the song was in the last ONSET_S (maxima of BUCKET_S slices)
+    ring = d.setdefault("ring", [])
+    d["bt"] = d.get("bt", 0.0) + dt
+    if not ring or d["bt"] >= BUCKET_S:
+        ring.append(fast)
+        d["bt"] = 0.0
+        del ring[:-int(ONSET_S / BUCKET_S)]
+    else:
+        ring[-1] = max(ring[-1], fast)
+    ref = d.get("ref")
+    if ref is None:                                # listening for a breakdown
+        top = max(ring)
+        if top > 0.08 and fast < QUIET * top:
+            d["ref"], d["quiet"], d["qmin"], d["late"] = top, 0.0, fast, 0.0
+        return 0.0, False
+    hit = (m["bass"] >= HIT_BASS and lv >= BACK * ref and lv >= JUMP * d["qmin"]
+           and d["quiet"] >= ARM)
+    if fast < QUIET * ref:                         # still in the breakdown
+        d["quiet"] += dt
+        d["qmin"] = min(d["qmin"], fast)
+        d["late"] = 0.0
+    else:
+        d["late"] += dt
+    if hit or d["quiet"] > GIVE_UP or (d["late"] > 0 and (d["quiet"] < ARM or d["late"] > LATE)):
+        d["ref"] = None                            # the drop, or the breakdown is over
+        ring[:] = [fast]
+        return 0.0, hit
+    if d["late"] > 0 or d["quiet"] > LONG:
+        return 0.0, False                          # coming back up (or a long quiet verse)
+    return HUSH * min(1.0, max(0.0, d["quiet"] - 0.5) / 1.5), False
 
 
 def _drops(st: dict, m: dict, dt: float, beats: float | None, phrase: int) -> dict:
@@ -75,27 +121,20 @@ def _drops(st: dict, m: dict, dt: float, beats: float | None, phrase: int) -> di
     (the tempo) it stages one every `phrase` beats; phrase 0: never."""
     d = st.get("drops")
     if d is None:
-        d = st["drops"] = {"slow": None, "fast": 0.0, "quiet": 0.0, "armed": 0.0, "age": NO_BEAT}
+        d = st["drops"] = {"age": NO_BEAT, "dk": 0.0}
     d["age"] = min(NO_BEAT, d["age"] + dt)
     out = {"dark": 0.0, "hit": 0.0, "build": 0.0}
     if phrase <= 0:
         return out
     if m["music"] >= 0.5:
-        lv = m["level"]
-        if d["slow"] is None:
-            d["slow"] = d["fast"] = lv
-        d["slow"] += (lv - d["slow"]) * _ease(dt, SLOW_S)
-        d["fast"] += (lv - d["fast"]) * _ease(dt, FAST_S)
-        if d["slow"] > 0.08 and d["fast"] < QUIET * d["slow"]:
-            d["quiet"] += dt
-            if d["quiet"] >= ARM:
-                d["armed"] = 8.0                   # a drop may come in the next 8 s
-        else:
-            d["quiet"] = 0.0
-            d["armed"] = max(0.0, d["armed"] - dt)
-        if d["armed"] > 0 and m["bass"] >= HIT_BASS and lv >= BACK * d["slow"]:   # the kick is back
-            d["age"], d["armed"], d["quiet"] = 0.0, 0.0, 0.0
-        out["dark"] = HUSH * min(1.0, max(0.0, d["quiet"] - 0.5) / 1.5)
+        want, hit = _live_drops(d, m, dt)
+        if hit:
+            d["age"], d["dk"] = 0.0, 0.0           # the flash takes over from the dark at once
+        elif want >= d["dk"]:
+            d["dk"] = want
+        else:                                      # no drop came: ease the house back up
+            d["dk"] += (want - d["dk"]) * _ease(dt, 0.4)
+        out["dark"] = d["dk"]
         out["hit"] = env(d["age"], 0.4)
         return out
     if beats is None:
@@ -128,11 +167,11 @@ def _mix(a, b, f):
     Param("rest", "number", 0.7, "Rest of the house", 0, 1, 0.05, help="how strongly the other bulbs follow the music"),
     Param("idle", "choice", "tempo", options=["tempo", "still"],
           help="without music: keep time with the tempo, or hold a quiet glow"),
-    Param("ripple", "number", 0.6, "Beat ripple", 0, 1, 0.05,
+    Param("ripple", "number", 0.0, "Beat ripple", 0, 1, 0.05,
           help="on every beat a bright wave runs out from the gable along the roofline and the porch"),
-    Param("accent", "number", 0.5, "Downbeat flash", 0, 1, 0.05,
+    Param("accent", "number", 0.0, "Downbeat flash", 0, 1, 0.05,
           help="every fourth beat the whole house flashes white"),
-    Param("drops", "choice", "on", options=["on", "off"],
+    Param("drops", "choice", "off", "Drops (dark, then a white hit)", options=["on", "off"],
           help="on: the house goes dark in a breakdown and every run hits white on the drop"),
     Param("phrase", "int", 32, "Drop every (beats)", 0, 128, 4,
           help="without music: a staged drop every so many beats (0: none)"),
@@ -238,9 +277,9 @@ def music_rows(t, ctx, P, st):
     Param("decay", "number", 0.25, "Beat flash (s)", 0.05, 1.5, 0.05),
     Param("axis", "choice", "strip", options=["strip", "run", "x"]),
     Param("idle", "choice", "tempo", options=["tempo", "still"], help="without music: keep time with the tempo, or just drift"),
-    Param("hits", "number", 0.35, "Whole-house pulse", 0, 1, 0.05,
+    Param("hits", "number", 0.0, "Whole-house pulse", 0, 1, 0.05,
           help="on every beat the gaps between the dots light up in the beat's colour, on every run at once"),
-    Param("drops", "choice", "on", options=["on", "off"],
+    Param("drops", "choice", "off", "Drops (dark, then a white hit)", options=["on", "off"],
           help="on: the house goes dark in a breakdown and every run hits white on the drop"),
     Param("phrase", "int", 32, "Drop every (beats)", 0, 128, 4,
           help="without music: a staged drop every so many beats (0: none)"),
@@ -330,10 +369,11 @@ def fireworks_cue(cache: dict, clock: float) -> tuple[float, float]:
 
 
 @frame_effect("house_hit", "Whole-house hit (blackout and flash)", [
-    Param("part", "choice", "flash", options=["flash", "blackout"],
-          help="flash: on top with the Add blend, every run flashes at once on the hit · "
-               "blackout: with Multiply, above the layers that should go dark before it"),
-    Param("cue", "choice", "timer", options=CUES,
+    Param("part", "choice", "flash", "Which half", options=["flash", "blackout"],
+          help="flash: on top, every run flashes at once on the hit (it adds its light) · "
+               "blackout: above the layers that should go dark before it (it multiplies them). "
+               "With the Normal blend each half picks its own blend"),
+    Param("cue", "choice", "timer", "Hit on", options=CUES,
           help="timer: every so many seconds · fireworks finale: the fireworks layers' grand finales "
                "(their 'Quiet before the finale') · music drops: the drops of the music the phone hears"),
     Param("every", "number", 30, "Every (s)", 2, 600, 1, help="timer: seconds between hits"),
@@ -345,7 +385,8 @@ def fireworks_cue(cache: dict, clock: float) -> tuple[float, float]:
     Param("phrase", "int", 32, "Drop every (beats)", 0, 128, 4,
           help="music drops without music: a staged drop every so many beats on the tempo (0: none)"),
 ], "A whole-house hit: every run goes black for a moment, then flashes together. Use two layers: "
-   "Blackout (Multiply) under what should go dark, Flash (Add) on top. Times it to a timer, the "
+   "Blackout above what should go dark, Flash on top (with the Normal blend they multiply and add "
+   "by themselves). Times it to a timer, the "
    "fireworks' grand finales or the music's drops.", group=GROUP)
 def house_hit(t, ctx, P, st):
     dt = min(MAX_DT, max(0.0, ctx.dt))
@@ -382,6 +423,15 @@ def house_hit(t, ctx, P, st):
         for i in ctx.idx:
             frame[i] = c
     return frame
+
+
+def _house_hit_blend(P: dict) -> str:
+    """The blend a house_hit layer left on Normal gets: Normal would paint the house black
+    (flash) or white (blackout) between hits."""
+    return "multiply" if P.get("part") == "blackout" else "add"
+
+
+EFFECTS["house_hit"].normal_blend = _house_hit_blend
 
 
 # ------------------------------------------------------------ beat FX

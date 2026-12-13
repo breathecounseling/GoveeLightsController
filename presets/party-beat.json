@@ -21,7 +21,9 @@
         "speed": 2,
         "flip": 8,
         "decay": 0.22,
-        "hits": 0.6
+        "hits": 0.6,
+        "drops": "on",
+        "phrase": 32
       },
       "fx": [
         {

@@ -57,13 +57,37 @@ def whiteness(cols, ii):
 
 
 def song(t, bpm=120.0, quiet=(None, None)):
-    """synthetic(), but with a breakdown: between quiet[0] and quiet[1] the loudness and
-    the bass drop to a whisper (the beat grid keeps going, as the phone's does)."""
+    """synthetic()'s kick and beat grid at a steady full loudness, with a breakdown:
+    between quiet[0] and quiet[1] the loudness and the bass drop to a whisper (the beat grid
+    keeps going, as the phone's does); after it the song comes back at full loudness."""
     a = A.synthetic(t, bpm)
+    kick = math.exp(-a["beat_age"] / 0.12)
+    a = dict(a, level=0.85 * (0.75 + 0.25 * kick))
     q0, q1 = quiet
     if q0 is not None and q0 <= t < q1:
         a = dict(a, level=0.08, bass=0.05)
     return a
+
+
+def detect(level, bass, t_end, bpm=120.0, fps=20, phone=False):
+    """Run the live drop detector on a made-up song: level(t, a) and bass(t, kick, a) over
+    synthetic()'s beat grid. phone=True smooths the loudness the way the phone's Listen
+    does (fast attack, 0.5 s release). Returns (times of the hits, the dark per frame)."""
+    st, hits, dark, lv = {}, [], [], 0.0
+    for f in range(int(t_end * fps)):
+        t = f / fps
+        a = A.synthetic(t, bpm)
+        kick = math.exp(-a["beat_age"] / 0.12)
+        x = level(t, a)
+        if phone:
+            lv += (x - lv) * (1 - math.exp(-(1 / fps) / (0.05 if x > lv else 0.5)))
+            x = lv
+        m = {"music": 1.0, "level": x, "bass": bass(t, kick, a), "beat_age": a["beat_age"]}
+        D = music._drops(st, m, 1 / fps, None, 32)
+        if D["hit"] > 0.99:
+            hits.append(round(t, 2))
+        dark.append(D["dark"])
+    return hits, dark
 
 
 # ------------------------------------------------------------------ drops
@@ -128,6 +152,78 @@ class Drops(unittest.TestCase):
             D = music._drops(st, m, 0.05, None, 32)
             hits += D["hit"] > 0.9
         self.assertEqual(hits, 0)
+
+
+    def test_soft_kick_breakdown_hits_once_when_the_song_returns(self):
+        """A breakdown at 40% loudness that keeps a soft kick (bass 0.6): no hit in the middle
+        of it, one hit on the kick that brings the song back (t = 18)."""
+        for phone in (False, True):
+            with self.subTest(phone=phone):
+                hits, dark = detect(lambda t, a: a["level"] * (0.4 if 10 <= t < 18 else 1),
+                                    lambda t, k, a: (0.15 + 0.85 * k) * (0.6 if 10 <= t < 18 else 1),
+                                    30, phone=phone)
+                self.assertEqual(hits, [18.0])
+                self.assertGreater(dark[int(16 * 20)], 0.8)                  # dark in the breakdown
+
+    def test_loud_and_soft_sections_hit_at_each_return(self):
+        """Loud and half-loud sections every 8 s: a hit when each loud section starts (16,
+        32), never inside a soft one."""
+        for phone in (False, True):
+            with self.subTest(phone=phone):
+                hits, _ = detect(lambda t, a: a["level"] * (0.5 if int(t // 8) % 2 else 1),
+                                 lambda t, k, a: 0.15 + 0.85 * k, 40, phone=phone)
+                self.assertEqual(len(hits), 2, hits)
+                for got, want in zip(hits, (16.0, 32.0)):
+                    self.assertAlmostEqual(got, want, delta=0.11)
+
+    def test_a_swelling_song_never_fires_a_drop(self):
+        """synthetic()'s slow 32-beat swell is not a breakdown, at any tempo."""
+        for bpm in (70, 90, 120, 128, 140, 174):
+            with self.subTest(bpm=bpm):
+                hits, dark = detect(lambda t, a: a["level"], lambda t, k, a: a["bass"], 120, bpm=bpm)
+                self.assertEqual(hits, [])
+                self.assertLess(max(dark), 0.05)
+
+    def test_a_short_dip_is_not_a_breakdown(self):
+        hits, dark = detect(lambda t, a: 0.3 if 10 <= t < 11 else song(t)["level"],
+                            lambda t, k, a: 0.15 + 0.85 * k, 20)
+        self.assertEqual(hits, [])
+        self.assertLess(max(dark), 0.1)
+
+    def test_a_long_quiet_verse_eases_back_up_and_still_hits_on_the_return(self):
+        """20 s of a quiet verse with no kick: the house hushes, eases back up after a while
+        (never in one jump), and the kick that brings the song back hits white."""
+        hits, dark = detect(lambda t, a: 0.3 if 10 <= t < 30 else song(t)["level"],
+                            lambda t, k, a: 0.1 if 10 <= t < 30 else 0.15 + 0.85 * k, 34)
+        self.assertEqual(hits, [30.0])
+        self.assertGreater(dark[int(15 * 20)], 0.8)
+        self.assertLess(dark[int(25 * 20)], 0.05)
+        jumps = [abs(b - a) for a, b in zip(dark, dark[1:])]
+        self.assertLess(max(jumps), 0.15, "the dark never snaps")
+
+    def test_a_breakdown_that_ends_without_a_kick_eases_back(self):
+        """The song comes back without a kick: no hit, and the house fades back up."""
+        hits, dark = detect(lambda t, a: 0.08 if 10 <= t < 14 else 0.7, lambda t, k, a: 0.1, 20)
+        self.assertEqual(hits, [])
+        self.assertGreater(max(dark), 0.8)
+        jumps = [abs(b - a) for a, b in zip(dark, dark[1:])]
+        self.assertLess(max(jumps), 0.15)
+        self.assertLess(dark[-1], 0.01)
+
+    def test_effect_defaults_leave_drops_ripple_and_hits_off(self):
+        """Scenes built in the creator before drops existed keep their look: the effects'
+        own defaults are neutral; the two presets turn the new parts on."""
+        mr = EFFECTS["music_rows"].resolve({})
+        self.assertEqual((mr["ripple"], mr["accent"], mr["drops"]), (0.0, 0.0, "off"))
+        bc = EFFECTS["beat_chase"].resolve({})
+        self.assertEqual((bc["hits"], bc["drops"]), (0.0, "off"))
+        for pid, eff in (("music-pulse", "music_rows"), ("party-beat", "beat_chase")):
+            lay = next(l for l in load(pid)["layers"] if l["effect"] == eff)
+            self.assertEqual(lay["params"]["drops"], "on", pid)
+        L = four_runs()
+        sc = Scene.from_dict({"layers": [{"effect": "music_rows"}]})
+        fr = dict(self.render(sc, L, 16.2))
+        self.assertGreater(max(max(c) for c in fr[15.95]), 0.02)        # no staged blackout
 
 
 # ------------------------------------------------------------------ the beat on every run
@@ -228,6 +324,23 @@ class HouseHit(unittest.TestCase):
         cols = fx.fn(1.0, Ctx(L, L.indices("all"), 1.0, 0.05, 120.0, {}), P, {})
         self.assertTrue(all(c == (1.0, 1.0, 1.0) for c in cols))
 
+    def test_normal_blend_picks_add_for_flash_and_multiply_for_blackout(self):
+        """A Whole-house hit added with the default Normal blend leaves the layer below as
+        it is between hits, blacks it out before the hit and flashes it on the hit."""
+        L = four_runs()
+        hit = {"every": 10, "first": 3, "dark": 0.6, "flash": 0.4}
+        for part in ("flash", "blackout"):
+            with self.subTest(part=part):
+                fr = self.frames([{"effect": "solid", "params": {"color": "#ff4a00"}},
+                                  {"effect": "house_hit", "params": {"part": part, **hit}}], L, 4)
+                for t in (2.0, 4.5 if part == "blackout" else 2.0):
+                    if t in fr:
+                        self.assertTrue(all(abs(c[0] - 1.0) < 0.02 and c[2] < 0.05 for c in fr[t]), t)
+                if part == "blackout":
+                    self.assertLess(max(max(c) for c in fr[2.8]), 0.01)
+                else:
+                    self.assertGreater(min(min(c) for c in fr[3.0]), 0.95)
+
     def test_music_drops_cue(self):
         L = four_runs()
         sc = Scene.from_dict({"layers": [{"effect": "solid", "params": {"color": "#2050ff"}},
@@ -278,6 +391,28 @@ class HouseHit(unittest.TestCase):
         self.assertGreaterEqual(len(shells), 3)                              # the opening volley
         cue = cache[music.FW_CUES][id(st)]
         self.assertEqual(cue["hush"][0], 18.0)                               # dark from 2 s before
+
+    def test_short_finale_stays_dark_until_its_opening_burst(self):
+        """A finale whose shells all launch before the first one bursts (the smallest
+        finales): the house stays dark until that burst, not until the last launch."""
+        from goveelights.effects_ext import fireworks_snow as fw
+        L = four_runs()
+        f = EFFECTS["fireworks"]
+        P = f.resolve({"finale": 20, "hush": 2, "finale_shells": 6, "seed": 3})
+        st, cache = {}, {}
+        with mock.patch.object(fw, "_finale_plan", lambda rng, n: [0.0, 0.1, 0.2, 0.3]):
+            burst = None
+            for k in range(20 * 24):
+                t = round(k / 20, 2)
+                f.fn(t, Ctx(L, L.indices("all"), t, 0.05 if k else 0.0, 120.0, cache), P, st)
+                dark, age = music.fireworks_cue(cache, t)
+                if 19.0 <= t and age < 60 and t - age >= 19.0:
+                    burst = t
+                    break
+                if 18.5 <= t:
+                    self.assertGreater(dark, 0.99, f"dark until the opening burst ({t})")
+            self.assertIsNotNone(burst)
+            self.assertGreater(burst, 20.5)                                  # after the last launch (20.4)
 
     def test_fireworks_without_hush_publish_nothing(self):
         L = four_runs()

@@ -206,10 +206,14 @@ def _publish_cues(ctx, st, clock, fin, hush):
         if st.pop("fin_open", False) or big:
             hits.append(clock)
     del hits[:-6]
-    start = st["fin_last"] + fin - hush if not st.get("pending") else st["fin_last"] - hush
-    if st.get("pending") and not st.get("fin_open"):
-        start = None                                 # the finale has opened: no quiet now
-    end = st["fin_last"] + fin + 3.0 if not st.get("pending") else clock + 3.0
+    # the quiet lasts until the finale's opening burst, even when every shell of a short
+    # finale has launched before the first one bursts
+    opening = st.get("fin_open") and clock < st.get("fin_end", -1)
+    if st.get("pending") or opening:
+        start = st["fin_last"] - hush if opening else None   # opened: no quiet now
+        end = clock + 3.0
+    else:
+        start, end = st["fin_last"] + fin - hush, st["fin_last"] + fin + 3.0
     cues = ctx.cache.setdefault(FW_CUES, {})
     if len(cues) > 16:
         cues.clear()
