@@ -29,18 +29,21 @@ import copy
 # Presets retired from the built-in rotations (Dec 2026, the owner: "I don't think we have
 # enough pixels on the peak for the pictures ... instead of images, focus on making the
 # lights cool in other ways"). These draw an object (a wreath, a tree, a pumpkin, a flag,
-# hearts, eggs, ghosts, a turkey, a present) on the zigzag. They are NOT deleted: each still
+# hearts, eggs, ghosts, a turkey, a present, a sun disc, candles, an advent calendar) on the
+# zigzag. They are NOT deleted: each still
 # loads, plays and edits, and a playlist, schedule or showtime of the owner's that names one
 # keeps working. They are only left out of the built-in shows, the holiday calendar and
 # the app's main lists (the app shows them in a collapsed 'Old pictures' section). Each
 # preset file carries "retired": true as well; tests keep the two in step. Words and
 # numbers (text-*, JOY, the ball drop, countdowns, the scoreboard) are not pictures and stay.
+# The existing looks that took the pictures' places in the shows below are stand-ins until
+# the coordinated whole-house effects land (docs/OWNER_NOTES.md, "Old pictures").
 RETIRED_PICTURES = frozenset({
-    "christmas-tree", "easter-pastels", "gift-wrap", "golden-tree", "halloween-haunted",
-    "halloween-pumpkin", "icy-tree", "july-4th-flag", "peak-gingerbread", "peak-ornament",
-    "peak-present", "peak-rudolph", "peak-snowman", "peak-star", "peak-wreath",
-    "sparkler-tree", "spooky-tree", "tree-lighting-ceremony", "turkey-fan", "valentines-glow",
-    "valentines-hearts",
+    "advent-calendar", "christmas-tree", "easter-pastels", "gift-wrap", "golden-tree",
+    "gratitude-candlelight", "halloween-haunted", "halloween-pumpkin", "harvest-sunset", "icy-tree",
+    "july-4th-flag", "peak-gingerbread", "peak-ornament", "peak-present", "peak-rudolph",
+    "peak-snowman", "peak-star", "peak-wreath", "sparkler-tree", "spooky-tree",
+    "tree-lighting-ceremony", "turkey-fan", "valentines-glow", "valentines-hearts",
 })
 
 
@@ -53,19 +56,20 @@ BUILTIN_SHOWS: dict[str, dict] = {
     "Christmas Eve spectacular": {
         "builtin": True,
         "description": "About 9 minutes: the gable fills with red, green and warm white from the "
-                       "bottom up, snow piles up on the roof, Santa's sleigh tours the roofline, embers "
-                       "fall, fireworks from the porch build to a grand finale, then MERRY "
-                       "CHRISTMAS and a warm red-and-green twinkle to close.",
+                       "bottom up, snow piles up on the roof, Santa's sleigh tours the roofline with a "
+                       "sweep of gold across the gable, a candy-cane chase, fireworks from the porch "
+                       "build to a grand finale, then MERRY CHRISTMAS and red, green and gold "
+                       "glitter across the whole house to close.",
         "end": "resume",
         "cues": [
             {"preset": "fill-the-peak", "seconds": 45, "transition": "black", "fade": 3},
             {"preset": "snow-piling-up", "seconds": 75, "transition": "crossfade", "fade": 4},
             {"preset": "sleigh-grand-tour", "seconds": 60, "transition": "rise", "fade": 3},
-            {"preset": "ember-falls", "seconds": 50, "transition": "crossfade", "fade": 3},
+            {"preset": "candy-cane-chase", "seconds": 50, "transition": "wipe", "fade": 2},
             {"preset": "porch-fireworks", "seconds": 60, "transition": "black", "fade": 2},
             {"preset": "grand-finale", "seconds": 60, "transition": "flash", "fade": 1},
             {"preset": "text-merry-christmas", "seconds": 75, "transition": "iris", "fade": 2.5},
-            {"preset": "christmas-twinkle", "seconds": 90, "transition": "crossfade", "fade": 4},
+            {"preset": "festive-glitter", "seconds": 90, "transition": "crossfade", "fade": 4},
         ],
     },
     "New Year's Eve countdown": {
@@ -103,34 +107,32 @@ BUILTIN_SHOWS: dict[str, dict] = {
     },
     "Santa's coming": {
         "builtin": True,
-        "description": "A six-minute Christmas Eve loop: a starry night with shooting stars, the "
-                       "advent calendar opening its doors, Santa's sleigh flying over the stars, "
-                       "dripping icicles, red and green glitter, then the sleigh's grand tour "
-                       "of the whole roofline. Loops all evening.",
+        "description": "A six-minute Christmas Eve loop: a starry night with shooting stars, a "
+                       "candy-cane chase, dripping icicles, red and green glitter, the sleigh's grand "
+                       "tour of the whole roofline with a sweep of gold across the gable, then the "
+                       "glitter ball. Loops all evening.",
         "end": "loop",
         "cues": [
             {"preset": "starry-night", "seconds": 60, "transition": "black", "fade": 3},
-            {"preset": "advent-calendar", "seconds": 45, "transition": "crossfade", "fade": 3},
-            {"preset": "starry-night-sleigh", "seconds": 75, "transition": "crossfade", "fade": 3},
+            {"preset": "candy-cane-chase", "seconds": 45, "transition": "wipe", "fade": 2},
             {"preset": "icicles", "seconds": 45, "transition": "crossfade", "fade": 3},
             {"preset": "festive-glitter", "seconds": 60, "transition": "wipe", "fade": 2},
             {"preset": "sleigh-grand-tour", "seconds": 75, "transition": "rise", "fade": 3},
+            {"preset": "glitter-ball", "seconds": 60, "transition": "flash", "fade": 1},
         ],
     },
     "Thanksgiving tonight": {
         "builtin": True,
-        "description": "About 5 minutes of harvest warmth: the sun sets behind the zigzag, "
-                       "embers pour off the peak, the harvest glow, GIVE THANKS, then a quiet "
-                       "moment of thanks by candlelight with light flowing out from the apex, "
-                       "and the sunset once more.",
+        "description": "About 4 minutes of harvest warmth: embers pour off the peak, the "
+                       "harvest glow, GIVE THANKS, a shimmer of gold over the whole house, and the "
+                       "harvest glow once more.",
         "end": "resume",
         "cues": [
-            {"preset": "harvest-sunset", "seconds": 60, "transition": "black", "fade": 3},
-            {"preset": "ember-falls", "seconds": 50, "transition": "crossfade", "fade": 3},
+            {"preset": "ember-falls", "seconds": 60, "transition": "black", "fade": 3},
             {"preset": "thanksgiving-harvest", "seconds": 40, "transition": "crossfade", "fade": 3},
             {"preset": "text-give-thanks", "seconds": 40, "transition": "iris", "fade": 2.5},
-            {"preset": "gratitude-candlelight", "seconds": 50, "transition": "crossfade", "fade": 5},
-            {"preset": "harvest-sunset", "seconds": 40, "transition": "crossfade", "fade": 4},
+            {"preset": "golden-shimmer", "seconds": 50, "transition": "crossfade", "fade": 4},
+            {"preset": "thanksgiving-harvest", "seconds": 40, "transition": "crossfade", "fade": 4},
         ],
     },
     "Christmas on the roofline": {
@@ -138,8 +140,8 @@ BUILTIN_SHOWS: dict[str, dict] = {
         "description": "About 5 minutes: Santa's sleigh tours the whole roofline, the gable "
                        "fills with red, green and warm white from the bottom up, a candy-cane chase with "
                        "a peppermint swirl, snow piles up on the eaves, falling stars land on the "
-                       "porch, the grand finale, then a warm red-and-green twinkle. Made for the "
-                       "top of every hour.",
+                       "porch, the grand finale, then red, green and gold glitter across the whole "
+                       "house. Made for the top of every hour.",
         "end": "resume",
         "cues": [
             {"preset": "sleigh-grand-tour", "seconds": 45, "transition": "black", "fade": 2},
@@ -148,7 +150,7 @@ BUILTIN_SHOWS: dict[str, dict] = {
             {"preset": "snow-piling-up", "seconds": 50, "transition": "crossfade", "fade": 4},
             {"preset": "falling-star", "seconds": 30, "transition": "crossfade", "fade": 3},
             {"preset": "grand-finale", "seconds": 40, "transition": "flash", "fade": 1},
-            {"preset": "christmas-twinkle", "seconds": 60, "transition": "rise", "fade": 3},
+            {"preset": "festive-glitter", "seconds": 60, "transition": "rise", "fade": 3},
         ],
     },
     # Retired with the pictures (see RETIRED_PICTURES): kept so a showtime of the owner's

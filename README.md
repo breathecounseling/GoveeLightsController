@@ -368,7 +368,8 @@ what is below what). They are plug-ins in `goveelights/effects_ext/`:
 * **Old pictures** (bottom of Play, folded): the presets that draw an object on the
   zigzag: the Christmas trees, the *Peak picture* set (wreath, snowman, gingerbread house,
   present, star, ornament, Rudolph), the pumpkin, the haunted house, the flag, the hearts,
-  the eggs, the turkey and the gift wrap. The zigzag has too few bulbs to draw them well,
+  the eggs, the turkey, the gift wrap, the harvest sunset, the candles of thanks and the
+  advent calendar. The zigzag has too few bulbs to draw them well,
   so the built-in shows and the holiday calendar no longer use them, and the main lists
   leave them out (the show *Peak pictures* sits under *Old pictures* in Shows). Nothing is
   deleted: tap one to play it, long-press to edit it, and your own playlists, shows and
@@ -383,29 +384,31 @@ what is below what). They are plug-ins in `goveelights/effects_ext/`:
   ready-made year, placed after your own rules so yours still win:
   - Valentine's week, St Patrick's, Easter week, July 4th, the Halloween fortnight,
     Thanksgiving, and game-day Sundays in the fall for the NFL team you follow.
-  - The Christmas season, then Advent with the advent calendar.
+  - The Christmas season, then Advent.
   - Christmas Eve (with the *Santa's coming* show), Christmas Day, and New Year's Eve
     (on until 12:30 am, with the countdown show at 23:55), then New Year's Day.
   - January winter scenes.
 
   The calendar and the built-in shows play whole-house looks only: motion along the
   lines, colour and sparkle. The pictures drawn on the zigzag are retired from them (see
-  *Old pictures* below).
+  *Old pictures* above).
 
   The preview lists any of your own rules that would hide calendar nights, so you can
   switch them off. Tap again later to refresh it, or remove it.
 
-**Year-round looks:**
-* *Valentine's hearts* (hearts rise up the gable and pop at the apex) and *Valentine's glow*.
+**Year-round looks** (those marked *old picture* are under *Old pictures* in Play):
+* *Valentine's hearts* (hearts rise up the gable and pop at the apex) and *Valentine's glow*
+  (old pictures).
 * *St Patrick's Day* (rainbow rows).
-* *Easter pastels* (striped eggs float up).
-* *Fourth of July flag* (stripes with a starry blue canton, rippling) and *Fourth of July
-  fireworks*.
+* *Easter pastels* (striped eggs float up; old picture).
+* *Fourth of July flag* (stripes with a starry blue canton, rippling; old picture) and
+  *Fourth of July fireworks*.
 * *Haunted house* (ghosts with dark eyes drift across) and *Halloween pumpkin* (a
-  jack-o'-lantern face with candle flicker).
+  jack-o'-lantern face with candle flicker): old pictures.
 * *Thanksgiving harvest*, and *Game day* in white and gold for any team (*Broncos game day*
   is one team's version: copy it and set your team's colours).
-* *Winter elegance*, *Spring garden* and *Summer evening*.
+* *Winter elegance*, *Spring garden* (its green Peak reads as a tree, so the calendar no
+  longer uses it) and *Summer evening*.
 
 Preview any effect or preset on the house without lights:
 `python tools/preview.py sleigh-grand-tour --seconds 8 --out preview` writes `preview.html`/`.png`

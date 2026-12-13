@@ -102,9 +102,9 @@ liveBtnUI({live:false}); console.log(JSON.stringify([...a, els.liveBtn.lt.textCo
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class FeaturedTests(unittest.TestCase):
     def run_feat(self, schedule):
-        return run_node(extract(APP, "OLD_PICTURES") + "\n" + extract(APP, "isOld") + "\n" + extract(APP, "FEATURED")
+        return run_node(extract(APP, "isOld") + "\n" + extract(APP, "FEATURED")
                         + "\n" + extract(APP, "tonightIds") + "\n" + extract(APP, "featuredPresets") + """
-const PRESETS = ['christmas-tree','thanksgiving','harvest-moon','grand-finale','warm-white'].map(id => ({id, name:id, tags:[]}));
+const PRESETS = ['christmas-tree','thanksgiving','harvest-moon','grand-finale','warm-white'].map(id => ({id, name:id, tags:[], retired: id === 'christmas-tree'}));
 const PL = {'Holiday: Thanksgiving': {items:[{preset:'thanksgiving'},{preset:'harvest-moon'},{preset:'thanksgiving'}]}};
 const ST = {schedule: %s};
 console.log(JSON.stringify(featuredPresets().map(p => p.id)))""" % schedule)

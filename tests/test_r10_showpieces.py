@@ -332,7 +332,8 @@ class Shows(unittest.TestCase):
         rule = next(r for r in c["rules"] if r["name"] == "Thanksgiving")
         self.assertEqual(rule["program"], {"playlist": "Holiday: Thanksgiving"})
         items = [i["preset"] for i in c["playlists"]["Holiday: Thanksgiving"]["items"]]
-        self.assertIn("harvest-sunset", items)
+        self.assertIn("thanksgiving-harvest", items)
+        self.assertNotIn("harvest-sunset", items)                # its sun disc retired in round 16
         self.assertIn("text-give-thanks", items)
         self.assertNotIn("turkey-fan", items)
 

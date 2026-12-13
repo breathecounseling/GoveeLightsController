@@ -17,26 +17,6 @@
       }
     },
     {
-      "effect": "flag",
-      "target": "Peak",
-      "params": {
-        "colors": [
-          "#ff0000",
-          "#00b018",
-          "#00b018",
-          "#00a014",
-          "#00b018",
-          "#ffd080"
-        ],
-        "canton_rows": 0,
-        "wave": 0.25,
-        "wavelength": 14,
-        "speed": 1.5,
-        "level": 1.0,
-        "intro": 0
-      }
-    },
-    {
       "effect": "twinkle",
       "params": {
         "colors": [

@@ -190,13 +190,13 @@ class PeakPicturesShowAndCalendar(unittest.TestCase):
         prog, _ = sched.program_for(date(2026, 11, 26), sch)
         self.assertEqual(prog, {"playlist": "Holiday: Thanksgiving"})
         items = [i["preset"] for i in pls["Holiday: Thanksgiving"]["items"]]
-        # (round 16: the turkey picture retired from the rotation and the show)
-        self.assertEqual(items, ["ember-falls", "thanksgiving-harvest", "harvest-sunset", "gratitude-candlelight",
-                                 "text-give-thanks"])
+        # (round 16: the turkey, the sun disc and the three candles retired from the
+        # rotation and the show)
+        self.assertEqual(items, ["ember-falls", "thanksgiving-harvest", "golden-shimmer", "text-give-thanks"])
         self.assertFalse(any(p.startswith("peak-") for p in items))
         cues = [c["preset"] for c in shows_builtin.BUILTIN_SHOWS["Thanksgiving tonight"]["cues"]]
-        self.assertEqual(cues, ["harvest-sunset", "ember-falls", "thanksgiving-harvest", "text-give-thanks",
-                                "gratitude-candlelight", "harvest-sunset"])
+        self.assertEqual(cues, ["ember-falls", "thanksgiving-harvest", "text-give-thanks", "golden-shimmer",
+                                "thanksgiving-harvest"])
 
     def test_christmas_season_from_the_day_after(self):
         """Round 16 retired the Peak pictures from the calendar: the Christmas rotations are

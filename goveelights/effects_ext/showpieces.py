@@ -22,7 +22,9 @@ On a zigzag drawn as a honeycomb (hexcanvas: offset rows, the house's Peak and T
 pictures are drawn for that lattice: a turkey sprite in front of feathers parted by dark
 lines of bulbs, a sun disc with a dark ring and bold rays, sunburst wedges reaching the
 edge with dark lines between, the falling star as a bold streak down a 60-degree line
-over black, the sleigh and a crescent moon, three candles in the dark. Elsewhere (and
+over black, the sleigh and a crescent moon (or, with sleigh_tour's peak = "glitter wake",
+no picture: a sweep of light across the gable in step with the sleigh), three candles in
+the dark. Elsewhere (and
 round the zigzag) the free-form drawing is unchanged. Since round 15 they are drawn on
 hexcanvas.true(): distances measured with the rows' TRUE gap (~0.66 of a bulb spacing, as
 the owner's photos show the Peak hang), so the sun disc and the sunburst's hub are round
@@ -1129,10 +1131,66 @@ def _mirror(sp: hx.Sprite) -> hx.Sprite:
 SLEIGH_LEFT = _mirror(SLEIGH)
 
 
+PEAK_STYLES = ["moon and sleigh", "glitter wake"]
+
+
+def _sleigh_wake(frame, hc, st, P, route, total, U, clock, seed, flying: bool):
+    """The Peak during the tour, with no picture on it: calm stars in the dark, and while
+    the sleigh flies the top roofline a curtain of light sweeps across the whole gable in
+    step with it (the curtain is right under the sleigh as it crosses the gable): a white-gold edge, the sleigh's red just behind, then a gold glitter wake that
+    lingers and fades."""
+    wake = st.setdefault("wake", {})
+    if flying and route:
+        kind, pth, s = _where(route, total, U)
+        first = route[0][1][0]
+        _, s0, s1 = route[0][1]
+        if kind == "path" and pth is first and abs(s1 - s0) > 1e-6:
+            right = first.point(s1)[0] >= first.point(s0)[0]
+            f = min(1.0, max(0.0, (s - s0) / (s1 - s0)))
+            edge = pth.point(s)[0]                        # the sleigh's x on the house: the curtain is under it
+            if st.get("wake_f", 2.0) > f + 0.5:          # a new crossing: the old wake is long gone
+                wake.clear()
+            st["wake_f"] = f
+            for c in hc.cells:
+                if c.i is not None and c.key not in wake and ((c.pos[0] <= edge) if right else (c.pos[0] >= edge)):
+                    wake[c.key] = clock
+    life = max(0.6, P["trail"] * 1.6)
+    stars = 0.03 * P["stars"]
+    gold, red = P["trim_color"], P["sleigh_color"]
+    sc = P["sparkle_colors"] or [GOLD]
+    tw = int(clock * 14)
+    for c in hc.cells:
+        if c.i is None or c.i not in hc.allowed:
+            continue
+        t0 = wake.get(c.key)
+        a = clock - t0 if t0 is not None else 1e9
+        if a < 0.18:                                      # the leading edge: white-gold
+            col = lerp((1.0, 0.9, 0.7), red, a / 0.18)
+        elif a < 0.6:                                     # the sleigh's red into gold
+            col = lerp(red, gold, (a - 0.18) / 0.42)
+        elif a < life:                                    # a glittering gold wake that fades
+            u = (a - 0.6) / (life - 0.6)
+            k = _ckey(c)
+            g = (1 - u) ** 1.6 * (0.35 + 0.65 * hash01(k, tw))
+            if hash01(k, tw, 5) < 0.06:
+                g = min(1.0, g * 2.0 + 0.15)
+            col = _scale(sc[k % len(sc)], 0.85 * g)
+        else:
+            col = BLACK
+            if stars > 0 and c.r >= 1:
+                g, _ = glint(_ckey(c), clock, stars, 0.8, 1.2, seed, 1)
+                if g > 0.02:
+                    col = _scale((0.75, 0.85, 1.0), 0.45 * g)
+        frame[c.i] = col
+
+
 def _sleigh_peak(frame, hc, st, P, route, total, U, clock, seed, flying: bool):
     """The Peak during the tour: a night sky with a crescent moon, and the sleigh flying
     across it, Rudolph first, while the tour is on the top roofline (where it is along
-    that roofline is where it is across the Peak)."""
+    that roofline is where it is across the Peak). With peak = "glitter wake" there is no
+    picture: see _sleigh_wake."""
+    if P.get("peak") == "glitter wake":
+        return _sleigh_wake(frame, hc, st, P, route, total, U, clock, seed, flying)
     top = hc.top
     moon_row = max(0, min(3, top - 2))
     xm = -max(1.5, hc.rows[min(top, moon_row + 1)].half_width * 0.5)
@@ -1196,12 +1254,18 @@ def _sleigh_peak(frame, hc, st, P, route, total, U, clock, seed, flying: bool):
           help="sparkles that drift down off the gable onto the zigzag below (if it is in the target)"),
     Param("background", "color", "#000a50", "Sky colour"),
     Param("stars", "number", 0.7, "Background twinkle", 0, 2, 0.05),
+    Param("peak", "choice", "moon and sleigh", "On the zigzag", options=PEAK_STYLES,
+          help="moon and sleigh: a crescent moon, and the sleigh drawn crossing the gable; glitter "
+               "wake: no picture, a curtain of white, red and gold light sweeps across the gable in "
+               "step with the sleigh on the roofline and leaves a glittering wake"),
     Param("seed", "int", 12, "Seed", 0, 9999, 1),
 ], "Santa's sleigh on a grand tour of the house: Rudolph's red nose leads the reindeer and a "
    "red-and-gold sleigh along the whole top roofline, over both gables, swoops down to the lower "
    "roofline (porch, garage) and flies back, then up again, round and round. A gold trail "
-   "glitters behind it and stardust drifts off the gable onto the zigzag. Any other roofline run "
-   "in the target joins the loop. Target the whole house.", group="Scenes")
+   "glitters behind it and stardust drifts off the gable onto the zigzag. On the zigzag: a moon "
+   "and the sleigh crossing it, or (glitter wake) a sweep of light that crosses the gable in step "
+   "with the sleigh. Any other roofline run in the target joins the loop. Target the whole house.",
+   group="Scenes")
 def sleigh_tour(t, ctx, P, st):
     L = ctx.layout
     n = len(L.pixels)

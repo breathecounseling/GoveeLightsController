@@ -120,8 +120,11 @@ class PresetStore:
                 continue
             if self.split and f.parent == self.dir:
                 d = self._apply_meta(pid, d, meta)
+            # "retired": a picture taken out of the built-in rotations (shows_builtin.RETIRED_PICTURES);
+            # the app lists it under 'Old pictures'. It comes from the file, so a copy keeps it.
             out.append({"id": pid, "name": d.get("name", pid), "tags": d.get("tags", []),
-                        "favorite": bool(d.get("favorite")), "mtime": f.stat().st_mtime})
+                        "favorite": bool(d.get("favorite")), "retired": d.get("retired") is True,
+                        "mtime": f.stat().st_mtime})
         self.broken = broken
         return sorted(out, key=lambda x: x["name"].lower())
 

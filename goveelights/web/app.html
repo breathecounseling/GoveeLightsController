@@ -1337,14 +1337,10 @@ async function editPalette(name){
 }
 
 // ------------------------------------------------------------- presets (play)
-/* Pictures drawn on the Peak, retired from the built-in shows and the holiday calendar
-   (the same ids as shows_builtin.RETIRED_PICTURES; each file also says "retired": true).
-   They are listed only under "Old pictures": still playable and editable. */
-const OLD_PICTURES = new Set(['christmas-tree', 'easter-pastels', 'gift-wrap', 'golden-tree', 'halloween-haunted',
-  'halloween-pumpkin', 'icy-tree', 'july-4th-flag', 'peak-gingerbread', 'peak-ornament', 'peak-present', 'peak-rudolph',
-  'peak-snowman', 'peak-star', 'peak-wreath', 'sparkler-tree', 'spooky-tree', 'tree-lighting-ceremony', 'turkey-fan',
-  'valentines-glow', 'valentines-hearts']);
-const isOld = p => OLD_PICTURES.has(typeof p === 'string' ? p : p && p.id);
+/* Pictures drawn on the Peak, retired from the built-in shows and the holiday calendar: the
+   preset list says "retired": true for them (from each preset file; shows_builtin.RETIRED_PICTURES
+   names the built-in ones). They are listed only under "Old pictures": still playable and editable. */
+const isOld = p => { const q = typeof p === 'string' ? PRESETS.find(x => x.id === p) : p; return !!(q && q.retired) };
 const mainPresets = () => PRESETS.filter(p => !isOld(p)), oldPresets = () => PRESETS.filter(isOld);
 /* <option>s for picking a preset: the main ones, then the old pictures in their own group. */
 function presetOptions(cur, val = p => p.id, label = p => p.name){

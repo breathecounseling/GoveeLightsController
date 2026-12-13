@@ -64,6 +64,23 @@ const { chromium } = require('playwright');
     const card = page.locator('#oldGrid .pc[data-id="peak-wreath"]');
     await card.scrollIntoViewIfNeeded();
     await width('old pictures open');
+    // the thumbnails load as they scroll into view (IntersectionObserver): once the section is
+    // open and on screen, the cards there draw something, not blank black boxes
+    const litThumbs = () => page.evaluate(() => [...document.querySelectorAll('#oldGrid .pc')].filter(el => {
+      const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return false;
+      const c = el.querySelector('canvas'); if (!c || !c.width || !c.height) return false;
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      for (let k = 0; k < d.length; k += 4) if (d[k] + d[k + 1] + d[k + 2] > 90) return true;
+      return false;
+    }).map(el => el.dataset.id));
+    out.oldThumbsOnScreen = await page.evaluate(() => [...document.querySelectorAll('#oldGrid .pc')].filter(el => {
+      const r = el.getBoundingClientRect(); return r.bottom >= 0 && r.top <= innerHeight }).length);
+    // (the server renders each thumbnail on first request: give the ones on screen time to arrive)
+    for (let k = 0; k < 40; k++) {
+      out.oldThumbsLit = await litThumbs();
+      if (out.oldThumbsLit.length >= out.oldThumbsOnScreen) break;
+      await page.waitForTimeout(500);
+    }
     if (shots) await page.locator('#oldPics').screenshot({ path: shots + '/old-pictures.png' }).catch(() => {});
     await card.click();
     await page.waitForTimeout(800);

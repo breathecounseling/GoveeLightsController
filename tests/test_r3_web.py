@@ -99,7 +99,7 @@ console.log(JSON.stringify([cuesBad({cues:[{preset:'a'},{countdown_to:'00:00'}]}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const opt = (v, l, s) => `<option value="${esc(v)}" ${s?'selected':''}>${esc(l)}</option>`;
 let PL = {Fall: ['a']}, PRESETS = [{id:'warm-white', name:'Warm white'}];
-""" + self.defs("OLD_PICTURES", "isOld", "mainPresets", "progKey", "progOpts", "progVal", "keepProg") + """
+""" + self.defs("isOld", "mainPresets", "progKey", "progOpts", "progVal", "keepProg") + """
 const sel = h => (h.match(/<option value="([^"]*)" selected/) || [])[1];
 const miss = progOpts({playlist:'Christmas'}), ok = progOpts({playlist:'Fall'});
 const ev = {evolve:'warm-white', minutes:10};

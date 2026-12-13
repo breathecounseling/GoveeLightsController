@@ -14,7 +14,8 @@
         "sparkle": 1.8,
         "trail": 3.0,
         "trail_level": 0.75,
-        "dust": 0.6
+        "dust": 0.6,
+        "peak": "glitter wake"
       }
     },
     {
