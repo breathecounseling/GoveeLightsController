@@ -395,6 +395,10 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
   </div>
   <div class="chips" id="filters" style="margin-bottom:10px"></div>
   <div id="presetGrid" class="grid"></div>
+  <details id="oldPics" style="display:none;margin-top:12px"><summary class="dim" style="min-height:44px;box-sizing:border-box;padding:12px 0">Old pictures (<span id="oldPicsN">0</span>)</summary>
+    <p class="help" style="margin-top:0">Pictures drawn on the Peak (trees, a wreath, a pumpkin, a flag, hearts…). The zigzag has too few bulbs to draw them well, so the built-in shows and the holiday calendar no longer use them. They still play and edit, and your own playlists, shows and schedule keep playing them.</p>
+    <div id="oldGrid" class="grid"></div>
+  </details>
   <h2 style="margin-top:16px">Playlists</h2>
   <div id="playlistChips" class="row wrap"></div>
 </section>
@@ -1333,18 +1337,37 @@ async function editPalette(name){
 }
 
 // ------------------------------------------------------------- presets (play)
+/* Pictures drawn on the Peak, retired from the built-in shows and the holiday calendar
+   (the same ids as shows_builtin.RETIRED_PICTURES; each file also says "retired": true).
+   They are listed only under "Old pictures": still playable and editable. */
+const OLD_PICTURES = new Set(['christmas-tree', 'easter-pastels', 'gift-wrap', 'golden-tree', 'halloween-haunted',
+  'halloween-pumpkin', 'icy-tree', 'july-4th-flag', 'peak-gingerbread', 'peak-ornament', 'peak-present', 'peak-rudolph',
+  'peak-snowman', 'peak-star', 'peak-wreath', 'sparkler-tree', 'spooky-tree', 'tree-lighting-ceremony', 'turkey-fan',
+  'valentines-glow', 'valentines-hearts']);
+const isOld = p => OLD_PICTURES.has(typeof p === 'string' ? p : p && p.id);
+const mainPresets = () => PRESETS.filter(p => !isOld(p)), oldPresets = () => PRESETS.filter(isOld);
+/* <option>s for picking a preset: the main ones, then the old pictures in their own group. */
+function presetOptions(cur, val = p => p.id, label = p => p.name){
+  const miss = cur && !PRESETS.some(p => val(p) === cur) ? `<option value="${esc(cur)}" selected disabled>(missing: ${esc(cur)})</option>` : '';
+  const o = p => opt(val(p), label(p), val(p) === cur), old = oldPresets();
+  return miss + mainPresets().map(o).join('') + (old.length ? `<optgroup label="Old pictures">${old.map(o).join('')}</optgroup>` : '');
+}
 async function loadPresets(){
   PRESETS = await get('presets');
-  const tags = [...new Set(PRESETS.flatMap(p => p.tags||[]))].sort();
+  const main = mainPresets(), old = oldPresets();
+  const tags = [...new Set(main.flatMap(p => p.tags||[]))].sort();
+  if (filter !== 'all' && filter !== '★' && !tags.includes(filter)) filter = 'all';
   $('filters').innerHTML = ['all','★',...tags].map(t => `<button class="chip ${filter===t?'on':''}" data-f="${esc(t)}">${t==='all'?'All':t==='★'?'★ Favourites':esc(t)}</button>`).join('');
   $('filters').querySelectorAll('.chip').forEach(b => b.onclick = () => { filter = b.dataset.f; loadPresets() });
-  const list = PRESETS.filter(p => filter==='all' || (filter==='★' ? p.favorite : (p.tags||[]).includes(filter)));
+  const list = main.filter(p => filter==='all' || (filter==='★' ? p.favorite : (p.tags||[]).includes(filter)));
   thumbs.cards.clear();
   drawFeatured();
   $('presetGrid').innerHTML = '';
   list.forEach(p => { const el = presetCard(p); $('presetGrid').appendChild(el); thumbs.observe(el, p.id) });
   if (!list.length) $('presetGrid').innerHTML = '<p class="help">Nothing here yet.</p>';
-  $('presetGrid').insertAdjacentHTML('afterend', '');
+  $('oldPics').style.display = old.length ? '' : 'none'; $('oldPicsN').textContent = old.length;
+  $('oldGrid').innerHTML = '';
+  old.forEach(p => { const el = presetCard(p); $('oldGrid').appendChild(el); thumbs.observe(el, p.id) });
   refresh();
 }
 /* One preset tile: animated thumbnail, tap to play, ★ to favourite, long-press to edit. */
@@ -1358,8 +1381,9 @@ function presetCard(p, tagline){
   el.addEventListener('contextmenu', e => e.preventDefault());
   return el;
 }
-/* The big house scenes, up front: these ids (when installed) plus anything tagged "Featured". */
-const FEATURED = ['christmas-tree', 'tree-lighting-ceremony', 'porch-fireworks', 'grand-finale', 'snow-piling-up',
+/* The big house scenes, up front: these ids (when installed) plus anything tagged "Featured".
+   Old pictures never show here, even when tonight's program plays one. */
+const FEATURED = ['sleigh-grand-tour', 'fill-the-peak', 'porch-fireworks', 'grand-finale', 'snow-piling-up',
                   'ember-falls', 'roller-coaster', 'text-merry-christmas', 'dusk-to-night'];
 /* The preset ids in tonight's scheduled program (a preset, an evolving preset or a playlist's items). */
 function tonightIds(s){
@@ -1372,10 +1396,10 @@ function featuredPresets(){
   const byId = new Map(PRESETS.map(p => [p.id, p]));
   const out = [...new Set([...tonightIds(ST), ...FEATURED])].map(id => byId.get(id)).filter(Boolean);
   PRESETS.forEach(p => { if ((p.tags||[]).some(t => String(t).toLowerCase() === 'featured') && !out.includes(p)) out.push(p) });
-  return out;
+  return out.filter(p => !isOld(p));
 }
 function drawFeatured(){
-  const box = $('featStrip'), list = featuredPresets(), tn = tonightIds(ST).some(id => PRESETS.some(p => p.id === id));
+  const box = $('featStrip'), list = featuredPresets(), tn = tonightIds(ST).some(id => !isOld(id) && PRESETS.some(p => p.id === id));
   box._k = JSON.stringify(tonightIds(ST)); $('featT').textContent = tn ? 'Featured tonight' : 'Featured';
   $('featured').style.display = list.length ? '' : 'none';
   const keep = box.scrollLeft; box.innerHTML = '';
@@ -1416,7 +1440,8 @@ async function editPreset(id){ draft = await get('preset?id='+encodeURIComponent
 function newScene(){ draft = {name:'New scene', brightness:1, layers:[blankLayer()]}; draftId = null; sel = 0; resetHistory(); renderEditor(); push() }
 function norm(){ draft.layers.forEach(L => { L.params ||= {}; L.mod ||= {}; L.fx ||= []; L.fx.forEach(u => { u.params ||= {}; u.mod ||= {} }); if (L.enabled === undefined) L.enabled = true }) }
 function loadPicker(){
-  const el = h(`<div class="pick">${PRESETS.map(p => `<button data-id="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc((p.tags||[]).join(' · '))}</span></button>`).join('')}</div>`);
+  const b = p => `<button data-id="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc((p.tags||[]).join(' · '))}</span></button>`, old = oldPresets();
+  const el = h(`<div class="pick">${mainPresets().map(b).join('')}${old.length ? `<div class="grp">Old pictures</div>${old.map(b).join('')}` : ''}</div>`);
   el.querySelectorAll('button').forEach(b => b.onclick = () => { closeSheet(); editPreset(b.dataset.id) }); return el;
 }
 
@@ -1718,13 +1743,13 @@ function plEditor(){
       <label class="row"><input type="checkbox" id="plShuf" ${pl.shuffle?'checked':''}> Shuffle</label></div>
     <div class="row" style="margin-top:10px"><button class="pri" id="plSave">Save</button><button id="plPlay">▶ Play</button><button class="bad sm" id="plDel" style="margin-left:auto">Delete</button></div>`;
   const items = $('plItems');
-  const drawItems = () => { items.innerHTML = pl.items.map((it,k) => `<div class="item"><select data-k="${k}">${optsWithMissing(PRESETS.map(p => [p.id, p.name]), it.preset)}</select>
+  const drawItems = () => { items.innerHTML = pl.items.map((it,k) => `<div class="item"><select data-k="${k}">${presetOptions(it.preset)}</select>
       <input type="number" min="0.1" step="0.5" value="${it.minutes}" data-m="${k}" title="minutes" aria-label="minutes"><span class="dim" style="font-size:13px">min</span><button class="sm bad" data-x="${k}">✕</button></div>`).join('') || '<p class="help">No presets yet.</p>';
     items.querySelectorAll('[data-k]').forEach(s => s.onchange = () => pl.items[+s.dataset.k].preset = s.value);
     items.querySelectorAll('[data-m]').forEach(s => s.onchange = () => pl.items[+s.dataset.m].minutes = +s.value);
     items.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { pl.items.splice(+b.dataset.x,1); drawItems() }) };
   drawItems();
-  $('plAdd').onclick = () => { pl.items.push({preset: PRESETS[0]?.id, minutes: 5}); drawItems() };
+  $('plAdd').onclick = () => { pl.items.push({preset: (mainPresets()[0] || PRESETS[0])?.id, minutes: 5}); drawItems() };
   $('plFade').onchange = e => pl.fade = +e.target.value; $('plShuf').onchange = e => pl.shuffle = e.target.checked;
   $('plSave').onclick = async () => { if (await post('playlists',{playlists:PL})){ toast('Saved'); plSelect(); schedForm() } };
   $('plPlay').onclick = async () => { await post('playlists',{playlists:PL}); post('play',{playlist:plCur}).then(refresh) };
@@ -1736,8 +1761,9 @@ const progKey = sel => sel ? (sel.playlist ? 'playlist:'+sel.playlist : sel.evol
 function progOpts(sel){ const k = progKey(sel);
   const known = k === '' || (k.startsWith('playlist:') ? Object.keys(PL).includes(k.slice(9)) : PRESETS.some(p => p.id === k.slice(k.indexOf(':')+1)));
   return (known ? '' : `<option value="${esc(k)}" selected>(missing: ${esc(k.slice(k.indexOf(':')+1))})</option>`) +
-    opt('','(lights off)',k==='') + '<optgroup label="Playlists">' + Object.keys(PL).map(n => opt('playlist:'+n,n,k==='playlist:'+n)).join('') + '</optgroup><optgroup label="Presets">' + PRESETS.map(p => opt('preset:'+p.id,p.name,k==='preset:'+p.id)).join('') + '</optgroup>' +
-    '<optgroup label="Evolving (never the same twice)">' + PRESETS.map(p => opt('evolve:'+p.id, p.name + ' · evolving', k==='evolve:'+p.id)).join('') + '</optgroup>' }
+    opt('','(lights off)',k==='') + '<optgroup label="Playlists">' + Object.keys(PL).map(n => opt('playlist:'+n,n,k==='playlist:'+n)).join('') + '</optgroup><optgroup label="Presets">' + mainPresets().map(p => opt('preset:'+p.id,p.name,k==='preset:'+p.id)).join('') + '</optgroup>' +
+    '<optgroup label="Evolving (never the same twice)">' + mainPresets().map(p => opt('evolve:'+p.id, p.name + ' · evolving', k==='evolve:'+p.id)).join('') + '</optgroup>' +
+    (oldPresets().length ? '<optgroup label="Old pictures">' + oldPresets().map(p => opt('preset:'+p.id,p.name,k==='preset:'+p.id) + opt('evolve:'+p.id, p.name + ' · evolving', k==='evolve:'+p.id)).join('') + '</optgroup>' : '') }
 const progVal = v => !v ? null : v.startsWith('playlist:') ? {playlist:v.slice(9)} : v.startsWith('evolve:') ? {evolve:v.slice(7)} : {preset:v.slice(7)};
 /* The program for a select value, keeping the old object (and extra keys such as an evolve's minutes) when it's unchanged. */
 const keepProg = (old, v) => old && progKey(old) === v ? old : progVal(v);
@@ -2151,7 +2177,7 @@ function drawEvents(){
       <div><label>Time</label><input type="time" value="${esc(ev.time||'00:00')}" data-f="time"></div>
       <div><label>Countdown (s, 0 = none)</label><input type="number" min="0" max="600" value="${ev.countdown||0}" data-f="countdown"></div>
       <div><label>Celebration (min)</label><input type="number" min="0" max="120" value="${ev.minutes||0}" data-f="minutes"></div>
-      <div class="full"><label>Celebrate with</label><select data-f="celebrate">${PRESETS.map(p => opt(p.id, p.name, p.id===ev.celebrate)).join('')}</select></div>
+      <div class="full"><label>Celebrate with</label><select data-f="celebrate">${presetOptions(ev.celebrate)}</select></div>
       <label class="row"><input type="checkbox" data-f="reminders" ${ev.reminders?'checked':''}> Days-to-go reminders</label>
       <label class="row"><input type="checkbox" data-f="lights_on" ${ev.lights_on?'checked':''}> Turn lights on for it</label>
       <label class="row"><input type="checkbox" data-f="enabled" ${ev.enabled!==false?'checked':''}> On</label>
@@ -2237,9 +2263,10 @@ const cuesBad = sh => (sh.cues || []).findIndex(c => !(c && (c.preset || c.count
 const fmtDur = t => { t = Math.round(t); const m = Math.floor(t/60), s = t%60; return m ? (s ? `${m}m ${s}s` : `${m} min`) : `${s}s` };
 const presetName = id => (PRESETS.find(p => p.id === id) || {}).name || id;
 function shSelect(){ const names = allShowNames(); if (!shCur || !names.includes(shCur)) shCur = Object.keys(userShows())[0] || names[0] || null;
-  const b = Object.keys(builtinShows()), u = Object.keys(userShows()).filter(n => !b.includes(n));
+  const bs = builtinShows(), b = Object.keys(bs).filter(n => !bs[n].retired), r = Object.keys(bs).filter(n => bs[n].retired), u = Object.keys(userShows()).filter(n => !(n in bs));
   $('shSel').innerHTML = !names.length ? '<option value="">No shows yet</option>' :
     (b.length ? `<optgroup label="Built-in">${b.map(n => opt(n, n, n===shCur)).join('')}</optgroup>` : '') +
+    (r.length ? `<optgroup label="Old pictures">${r.map(n => opt(n, n, n===shCur)).join('')}</optgroup>` : '') +
     (u.length ? (b.length ? `<optgroup label="My shows">${u.map(n => opt(n,n,n===shCur)).join('')}</optgroup>` : u.map(n => opt(n,n,n===shCur)).join('')) : '');
   shEditor(); drawShowtimes() }
 function shPick(n){ shCur = n; shEditor() }
@@ -2280,7 +2307,7 @@ function shEditor(){
   const cb = box.querySelector('#cues');
   sh.cues.forEach((c, k) => { const el = h(`<div class="cue">${c.countdown_to
         ? `<div class="full row"><b class="grow">Countdown to</b><input type="time" data-f="countdown_to" value="${esc(c.countdown_to)}" style="width:auto"></div>`
-        : `<select class="full" data-f="preset">${c.preset ? '' : '<option value="" selected disabled>(pick a preset)</option>'}${optsWithMissing(PRESETS.map(p => [p.id, p.name]), c.preset)}</select>`}
+        : `<select class="full" data-f="preset">${c.preset ? '' : '<option value="" selected disabled>(pick a preset)</option>'}${presetOptions(c.preset)}</select>`}
       <div class="full row"><div class="grow"><label class="dim" style="font-size:11px">${k+1}. Transition in</label><select data-f="transition">${(EXTRAS.transitions||[]).map(t => opt(t, TRANS_LABEL[t]||t, t===(c.transition||'crossfade'))).join('')}</select></div>
         <div style="width:70px"><label class="dim" style="font-size:11px">over (s)</label><input type="number" data-f="fade" min="0" max="10" step="0.5" value="${c.fade??1.5}"></div>
         <div style="width:70px"><label class="dim" style="font-size:11px">then hold (s)</label><input type="number" data-f="seconds" min="${c.countdown_to?3:2}" max="${c.countdown_to?99:600}" step="1" value="${c.countdown_to?cueSecs(c):c.seconds??20}"></div></div>
@@ -2295,7 +2322,7 @@ function shEditor(){
     el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const a = b.dataset.a, cs = sh.cues;
       if (a==='up') [cs[k-1],cs[k]] = [cs[k],cs[k-1]]; if (a==='down') [cs[k+1],cs[k]] = [cs[k],cs[k+1]]; if (a==='del') cs.splice(k,1); shEditor() });
     cb.appendChild(el) });
-  box.querySelector('#cAdd').onclick = () => { sh.cues.push({preset: PRESETS[0]?.id, seconds: 20, transition: 'crossfade', fade: 1.5}); shEditor() };
+  box.querySelector('#cAdd').onclick = () => { sh.cues.push({preset: (mainPresets()[0] || PRESETS[0])?.id, seconds: 20, transition: 'crossfade', fade: 1.5}); shEditor() };
   box.querySelector('#shEnd').onchange = e => sh.end = e.target.value;
   box.querySelector('#shSave').onclick = () => saveExtras('shows').then(drawShowtimes);
   box.querySelector('#shPlay').onclick = async () => { if (await saveExtras('shows', '')) post('show/play',{name:shCur}).then(refresh) };
@@ -2315,7 +2342,7 @@ function parseStDates(s){ const out = [], MONTH_DAYS = [31,29,31,30,31,30,31,31,
   return out }
 function drawShowtimes(){
   const box = $('stList'); box.innerHTML = ''; const D = ['Mo','Tu','We','Th','Fr','Sa','Su'];
-  const b = Object.keys(builtinShows()), names = allShowNames().map(n => [n, b.includes(n) ? n + ' (built-in)' : n]);
+  const bs = builtinShows(), names = allShowNames().map(n => [n, n in bs ? n + (bs[n].retired ? ' (old pictures)' : ' (built-in)') : n]);
   (EXTRAS.showtimes ||= []).forEach((st, k) => { const el = h(`<div class="evt">
       <div class="full"><label>Show</label><select data-f="show">${optsWithMissing(names, st.show)}</select></div>
       <div><label>From</label><input type="time" data-f="from" value="${esc(st.from||'17:00')}"></div><div><label>To</label><input type="time" data-f="to" value="${esc(st.to||'22:00')}"></div>
@@ -2343,8 +2370,10 @@ function drawVisitor(){
   $('vSec').value = v.seconds||60; $('vSecV').textContent = (v.seconds||60)+' s'; $('vCd').value = v.cooldown||90; $('vCdV').textContent = (v.cooldown||90)+' s'; $('vSp').checked = v.sparkle !== false; $('vSnow').checked = v.snow !== false; $('vCol').checked = v.colours !== false;
   $('vSec').oninput = e => { v.seconds = +e.target.value; $('vSecV').textContent = v.seconds+' s' }; $('vCd').oninput = e => { v.cooldown = +e.target.value; $('vCdV').textContent = v.cooldown+' s' };
   const box = $('vPresets'); box.innerHTML = ''; v.presets ||= [];
-  PRESETS.forEach(p => { const b = h(`<button class="chip ${v.presets.includes(p.id)?'on':''}">${esc(p.name)}</button>`);
-    b.onclick = () => { v.presets = v.presets.includes(p.id) ? v.presets.filter(x=>x!==p.id) : [...v.presets, p.id]; b.classList.toggle('on') }; box.appendChild(b) });
+  const chip = p => { const b = h(`<button class="chip ${v.presets.includes(p.id)?'on':''}">${esc(p.name)}</button>`);
+    b.onclick = () => { v.presets = v.presets.includes(p.id) ? v.presets.filter(x=>x!==p.id) : [...v.presets, p.id]; b.classList.toggle('on') }; box.appendChild(b) };
+  mainPresets().forEach(chip);
+  if (oldPresets().length){ box.appendChild(h(`<div class="grp" style="flex-basis:100%">Old pictures</div>`)); oldPresets().forEach(chip) }
   const url = visitorUrl();
   $('vLink').innerHTML = url && v.enabled ? `Link: <a href="${esc(url)}" target="_blank" style="color:var(--blue);word-break:break-all">${esc(url)}</a>` + (/^http:\/\/(192\.168|10\.|172\.|127\.|localhost)/.test(url) ? '<br><span style="color:var(--warn)">This is a home-network address. Neighbours need your public link (Cloudflare tunnel, see REMOTE.md). Open this page through that link before printing the sign.</span>' : '') : (v.enabled ? 'Save to create the link.' : '');
   $('qr').innerHTML = ''; if (url && v.enabled && window.qrcode){ const q = qrcode(0, 'M'); q.addData(url); q.make(); $('qr').innerHTML = q.createImgTag(6, 0) }

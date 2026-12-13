@@ -102,7 +102,8 @@ liveBtnUI({live:false}); console.log(JSON.stringify([...a, els.liveBtn.lt.textCo
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class FeaturedTests(unittest.TestCase):
     def run_feat(self, schedule):
-        return run_node(extract(APP, "FEATURED") + "\n" + extract(APP, "tonightIds") + "\n" + extract(APP, "featuredPresets") + """
+        return run_node(extract(APP, "OLD_PICTURES") + "\n" + extract(APP, "isOld") + "\n" + extract(APP, "FEATURED")
+                        + "\n" + extract(APP, "tonightIds") + "\n" + extract(APP, "featuredPresets") + """
 const PRESETS = ['christmas-tree','thanksgiving','harvest-moon','grand-finale','warm-white'].map(id => ({id, name:id, tags:[]}));
 const PL = {'Holiday: Thanksgiving': {items:[{preset:'thanksgiving'},{preset:'harvest-moon'},{preset:'thanksgiving'}]}};
 const ST = {schedule: %s};
@@ -110,10 +111,12 @@ console.log(JSON.stringify(featuredPresets().map(p => p.id)))""" % schedule)
 
     def test_tonights_program_comes_first(self):
         ids = self.run_feat("{active:false, next_program:{playlist:'Holiday: Thanksgiving'}}")
-        self.assertEqual(ids[:3], ["thanksgiving", "harvest-moon", "christmas-tree"])
+        self.assertEqual(ids[:3], ["thanksgiving", "harvest-moon", "grand-finale"])
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(self.run_feat("{active:true, program:{evolve:'warm-white'}}")[0], "warm-white")
-        self.assertEqual(self.run_feat("{}")[0], "christmas-tree")
+        self.assertEqual(self.run_feat("{}")[0], "grand-finale")
+        # an old picture (round 16) is never featured, even when tonight plays it
+        self.assertNotIn("christmas-tree", self.run_feat("{active:true, program:{preset:'christmas-tree'}}"))
 
     def test_heading_says_tonight_only_when_it_is(self):
         self.assertIn('id="featT">Featured<', HTML)

@@ -190,31 +190,33 @@ class PeakPicturesShowAndCalendar(unittest.TestCase):
         prog, _ = sched.program_for(date(2026, 11, 26), sch)
         self.assertEqual(prog, {"playlist": "Holiday: Thanksgiving"})
         items = [i["preset"] for i in pls["Holiday: Thanksgiving"]["items"]]
-        self.assertEqual(items, ["turkey-fan", "thanksgiving-harvest", "harvest-sunset", "gratitude-candlelight",
+        # (round 16: the turkey picture retired from the rotation and the show)
+        self.assertEqual(items, ["ember-falls", "thanksgiving-harvest", "harvest-sunset", "gratitude-candlelight",
                                  "text-give-thanks"])
         self.assertFalse(any(p.startswith("peak-") for p in items))
         cues = [c["preset"] for c in shows_builtin.BUILTIN_SHOWS["Thanksgiving tonight"]["cues"]]
-        self.assertEqual(cues, ["harvest-sunset", "turkey-fan", "thanksgiving-harvest", "text-give-thanks",
-                                "gratitude-candlelight", "turkey-fan"])
+        self.assertEqual(cues, ["harvest-sunset", "ember-falls", "thanksgiving-harvest", "text-give-thanks",
+                                "gratitude-candlelight", "harvest-sunset"])
 
     def test_christmas_season_from_the_day_after(self):
+        """Round 16 retired the Peak pictures from the calendar: the Christmas rotations are
+        whole-house looks only, still varied, never the same look twice in a row."""
         sch, pls, sts = self._calendar(date(2026, 11, 26))
         for d, name in ((date(2026, 11, 27), "Holiday: Christmas"), (date(2026, 12, 10), "Holiday: Advent"),
                         (date(2026, 12, 25), "Holiday: Christmas Day")):
             prog, _ = sched.program_for(d, sch)
             self.assertEqual(prog, {"playlist": name})
             items = [i["preset"] for i in pls[name]["items"]]
-            pics = [p for p in items if p.startswith("peak-")]
-            self.assertGreaterEqual(len(pics), 2, name)
-            self.assertLess(len(pics), len(items) / 2 + 1, "the pictures share the evening")
+            self.assertFalse(set(items) & shows_builtin.RETIRED_PICTURES, name)
+            self.assertGreaterEqual(len(set(items)), 6, name)
             self.assertTrue(all(a != b for a, b in zip(items, items[1:])))
 
     def test_joy_waits_until_it_has_been_seen_from_the_street(self):
-        # JOY stays in the Peak pictures show (last cue) but not in the Christmas Day rotation
+        # JOY stays in the (retired) Peak pictures show (last cue) but not in the Christmas Day rotation
         sch, pls, sts = self._calendar(date(2026, 11, 26))
         items = [i["preset"] for i in pls["Holiday: Christmas Day"]["items"]]
         self.assertNotIn("peak-joy", items)
-        self.assertIn("peak-snowman", items)
+        self.assertNotIn("peak-snowman", items)                    # retired in round 16
         cues = [c["preset"] for c in shows_builtin.BUILTIN_SHOWS["Peak pictures"]["cues"]]
         self.assertEqual(cues[-1], "peak-joy")
 

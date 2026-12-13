@@ -328,10 +328,13 @@ class Shows(unittest.TestCase):
         self.assertEqual(by2["Thanksgiving tonight"]["dates"], ["11-25"])
         self.assertEqual(by2["Christmas on the roofline"]["dates"][0], "11-26")
         self.assertEqual(cal.fmt_dates(xm["dates"], date(2026, 11, 26)), "Nov 27 – Dec 23, Dec 25 – Dec 30")
-        # Thanksgiving gets its own rotation with the turkey
+        # Thanksgiving gets its own rotation (the turkey picture retired from it in round 16)
         rule = next(r for r in c["rules"] if r["name"] == "Thanksgiving")
         self.assertEqual(rule["program"], {"playlist": "Holiday: Thanksgiving"})
-        self.assertIn("turkey-fan", [i["preset"] for i in c["playlists"]["Holiday: Thanksgiving"]["items"]])
+        items = [i["preset"] for i in c["playlists"]["Holiday: Thanksgiving"]["items"]]
+        self.assertIn("harvest-sunset", items)
+        self.assertIn("text-give-thanks", items)
+        self.assertNotIn("turkey-fan", items)
 
     def test_calendar_showtimes_follow_the_holiday_every_year(self):
         """Installed on Thanksgiving 2026, the shows still land on the right nights in later

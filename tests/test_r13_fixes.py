@@ -128,12 +128,45 @@ class TakeOutRemovesItsCalibration(unittest.TestCase):
 
 
 # ================================================================ calendar wording
+# The holiday calendar's rotations and rules as round 11 shipped them (with the pictures:
+# round 16 retired those from the calendar).
+R11_PLAYLISTS = {
+    "Holiday: Christmas": (8, 4, [["christmas-tree"], ["sleigh-grand-tour"], ["gift-wrap"], ["starry-night-sleigh"],
+                                  ["candy-cane-chase"], ["snowy-evening"], ["falling-star"],
+                                  ["icy-tree", "golden-tree"], ["christmas-twinkle"]]),
+    "Holiday: Advent": (8, 4, [["christmas-tree"], ["advent-calendar"], ["sleigh-grand-tour"], ["gift-wrap"],
+                               ["starry-night-sleigh"], ["candy-cane-chase"], ["snowy-evening"], ["advent-calendar"],
+                               ["falling-star"], ["icy-tree", "golden-tree"]]),
+    "Holiday: Thanksgiving": (8, 5, [["turkey-fan"], ["thanksgiving-harvest"], ["harvest-sunset"],
+                                     ["gratitude-candlelight"], ["text-give-thanks"]]),
+    "Holiday: Christmas Day": (8, 4, [["christmas-tree"], ["text-merry-christmas"], ["golden-tree"],
+                                      ["gift-wrap"], ["christmas-twinkle"], ["starry-night-sleigh"]]),
+    "Holiday: New Year": (6, 3, [["champagne-fizz"], ["golden-shimmer"], ["text-happy-new-year"],
+                                 ["glitter-ball"], ["winter-sparkle"]]),
+    "Holiday: Winter": (10, 6, [["icicles"], ["snowy-evening"], ["snow-piling-up"], ["icy-tree"],
+                                ["winter-sparkle"], ["winter-elegance"], ["starry-night"]]),
+    "Holiday: Halloween": (8, 4, [["halloween*"], ["spooky-tree"], ["halloween"]]),
+    "Holiday: Valentine's": (8, 4, [["valentines-hearts"], ["valentines-glow"]]),
+    "Holiday: July 4th": (6, 3, [["july-4th-flag"], ["july-4th-fireworks"]]),
+}
+R11_PROGRAMS = {
+    "Christmas Eve": {"evolve": ["christmas-tree"]},
+    "Valentine's week": {"playlist": "Holiday: Valentine's", "or": ["valentines-hearts", "valentines-glow", "valentines"]},
+    "Easter week": {"evolve": ["easter-pastels", "easter"]},
+    "July 4th week": {"playlist": "Holiday: July 4th", "or": ["july-4th-flag", "july-4th-fireworks", "july-4th"]},
+}
+
+
 def _older_install(today=date(2026, 11, 26)):
-    """The calendar as round 11 installed it (no Peak pictures), stamped."""
+    """The calendar as round 11 installed it (pictures in its rotations, none on the Peak), stamped."""
+    from unittest import mock
     ids = [p["id"] for p in PresetStore(ROOT / "presets").list()]
     old = [i for i in ids if not i.startswith("peak-")]
-    c = cal.build(old, [s for s in shows_builtin.BUILTIN_SHOWS if s != "Peak pictures"],
-                  [{"league": "nfl", "team": "DEN"}], today=today)
+    rules = [dict(r, program=R11_PROGRAMS.get(r.get("name"), r["program"])) if r.get("name") else r for r in cal._RULES]
+    with mock.patch.object(cal, "_PLAYLISTS", R11_PLAYLISTS), mock.patch.object(cal, "_RULES", rules), \
+            mock.patch.object(shows_builtin, "RETIRED_PICTURES", frozenset()):
+        c = cal.build(old, [s for s in shows_builtin.BUILTIN_SHOWS if s != "Peak pictures"],
+                      [{"league": "nfl", "team": "DEN"}], today=today)
     sch = {"enabled": True, "rules": copy.deepcopy(DEFAULTS["schedule"]["rules"]), "dusk_intro_minutes": 10,
            "on_offset_min": -10}
     sch, pls, sts = cal.merge(c, sch, copy.deepcopy(DEFAULTS["playlists"]), [], old, [0, 1])
@@ -146,14 +179,26 @@ class CalendarUpdateWording(_Denver, unittest.TestCase):
         plan = r.ctl.tonight(password_set=True)
         return plan, next(c for c in plan["checks"] if c["id"] == "calendar")
 
-    def test_thanksgiving_says_tonight_is_unchanged(self):
-        plan, ck = self.check(datetime(2026, 11, 26, 14, 0))
-        self.assertEqual(plan["program_name"], "Thanksgiving rotation")
+    def test_an_ordinary_night_says_tonight_is_unchanged(self):
+        plan, ck = self.check(datetime(2026, 11, 20, 14, 0))
+        self.assertEqual(plan["program_name"], "Warm white")
         d = ck["detail"]
         self.assertNotIn("Holiday:", d)
         self.assertNotIn("New tonight", d)
         self.assertIn("Tonight's show is unchanged", d)
-        self.assertIn("Christmas rotation from Fri Nov 27", d)
+        self.assertIn("Updated: Thanksgiving rotation from Tue Nov 24, Christmas rotation from Fri Nov 27", d)
+        i = [d.index(x) for x in ("Christmas rotation", "Advent rotation", "Christmas Day rotation")]
+        self.assertEqual(i, sorted(i), d)                     # calendar order
+
+    def test_thanksgiving_says_tonights_rotation_changes(self):
+        """Round 16 took the turkey picture out of the Thanksgiving rotation."""
+        plan, ck = self.check(datetime(2026, 11, 26, 14, 0))
+        self.assertEqual(plan["program_name"], "Thanksgiving rotation")
+        d = ck["detail"]
+        self.assertNotIn("Holiday:", d)
+        self.assertIn("New tonight: the Thanksgiving rotation playing tonight gets the calendar's new looks", d)
+        self.assertNotIn("Tonight's show is unchanged", d)
+        self.assertIn("Also updated: Christmas rotation from Fri Nov 27", d)
         i = [d.index(x) for x in ("Christmas rotation", "Advent rotation", "Christmas Day rotation")]
         self.assertEqual(i, sorted(i), d)                     # calendar order
 
@@ -164,7 +209,7 @@ class CalendarUpdateWording(_Denver, unittest.TestCase):
         self.assertIn("New tonight", d)
         self.assertIn("Advent rotation", d.split("New tonight", 1)[1].split(".")[0])
         self.assertNotIn("Tonight's show is unchanged", d)
-        self.assertIn("Also updated: Christmas Day rotation from Fri Dec 25", d)
+        self.assertIn("Also updated: Christmas Eve from Thu Dec 24, Christmas Day rotation from Fri Dec 25", d)
         self.assertNotIn("Holiday:", d)
 
 

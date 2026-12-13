@@ -347,9 +347,10 @@ class GiftWrapTests(unittest.TestCase):
                 self.assertGreater(mean, 0.15, (k * 0.05, st["phase"]))
 
     def test_show_cue_ends_wrapped(self):
-        """In 'Santa's coming' the gift-wrap cue must hand over a tied present with its bow."""
-        from goveelights.shows_builtin import BUILTIN_SHOWS
-        cue = next(c for c in BUILTIN_SHOWS["Santa's coming"]["cues"] if c["preset"] == "gift-wrap")
+        """A 60-s gift-wrap cue (its old place in 'Santa's coming', before the pictures were
+        retired from the built-in shows; an owner's own show may still have one) hands over a
+        tied present with its bow."""
+        cue = {"preset": "gift-wrap", "seconds": 60}
         with open("presets/gift-wrap.json", encoding="utf-8") as f:
             layer = next(ly for ly in json.load(f)["layers"] if ly["effect"] == "gift_wrap")
         P = EFFECTS["gift_wrap"].resolve(layer["params"])
