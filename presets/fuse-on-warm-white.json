@@ -1,0 +1,25 @@
+{
+  "name": "Fuse over warm white",
+  "tags": ["Ambient"],
+  "layers": [
+    {
+      "effect": "solid",
+      "params": {"color": "#ff9a40"},
+      "target": "all",
+      "opacity": 0.55
+    },
+    {
+      "effect": "fuse",
+      "params": {
+        "colors": ["#ffb878"],
+        "fuse_color": "#ffd060",
+        "ember": 0.0,
+        "rest": 60,
+        "double_every": 0,
+        "start_at": "half way"
+      },
+      "target": "all",
+      "blend": "lighten"
+    }
+  ]
+}

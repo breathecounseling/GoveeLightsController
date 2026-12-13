@@ -1,0 +1,18 @@
+{
+  "name": "Lit fuse",
+  "tags": ["Party"],
+  "layers": [
+    {
+      "effect": "fuse",
+      "params": {
+        "colors": ["#ff00a0", "#00e0ff", "#ffb000", "#8a20ff", "#ff1010", "#10ff40"],
+        "fuse_color": "#ffd060",
+        "ember": 0.15,
+        "rest": 1.5,
+        "double_every": 4,
+        "start_at": "half way"
+      },
+      "target": "all"
+    }
+  ]
+}
