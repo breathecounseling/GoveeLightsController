@@ -1901,8 +1901,13 @@ function jumpTo(j){
   tabTo(t[0]); if (t[1]) segTo(t[1]);
   const card = $(t[2])?.closest('.card'); if (!card) return;
   /* below the sticky header (house preview included), whatever its height */
-  setTimeout(() => { window.scrollTo({top: Math.max(0, card.getBoundingClientRect().top + window.scrollY - document.querySelector('header').offsetHeight - 10), behavior: 'smooth'});
-    card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash') }, 60) }
+  const aim = () => Math.max(0, card.getBoundingClientRect().top + window.scrollY - document.querySelector('header').offsetHeight - 10);
+  setTimeout(() => { let top = aim(); window.scrollTo({top, behavior: 'smooth'});
+    card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+    /* cards that fill in as the scroll passes them (the street map) push the target down: re-aim for a few seconds */
+    let n = 0; const iv = setInterval(() => { const a = aim();
+      if (Math.abs(a - top) > 30) { top = a; window.scrollTo({top, behavior: 'smooth'}) }
+      if (++n >= 12) clearInterval(iv) }, 250) }, 60) }
 setInterval(() => { if (document.visibilityState === 'visible' && $('s-shows').classList.contains('on')) loadTonight() }, 60000);
 
 // ------------------------------------------------------------- holiday calendar

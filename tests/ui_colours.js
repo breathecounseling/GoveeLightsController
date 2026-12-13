@@ -118,8 +118,9 @@ const { chromium } = require('playwright');
 
     // Bulb check links to it
     await page.click('#bcToCt');
-    await page.waitForTimeout(1800);   // a smooth scroll down a long More tab takes a while
-    out.linkLands = await page.evaluate(() => { const r = document.querySelector('#ctCard').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight });
+    // a smooth scroll down a long More tab takes a while: wait (up to 8 s) for the card to arrive
+    out.linkLands = await page.waitForFunction(() => { const r = document.querySelector('#ctCard').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight },
+      null, { timeout: 8000 }).then(() => true, () => false);
 
     // Fourth run: the Tip added the old way gets a one-tap move
     await page.waitForSelector('#frBoxes button[data-a="peaktop"]', { timeout: 8000 });
