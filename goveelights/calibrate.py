@@ -7,7 +7,8 @@ carry a calibration in its config entry:
     "calibration": {"brightness": 0.9,          # 0.3..1   whole run a bit dimmer
                     "gain": [1.0, 0.95, 0.85],  # 0.4..1   per-channel red, green, blue (white point)
                     "gamma": 1.0,               # 0.6..1.6 this run's mid-tones (1 = off)
-                    "fade": 0.0}                # 0..0.4   far-end fade compensation (0 = off)
+                    "fade": 0.0,                # 0..0.4   far-end fade compensation (0 = off)
+                    "floor": 0}                 # 0..24    dimmest steady level (0 = off; see below)
 
 It is applied at the output stage (engine.to_device_frames: after rendering and the
 global brightness / late-night dim, before the frame is sent), so every effect, show and
@@ -25,6 +26,17 @@ Fade compensation: a long run loses a little voltage along its length, so its fa
 bulb is dimmed by f, falling linearly to no change at the last bulb (the run's last bulb
 that is not hidden: a run with unused bulbs on the end evens out up to its last lit one),
 so the run looks even end to end.
+
+Dim floor ("Flickers when dim"): some boxes can't hold their very lowest levels steady,
+and the smooth dim fades (temporal dithering, engine.to_device_frames) then alternate
+between, say, level 1 and 2 of 255, which on such a box reads as flicker. With floor F a
+channel that would come out below level F is shown at exactly F (from F/2 up) or off,
+never dithered, so the dim end of every fade is steady. 0 (the default) leaves the
+output byte-identical. Stored only when set.
+
+The guided check ("Make it look its best", app.html) walks these with the test colours
+below from the street: colour order, brightness, white, soft colours (the run's gamma)
+and the dim end (the floor), saving each through calibrate / nudge here.
 """
 from __future__ import annotations
 
@@ -34,11 +46,14 @@ BRIGHT = (0.3, 1.0)
 GAIN = (0.4, 1.0)
 GAMMA = (0.6, 1.6)
 FADE = (0.0, 0.4)
+FLOOR = (0, 24)
+STEP_FLOOR = 2
+STEP_GAMMA = 0.05
 STEP_BRIGHT = 0.05
 STEP_WARM = 0.04
 STEP_FADE = 0.05
 
-IDENTITY = {"brightness": 1.0, "gain": [1.0, 1.0, 1.0], "gamma": 1.0, "fade": 0.0}
+IDENTITY = {"brightness": 1.0, "gain": [1.0, 1.0, 1.0], "gamma": 1.0, "fade": 0.0, "floor": 0}
 
 # the colours "Match the runs" shows on every run at once
 SWATCHES = {
@@ -48,7 +63,18 @@ SWATCHES = {
     "green": ("Green", "#00ff00"),
     "blue": ("Blue", "#0000ff"),
     "gold": ("Gold", "#ffa000"),
+    "soft": ("Soft white", "#a08868"),      # mid-tones: where each run's gamma shows
+    "dim": ("Dim fade", "#593f25"),         # a slow fade through the dimmest levels
 }
+
+
+def swatch_scene(key: str) -> dict:
+    """The scene Match the runs shows for a test colour (a solid colour, or for "dim" a
+    slow breath from off to about a third of warm white: every run's dim end at once)."""
+    if key == "dim":
+        return {"layers": [{"effect": "breathe", "params": {"colors": [SWATCHES["dim"][1]], "period": 6,
+                                                             "min": 0}}]}
+    return {"layers": [{"effect": "solid", "params": {"color": SWATCHES[key][1]}}]}
 
 
 def _num(v, lo: float, hi: float, default: float, rnd: bool = True) -> float:
@@ -69,6 +95,10 @@ def read(dev: dict) -> dict:
     if gain is None and isinstance(dev.get("trim"), (list, tuple)) and len(dev["trim"]) == 3:
         gain = dev["trim"]                       # the older colour trim
     out = dict(IDENTITY, gain=[1.0, 1.0, 1.0])
+    try:
+        out["floor"] = int(round(_num(c.get("floor", 0), *FLOOR, 0)))
+    except ValueError:
+        pass
     # each field on its own: a hand-edited typo in one must not stop the lights or lose the others
     for k, lim, dflt in (("brightness", BRIGHT, 1.0), ("gamma", GAMMA, 1.0), ("fade", FADE, 0.0)):
         try:
@@ -85,7 +115,7 @@ def read(dev: dict) -> dict:
 
 def is_identity(c: dict) -> bool:
     return (c["brightness"] == 1.0 and c["gamma"] == 1.0 and c["fade"] == 0.0
-            and all(g == 1.0 for g in c["gain"]))
+            and not c.get("floor") and all(g == 1.0 for g in c["gain"]))
 
 
 def write(dev: dict, c: dict) -> dict:
@@ -94,15 +124,34 @@ def write(dev: dict, c: dict) -> dict:
     c = {"brightness": _num(c.get("brightness", 1.0), *BRIGHT, 1.0),
          "gain": [_num(v, 0.2, 1.0, 1.0) for v in (c.get("gain") or [1.0, 1.0, 1.0])],
          "gamma": _num(c.get("gamma", 1.0), *GAMMA, 1.0),
-         "fade": _num(c.get("fade", 0.0), *FADE, 0.0)}
+         "fade": _num(c.get("fade", 0.0), *FADE, 0.0),
+         "floor": int(round(_num(c.get("floor", 0), *FLOOR, 0)))}
     if len(c["gain"]) != 3:
         raise ValueError("gain needs three numbers (red, green, blue)")
     dev.pop("trim", None)                        # folded into the calibration
     if is_identity(c):
         dev.pop("calibration", None)
     else:
-        dev["calibration"] = c
+        dev["calibration"] = {k: v for k, v in c.items() if k != "floor" or v}   # floor only when set
     return c
+
+
+def describe(c: dict) -> str:
+    """A calibration in a few words (the Diagnostics report)."""
+    if is_identity(c):
+        return "as it came"
+    w = []
+    if c["brightness"] != 1.0:
+        w.append(f"brightness {round(c['brightness'] * 100)}%")
+    if any(g != 1.0 for g in c["gain"]):
+        w.append("colour R{} G{} B{}".format(*(round(g * 100) for g in c["gain"])))
+    if c["gamma"] != 1.0:
+        w.append(f"mid-tones {c['gamma']:.2f}")
+    if c["fade"]:
+        w.append(f"far end {round(c['fade'] * 100)}%")
+    if c.get("floor"):
+        w.append(f"dim floor {c['floor']}")
+    return ", ".join(w)
 
 
 def apply_to_run(run, c: dict):
@@ -110,6 +159,7 @@ def apply_to_run(run, c: dict):
     g = tuple(c["gain"])
     run.trim = None if g == (1.0, 1.0, 1.0) else g
     run.bright, run.rgamma, run.fade = c["brightness"], c["gamma"], c["fade"]
+    run.floor = int(c.get("floor", 0) or 0)
 
 
 # one tap of "a bit warmer" / "a bit cooler": (red, green, blue) taken off. "Cooler" on a
@@ -164,6 +214,14 @@ def nudge(cals: dict[str, dict], mac: str, what: str) -> dict[str, dict]:
         c["fade"] = min(FADE[1], c["fade"] + STEP_FADE)
     elif what == "less-even":
         c["fade"] = max(0.0, c["fade"] - STEP_FADE)
+    elif what == "deeper":                       # soft colours look washed out on this run
+        c["gamma"] = min(GAMMA[1], round(c["gamma"] + STEP_GAMMA, 3))
+    elif what == "lighter":                      # soft colours look too dark on this run
+        c["gamma"] = max(GAMMA[0], round(c["gamma"] - STEP_GAMMA, 3))
+    elif what == "steadier":                     # flickers when dim: a higher dim floor
+        c["floor"] = min(FLOOR[1], int(c.get("floor", 0)) + STEP_FLOOR)
+    elif what == "smoother":                     # undo: back towards smooth dim fades
+        c["floor"] = max(0, int(c.get("floor", 0)) - STEP_FLOOR)
     else:
         raise ValueError(f"unknown adjustment {what!r}")
     c["gain"] = [round(x, 3) for x in gain]
@@ -179,11 +237,15 @@ def pixel_gains(layout) -> tuple[list | None, list | None]:
     when every run is untouched. Cached on the layout until a run's calibration changes,
     so the render loop pays for a few attribute reads per frame."""
     sig = tuple((getattr(r, "trim", None), getattr(r, "bright", 1.0), getattr(r, "fade", 0.0),
-                 getattr(r, "rgamma", 1.0)) for r in layout.runs)
+                 getattr(r, "rgamma", 1.0), getattr(r, "floor", 0)) for r in layout.runs)
     cached = getattr(layout, "_cal_cache", None)
     if cached is not None and cached[0] == sig:
         return cached[1], cached[2]
-    if all(s == (None, 1.0, 0.0, 1.0) for s in sig):
+    floors = None
+    if any(s[4] for s in sig):
+        fl = {r.mac: int(getattr(r, "floor", 0) or 0) for r in layout.runs}
+        floors = [fl.get(p.mac, 0) for p in layout.pixels]
+    if all(s[:4] == (None, 1.0, 0.0, 1.0) for s in sig):
         mult = gam = None
     else:
         runs = {r.mac: r for r in layout.runs}
@@ -206,5 +268,12 @@ def pixel_gains(layout) -> tuple[list | None, list | None]:
             mult.append((tr[0] * k, tr[1] * k, tr[2] * k))
         if all(g is None for g in gam):
             gam = None
-    layout._cal_cache = (sig, mult, gam)
+    layout._cal_cache = (sig, mult, gam, floors)
     return mult, gam
+
+
+def pixel_floors(layout) -> list | None:
+    """Per visible pixel (virtual order): its run's dim floor (0..24), or None when no run
+    has one. Cached with pixel_gains."""
+    pixel_gains(layout)
+    return layout._cal_cache[3]

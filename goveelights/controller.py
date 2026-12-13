@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import addrun, calendar_builtin, calibrate, colororder
+from . import addrun, calendar_builtin, calibrate, colororder, outhealth
 from . import evolve as evo
 from . import live, livedata, shows, tonight
 from . import shows_builtin
@@ -285,6 +285,7 @@ class Controller:
         self._busy_at = float("-inf")               # when a show/celebration was last on (reminders keep clear)
         self._forced_weather: dict = {}             # test overlays {kind: until}
         self.health: dict[str, dict] = {}           # per-device self-healing state
+        self.outhealth = outhealth.OutputHealth()   # what reaches each box (More -> Output health)
         self.evolve: dict | None = None             # 'let it evolve' state
         self.vqueue: list[dict] = []                # visitor requests waiting
         self._vlast: dict[str, float] = {}          # visitor cooldowns by client
@@ -332,9 +333,11 @@ class Controller:
             wled = {r.mac: self.cfg.devices[r.mac] for r in layout.runs
                     if self.cfg.devices[r.mac].get("kind") == "wled"}
             out = GoveeRazerOutput(self.lan, govee, refresh_s=refresh, streamers=self.diag.streamers)
+            out.health = self.outhealth
             others = {}
             if wled:
                 w = WledDdpOutput(wled, refresh_s=refresh)
+                w.health = self.outhealth
                 others.update({k: w for k in wled})
             if cloud and self.cloud_out is None:
                 self.cloud_out = CloudRunOutput(self.cloud_api, self.cloud_key, thread=self.CLOUD_THREAD)
@@ -350,6 +353,7 @@ class Controller:
             e.master.update(self.cfg.data.get("master", {}))
             e.dither = bool(self.ecfg.get("dither", True))
             e.governor.enabled = bool(self.ecfg.get("auto_fps", True))   # step down on a slow computer
+            e.health = self.outhealth                # when each frame went out, for Output health
             if old:
                 e.audio = old.audio                # a listening phone keeps its beat across a rebuild
                 e.dim, e.blackout = old.dim, old.blackout   # late-night dim and Blackout stay as they were
@@ -1097,7 +1101,7 @@ class Controller:
                         self._set_cal(m, c)
                 else:
                     c = dict(cals[mac])
-                    for k in ("brightness", "gamma", "fade"):
+                    for k in ("brightness", "gamma", "fade", "floor"):
                         if k in b:
                             c[k] = b[k]
                     if "gain" in b:
@@ -1171,8 +1175,7 @@ class Controller:
                 switch_on = False
             st.update(color=key, until=now + self.MATCH_HOLD)
             w = e.wall()
-            e.overlays["match"] = (Scene.from_dict({"layers": [{"effect": "solid",
-                                                                "params": {"color": calibrate.SWATCHES[key][1]}}]}),
+            e.overlays["match"] = (Scene.from_dict(calibrate.swatch_scene(key)),
                                    "normal", 1.0, w + self.MATCH_HOLD + 5, w, 0)   # the engine's clock
             res = {"on": True, "color": key, "took_lights": st["took"], "blackout": e.blackout}
         if switch_on:
@@ -1452,12 +1455,16 @@ class Controller:
                     h = self.health.setdefault(mac, {"miss": 0, "base": None, "pending": 0, "reasserts": [],
                                                      "last_enable": now, "seen": None, "paused": False})
                     st = self.lan.status(dev["ip"], timeout=1.5)
+                    retried = st is None
                     if st is None:
                         # A box busy with 20 frames a second sometimes drops or delays one
                         # status reply. Ask once more before calling it gone: a box that is
                         # really rebooting misses both, a lost reply does not (and re-taking a
                         # box that never left makes the lights hitch).
                         st = self.lan.status(dev["ip"], timeout=2.5)
+                    oh = getattr(self, "outhealth", None)
+                    if oh is not None:
+                        oh.poll(mac, st is not None, (st or {}).get("latency_ms"), retried, st)
                     if st is None:
                         h["miss"] += 1
                         continue
@@ -2349,7 +2356,88 @@ class Controller:
                       "ip": self.cfg.devices[r.mac].get("ip")} for r in e.layout.runs],
             "devices_without_count": [d.get("name") for d in self.cfg.devices.values() if not d.get("pixel_count")],
             "cloud": self.cloud_state() if self.cloud_out is not None else None,
+            "output": self.output_health(),
         }
+
+    # --------------------------------------------------- output health
+    def output_health(self) -> dict:
+        """More -> Output health (and /api/status "output"): the frame pacing for the whole
+        house and one plain-words verdict per box (outhealth.py)."""
+        e = self.engine
+        oh = self.outhealth
+        gov = e.governor.state(e.fps)
+        pace = oh.pacing()
+        lvl, say = outhealth.pacing_verdict(pace, e.fps, gov, e.live)
+        now = time.time()
+        boxes = []
+        for r in e.layout.runs:
+            d = self.cfg.devices.get(r.mac, {})
+            kind = "cloud" if (d.get("cloud") or {}).get("enabled") else d.get("kind", "govee")
+            h = self.health.get(r.mac) or {}
+            re15 = len([t for t in h.get("reasserts", []) if now - t < 900])
+            b = oh.box(r.mac)
+            blvl, bsay = outhealth.verdict(r.name, b, e.live, re15, bool(h.get("paused")), kind)
+            boxes.append({"name": r.name, "kind": kind, "level": blvl, "say": bsay, "reasserts_15min": re15,
+                          "sku": d.get("sku") or "", "ip": outhealth.mask_ip(d.get("ip")), **b})
+        return {"live": e.live, "pacing": {**pace, "level": lvl, "say": say},
+                "fps": gov["fps"], "configured_fps": gov["configured_fps"], "slowed": gov["slowed"],
+                "reason": gov["reason"], "cost_ms": gov["cost_ms"], "budget_ms": gov["budget_ms"],
+                "checks": bool(self.ecfg.get("self_heal", True)), "boxes": boxes}
+
+    def report(self) -> str:
+        """The Diagnostics report (More -> Output health -> Copy diagnostics report): plain
+        text to paste into a message or a bug report. Nothing private: IPs and MACs are cut
+        to their last part, no location, password, API key or remote address."""
+        import platform
+        e = self.engine
+        o = self.output_health()
+        lines = [f"Lights diagnostics report, {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+                 f"App update {getattr(self, 'version', '') or 'unknown'}, up {outhealth.fmt_secs(time.time() - self.started)}; "
+                 f"{platform.system() or 'unknown system'} {platform.machine()}, Python {platform.python_version()}"]
+        p = self.playing or {}
+        lines.append(f"Lights: {'live' if e.live else 'off (preview only)'}; playing: "
+                     f"{p.get('name') or 'nothing'}{' (' + p['kind'] + ')' if p.get('kind') else ''}"
+                     f"{'; BLACKOUT on' if e.blackout else ''}{'; diagnostics open' if self.diag_active else ''}"
+                     f"{'; camera mapping running' if self.map_state else ''}")
+        lines.append(f"Frame rate: {o['fps']:g} fps (set {o['configured_fps']:g}; automatic slow-down "
+                     f"{'on' if e.governor.enabled else 'off'}); a frame takes {o['cost_ms']} ms of {o['budget_ms']} ms"
+                     + (f"; slowed: {o['reason']}" if o["slowed"] else ""))
+        lines.append(f"Output: gamma {e.gamma:g}, brightness {round(e.brightness * 100)}%, late-night dim "
+                     f"{round(e.dim * 100)}%, smooth dim fades {'on' if e.dither else 'off'}, self-healing "
+                     f"{'on' if self.ecfg.get('self_heal', True) else 'off'}, periodic re-enable "
+                     + (f"every {self.ecfg.get('reenable_min'):g} min" if self.ecfg.get('reenable_min') else "off"))
+        pc = o["pacing"]
+        lines.append(f"Pacing: {pc['say']}" + (f" ({pc['rounds']} frames in the last minute, {pc['late']} late)"
+                                                if pc.get("interval_ms") is not None else ""))
+        lines.append("")
+        lines.append("Boxes:")
+        for b in o["boxes"]:
+            lines.append(f"  [{b['level']}] {b['say']}")
+            det = [f"{b['kind']}{' ' + b['sku'] if b['sku'] else ''}", f"IP {b['ip']}"]
+            if b["kind"] != "cloud":
+                det.append(f"last minute: {b['sent']} frames sent, {b['skipped']} unchanged, {b['errors']} errors")
+            if b["polls"]:
+                det.append(f"status checks: {b['answered']}/{b['polls']} answered"
+                           + (f", {b['latency_ms']} ms average, {b['latency_max_ms']} ms slowest" if b["latency_ms"] is not None else ""))
+            if b["signal"] is not None:
+                det.append(f"Wi-Fi {b['signal']} dBm")
+            det.append(f"re-taken {b['reasserts_15min']}x in 15 min")
+            if b["last_error"]:
+                det.append(f"last error: {b['last_error']}")
+            lines.append("      " + "; ".join(det))
+        lines.append("")
+        lines.append("Runs (bulbs lit / on the box, broken marks, colour order, calibration):")
+        for r in e.layout.runs:
+            d = self.cfg.devices.get(r.mac, {})
+            c = calibrate.read(d)
+            dead = len(getattr(r, "dead", ()) or ())
+            lines.append(f"  {r.name} ({outhealth.mask_mac(r.mac)}): {len(r.pixels)}/{r.count} bulbs"
+                         f"{f', {dead} marked broken' if dead else ''}; colour order {colororder.label(colororder.of(d))}; "
+                         + calibrate.describe(c))
+        if self.cfg.devices and any(not d.get("pixel_count") for d in self.cfg.devices.values()):
+            lines.append("  Not in the show (no bulb count): " + ", ".join(
+                str(d.get("name") or outhealth.mask_mac(m)) for m, d in self.cfg.devices.items() if not d.get("pixel_count")))
+        return "\n".join(lines) + "\n"
 
     def layout_info(self) -> dict:
         L = self.engine.layout

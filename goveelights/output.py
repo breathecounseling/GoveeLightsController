@@ -11,6 +11,7 @@ import time
 from typing import Protocol, Sequence
 
 from . import colororder
+from . import protocol as p
 from .lan import GoveeLan
 from .streamer import Streamer
 
@@ -47,6 +48,7 @@ class GoveeRazerOutput:
         self.gen = 0
         self.release_retry_s = 3.0               # 0 = no second disable pass
         self._bad: set[str] = set()              # boxes whose frames the protocol rejects
+        self.health = None                       # outhealth.OutputHealth (the controller sets it)
 
     def _streamer(self, mac: str) -> Streamer:
         s = self.streamers.get(mac)
@@ -92,8 +94,10 @@ class GoveeRazerOutput:
         finally:
             self._retrying.discard(mac)
 
-    def send_frame(self, run_id: str, pixels: Sequence[RGB]):
-        # the box's colour order (colororder.py): the very last step, after calibration
+    def _prepare(self, run_id: str, pixels: Sequence[RGB]):
+        """Everything before the UDP send: the box's colour order (colororder.py, the very
+        last step, after calibration), the unchanged-frame check, a pending enable retry,
+        and the razer packet. Returns (pixels, packet) to send, or None."""
         pixels = colororder.apply(colororder.of(self.devices.get(run_id)), pixels)
         key = tuple(pixels)
         now = time.monotonic()
@@ -102,20 +106,59 @@ class GoveeRazerOutput:
             self._retrying.add(run_id)           # enable sleeps ~1.3 s: keep it off the render thread
             threading.Thread(target=self._retry_enable, args=(run_id, self.gen), daemon=True).start()
         if self._last.get(run_id) == key and now - self._last_t.get(run_id, 0) < self.refresh_s:
-            return
+            if self.health is not None:
+                self.health.skipped(run_id)
+            return None
         self._last[run_id], self._last_t[run_id] = key, now
-        s = self._streamer(run_id)
         try:
             # RGB only: tested on H805A, 4-byte RGBW frames are read as RGB triplets
-            s.send_frame(pixels, gradient=False)
-            self._bad.discard(run_id)
-        except OSError as e:
-            log.warning("send to %s failed: %s", run_id, e)
+            return pixels, p.razer_frame_packet(pixels, False)
         except ValueError as e:
             # e.g. a pixel_count the razer frame cannot carry: keep the other boxes going
             if run_id not in self._bad:
                 self._bad.add(run_id)
                 log.error("frame for %s rejected: %s", self.devices.get(run_id, {}).get("name", run_id), e)
+            if self.health is not None:
+                self.health.rejected(run_id, str(e))
+            return None
+
+    def _deliver(self, run_id: str, pixels, packet: bytes):
+        s = self._streamer(run_id)
+        try:
+            if hasattr(s, "send_raw"):
+                s.send_raw(packet)               # the packet send_frame would build, built ahead
+            else:
+                s.send_frame(pixels, gradient=False)
+            self._bad.discard(run_id)
+            if self.health is not None:
+                self.health.sent(run_id)
+        except OSError as e:
+            log.warning("send to %s failed: %s", run_id, e)
+            if self.health is not None:
+                self.health.error(run_id, getattr(e, "strerror", None) or str(e))
+        except ValueError as e:
+            if run_id not in self._bad:
+                self._bad.add(run_id)
+                log.error("frame for %s rejected: %s", self.devices.get(run_id, {}).get("name", run_id), e)
+            if self.health is not None:
+                self.health.rejected(run_id, str(e))
+
+    def send_frame(self, run_id: str, pixels: Sequence[RGB]):
+        ready = self._prepare(run_id, pixels)
+        if ready is not None:
+            self._deliver(run_id, *ready)
+
+    def send_frames(self, frames: dict) -> None:
+        """One tick's frames for every box: every packet is built first, then they go out
+        back to back, so all the boxes get the frame within a fraction of a millisecond
+        of each other (coordinated effects land together)."""
+        ready = []
+        for run_id, pixels in frames.items():
+            r = self._prepare(run_id, pixels)
+            if r is not None:
+                ready.append((run_id, r))
+        for run_id, (pixels, packet) in ready:
+            self._deliver(run_id, pixels, packet)
 
     def stop(self):
         self.gen += 1
@@ -176,6 +219,7 @@ class WledDdpOutput:
         self._seq = 0
         self._last: dict[str, tuple] = {}
         self._last_t: dict[str, float] = {}
+        self.health = None                 # outhealth.OutputHealth (the controller sets it)
 
     @staticmethod
     def packets(pixels, seq: int) -> list[bytes]:
@@ -204,8 +248,12 @@ class WledDdpOutput:
         try:
             for pkt in self.packets(pixels, self._seq):
                 self.sock.sendto(pkt, (d["ip"], int(d.get("port", self.PORT))))
+            if self.health is not None:
+                self.health.sent(run_id)
         except OSError as e:
             log.warning("WLED %s: send failed: %s", d.get("name", run_id), e)
+            if self.health is not None:
+                self.health.error(run_id, getattr(e, "strerror", None) or str(e))
 
     def stop(self):
         self._last.clear()                 # WLED returns to its own effects after its timeout
@@ -239,6 +287,20 @@ class MultiOutput:
 
     def send_frame(self, run_id, pixels):
         (self.others.get(run_id) or self.govee).send_frame(run_id, pixels)
+
+    def send_frames(self, frames: dict):
+        """The Govee boxes' frames go out together (GoveeRazerOutput.send_frames)."""
+        mine = {k: v for k, v in frames.items() if k not in self.others}
+        if mine:
+            many = getattr(self.govee, "send_frames", None)
+            if many is not None:
+                many(mine)
+            else:
+                for k, v in mine.items():
+                    self.govee.send_frame(k, v)
+        for k, v in frames.items():
+            if k in self.others:
+                self.others[k].send_frame(k, v)
 
     def stop(self):
         for o in self._all():

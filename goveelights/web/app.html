@@ -106,6 +106,26 @@ section{display:none}section.on{display:block}
 .mtr summary{display:flex;align-items:center;font-size:13px;color:var(--dim);cursor:pointer}
 .mtr .knob{grid-template-columns:84px 1fr 44px}
 .mtend{margin-top:4px}
+/* Make it look its best (the guided check in Match the runs) */
+.lbgo{width:100%;min-height:56px;font-size:17px;font-weight:700;margin:2px 0 4px}
+.lbw{border:1px solid var(--blue);border-radius:12px;padding:10px 12px;margin:8px 0 10px;background:#13233a}
+.lbw .lbs{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.lbw h3{margin:2px 0 6px;font-size:17px}
+.lbw p{margin:4px 0 8px;font-size:14px;line-height:1.4}
+.lbw .row{gap:8px}
+.lbw .row button{flex:1;min-height:48px}
+.lbdots{display:flex;gap:5px;margin:6px 0 2px}
+.lbdots i{flex:1;height:5px;border-radius:3px;background:var(--line)}
+.lbdots i.on{background:var(--blue)}
+/* Output health */
+.ohp{display:flex;gap:9px;align-items:flex-start;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:var(--p2);margin-bottom:8px;font-size:14px}
+.ohb{display:flex;gap:9px;align-items:flex-start;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:var(--p2);margin-bottom:6px}
+.ohb>div,.ohp>div{flex:1;min-width:0}
+.ohb b{font-size:14px;font-weight:600;display:block;overflow-wrap:anywhere}
+.ohb small,.ohp small{display:block;color:var(--dim);font-size:12px;margin-top:2px;overflow-wrap:anywhere}
+.ohd{flex:none;width:12px;height:12px;border-radius:50%;margin-top:4px;background:var(--dim)}
+.ohd.good{background:var(--acc)}.ohd.warn{background:var(--warn)}.ohd.bad{background:var(--bad)}
+#ohRep{width:100%;min-height:180px;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;margin-top:8px}
 /* Colours look wrong? (colour order) */
 .ctw .pri.wide,.ctin .wide{width:100%;min-height:56px;font-size:17px;font-weight:700}
 .ctin{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:12px;background:var(--p2)}
@@ -573,6 +593,15 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
     <div class="knob"><label>Re-enable every</label><select id="reEn" onchange="post('settings',{reenable_min:+this.value})"><option value="0">never</option><option value="5">5 min</option><option value="15">15 min</option><option value="60">hour</option></select><span></span></div>
     <p class="help">Only turn on "re-enable every" if re-sending realtime doesn't make your boxes blink (try Enable realtime twice in diagnostics).</p>
   </div>
+  <div class="card" id="ohCard">
+    <h2>Output health</h2>
+    <p class="help">What actually reaches each box, checked while the lights play. Govee boxes don't report their Wi-Fi signal or lost frames, so a weak signal shows up here as status checks that are slow or missed.</p>
+    <div id="ohPace"></div>
+    <div id="ohBoxes"></div>
+    <button class="wide" id="ohCopy" style="width:100%;min-height:48px;margin-top:4px" onclick="copyReport()">Copy diagnostics report</button>
+    <p class="help">Plain text to paste into a message or a bug report: frame timing, every box, colour order and calibration. IP and MAC addresses are cut to their last part; no location, password or keys.</p>
+    <div id="ohRepBox"></div>
+  </div>
   <div class="card" id="mapCard">
     <h2>Map the bulbs with your camera</h2>
     <p class="help">Makes 2D effects (ripples, sweeps, pictures, fire rising) line up with the real roofline. The lights blink a code, you film them for ~25 seconds, and your phone works out where every bulb is. Nothing is uploaded.</p>
@@ -581,6 +610,9 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
   <div class="card mt" id="matchCard">
     <h2>Match the runs</h2>
     <p class="help">Runs of different ages can show the same colour a little differently. Pick a colour to show it on every run at once, look from the street, then nudge any run that looks off. Your changes apply to every look and show.</p>
+    <button class="pri lbgo" id="lbGo" onclick="lbStart()">Make it look its best</button>
+    <p class="help" id="lbHelp">Five steps from the street, about five minutes: colours, brightness, white, soft colours and the dim end. Each run gets its own small correction, saved for every look and show.</p>
+    <div class="lbw" id="lbBox" hidden></div>
     <div class="ctin" id="ctCard">
       <button class="pri wide" id="ctGo" onclick="ctStart()">Colours look wrong?</button>
       <p class="help">Reds look pink, orange looks pink, or blue looks green or cyan? Some boxes read red, green and blue in a different order. This test asks you two questions per run from the street and fixes it. Takes a minute.</p>
@@ -905,7 +937,7 @@ async function refresh(){
   document.querySelectorAll('#palChips .pals .pal').forEach(el => el.classList.toggle('on', el.dataset.p === (s.master.palette||'')));
   const di = s.runs.map(r => `<b>${esc(r.name)}</b><span>${r.visible}/${r.count} ${r.kind === 'wled' ? 'pixels · WLED' : 'bulbs'} · ${esc(r.ip||'no IP')}${r.kind === 'wled' ? ` <button class="sm bad" onclick="removeWled('${esc(r.mac)}','${esc(r.name)}')">Remove</button>` : ''}</span>`).join('');
   if ($('devInfo')._h !== di) $('devInfo').innerHTML = $('devInfo')._h = di;
-  schedStatus(); liveStatus(); drawMatch();
+  schedStatus(); liveStatus(); drawMatch(); drawOH(s.output);
   if ($('featStrip')._k !== JSON.stringify(tonightIds(s))) drawFeatured();      // tonight's program changed
   if (document.activeElement !== $('dthEn')) $('dthEn').checked = s.dither !== false;
 }
@@ -2710,9 +2742,10 @@ function drawCloud(){
 /* More -> Match the runs: one test colour on every run (an overlay, so what was playing comes
    back when it stops), one-tap nudges per run, finer sliders under "Fine-tune". */
 const MT_SW = [['warm','Warm white','#ffb46b'],['cool','Cool white','#ffffff'],['red','Red','#ff0000'],
-               ['green','Green','#00ff00'],['blue','Blue','#0000ff'],['gold','Gold','#ffa000']];
+               ['green','Green','#00ff00'],['blue','Blue','#0000ff'],['gold','Gold','#ffa000'],
+               ['soft','Soft white','#a08868'],['dim','Dim fade','#593f25']];
 const MT = {on: null, ping: null, cal: {}, starting: 0, cancel: false};
-const MT_ID = {brightness:1, gain:[1,1,1], gamma:1, fade:0};
+const MT_ID = {brightness:1, gain:[1,1,1], gamma:1, fade:0, floor:0};
 function mtCal(r){ return MT.cal[r.mac] || r.cal || MT_ID }
 /* roughly how this run shows the test colour (the bar and dots), so a nudge visibly lands */
 function mtRgb(hex, c){                               // as the engine does it: gain x brightness, then the run's gamma
@@ -2729,6 +2762,7 @@ function mtWords(c){
   else if (g < 0.995 || r < 0.995) w.push('colour adjusted');
   if (c.gamma !== 1) w.push('mid-tones ' + (c.gamma > 1 ? 'deeper' : 'lighter'));
   if (c.fade > 0) w.push('far end evened');
+  if (c.floor > 0) w.push('steady when dim');
   return w.length ? w.join(' · ') : 'as it came';
 }
 async function matchColor(key){
@@ -2766,6 +2800,82 @@ async function matchCal(body){
   MT.cal = r.cal; drawMatch(true);
   if (r.note) toast(r.note);
 }
+/* More -> Match the runs -> "Make it look its best": five steps from the street, each one a
+   test colour on every run plus the right two buttons on each run. Everything is saved through
+   the same calibration as the nudges above (goveelights/calibrate.py); nothing new to undo:
+   "Reset" on a run (or "Reset all runs") puts it back. Step 1 hands over to "Colours look wrong?". */
+const LB = {step: null};
+const LB_STEPS = [
+  {sw:'gold', t:'Colours right?', p:'Every run should show the same deep orange. A run that looks pink or pale has its red, green and blue in a different order: tap "Colours look wrong?" just below, and come back here when it is done.', nb:[]},
+  {sw:'warm', t:'Same brightness', p:'From where people stop, make every run look equally bright. The Eaves face the street and the Accent points down, so the Eaves usually look brightest: bring the brightest run down rather than the others up (a run at full can\'t go higher).',
+   nb:[['brighter','A bit brighter'],['dimmer','A bit dimmer']]},
+  {sw:'cool', t:'Same white', p:'Pick the run whose white looks right and match the others to it: a bluish run gets "A bit warmer", a yellowish one "A bit cooler".',
+   nb:[['warmer','A bit warmer'],['cooler','A bit cooler']]},
+  {sw:'soft', t:'Soft colours', p:'A soft, half-bright white. Full colours can match while soft ones don\'t: a run that looks washed out or chalky gets "Looks washed out", one that looks murky or too dark "Looks too dark".',
+   nb:[['deeper','Looks washed out'],['lighter','Looks too dark']]},
+  {sw:'dim', t:'Dim end', p:'Every run fades slowly to off and back. Watch the bottom of the fade: a run that flickers or sparkles there gets "Flickers when dim" until it fades out steadily. Every run shimmers? Switch off "Smooth dim fades" under Output instead.',
+   nb:[['steadier','Flickers when dim'],['smoother','Smoother again']]},
+];
+function lbNudges(c){
+  const st = LB.step == null ? null : LB_STEPS[LB.step];
+  const nb = st ? st.nb.filter(([k]) => k !== 'smoother' || (c.floor || 0) > 0)
+    : [['warmer','A bit warmer'],['cooler','A bit cooler'],['brighter','A bit brighter'],['dimmer','A bit dimmer']];
+  return nb.length ? `<div class="nb">${nb.map(([k,n]) => `<button data-n="${k}">${n}</button>`).join('')}</div>` : '';
+}
+function lbStart(){ LB.step = 0; lbShow() }
+function lbGo(d){
+  const n = LB.step + d;
+  if (n >= LB_STEPS.length) { LB.step = null; matchStop(true); lbDraw(true); toast('Saved: every look and show uses it'); return }
+  LB.step = Math.max(0, n); lbShow();
+}
+function lbShow(){ lbDraw(); matchColor(LB_STEPS[LB.step].sw) }
+function lbEnd(){ LB.step = null; matchStop(true); lbDraw() }
+function lbDraw(done){
+  const box = $('lbBox'); if (!box) return;
+  const on = LB.step != null;
+  box.hidden = !on; $('lbGo').hidden = on; $('lbHelp').hidden = on;
+  if (!on) { drawMatch(true); return }
+  const st = LB_STEPS[LB.step], last = LB.step === LB_STEPS.length - 1;
+  box.innerHTML = `<div class="lbs">Step ${LB.step + 1} of ${LB_STEPS.length}</div>
+    <div class="lbdots">${LB_STEPS.map((_, k) => `<i class="${k <= LB.step ? 'on' : ''}"></i>`).join('')}</div>
+    <h3>${st.t}</h3><p>${st.p}</p>${st.extra ? `<p>${st.extra}</p>` : ''}
+    <p class="dim" style="font-size:13px">${st.nb.length ? 'Use the buttons on each run below; every tap shows on the house at once.' : 'Nothing to tap here if every run looks the same deep orange.'}</p>
+    <div class="row"><button onclick="lbGo(-1)"${LB.step ? '' : ' disabled'}>Back</button>
+      <button class="pri" onclick="lbGo(1)">${last ? 'Done' : 'Next'}</button></div>
+    <div class="row" style="margin-top:6px"><button class="ghost" onclick="lbEnd()">Stop the check</button></div>`;
+  drawMatch(true);
+}
+
+// ------------------------------------------------------------- output health
+/* More -> Output health: the frame timing for the whole house and one verdict per box
+   (goveelights/outhealth.py), from /api/status. */
+function drawOH(o){
+  if (!o || !$('ohBoxes')) return;
+  const p = o.pacing || {};
+  const ph = `<div class="ohp"><span class="ohd ${p.level}"></span><div>${esc(p.say)}<small>${
+    o.live ? `This computer draws a frame in about ${o.cost_ms} ms of the ${o.budget_ms} ms it has at ${o.fps} fps.` : 'Shown while the lights are on.'}${
+    o.checks ? '' : ' Status checks are off (Self-healing is off under Output), so a box that drops out is not noticed.'}</small></div></div>`;
+  if ($('ohPace')._h !== ph) $('ohPace').innerHTML = $('ohPace')._h = ph;
+  const bh = (o.boxes || []).map(b => {
+    const d = [];
+    if (b.kind !== 'cloud' && o.live) d.push(`${b.sent} frames sent in the last minute` + (b.skipped ? ` (${b.skipped} unchanged, not resent)` : ''));
+    if (b.polls) d.push(b.latency_ms != null ? `answers in ${b.latency_ms} ms (${b.answered} of the last ${b.polls} checks)` : `answered ${b.answered} of the last ${b.polls} checks`);
+    else if (b.kind === 'govee' && o.live && o.checks) d.push('first status check within 20 s');
+    if (b.signal != null) d.push(`Wi-Fi ${b.signal} dBm`);
+    if (b.reasserts_15min) d.push(`taken back ${b.reasserts_15min}× in 15 min`);
+    return `<div class="ohb"><span class="ohd ${b.level}"></span><div><b>${esc(b.say)}</b><small>${esc(d.join(' · ') || (b.sku ? b.sku : ''))}</small></div></div>`;
+  }).join('');
+  if ($('ohBoxes')._h !== bh) $('ohBoxes').innerHTML = $('ohBoxes')._h = bh;
+}
+async function copyReport(){
+  const r = await fetch('/api/report').catch(() => null);
+  if (!r || authFail(r) || !r.ok) { toast('Could not make the report'); return }
+  const t = await r.text();
+  const show = () => { $('ohRepBox').innerHTML = '<textarea id="ohRep" readonly></textarea><p class="help">Selected: use your phone\'s Copy.</p>';
+    const a = $('ohRep'); a.value = t; a.focus(); a.select(); try { if (document.execCommand('copy')) toast('Copied') } catch (e) {} };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(() => { toast('Copied: paste it into a message'); $('ohRepBox').innerHTML = '' }, show);
+  else show();
+}
 function matchResetAll(){ if (confirm('Put every run back to how it came?')) matchCal({reset:'all'}) }
 function drawMatch(force){
   const box = $('mtRuns'); if (!box || !ST.runs) return;
@@ -2776,7 +2886,7 @@ function drawMatch(force){
   const shown = MT.pend || MT.on;
   const sw = MT_SW.find(s => s[0] === (shown || 'warm'));
   const bc = !!ST.bulb_check, BCW = 'The bulb check is using the lights. Tap Done on it first.';
-  const sig = JSON.stringify([shown, MT.on, bc, ST.runs.map(r => [r.mac, r.name, mtCal(r)])]);
+  const sig = JSON.stringify([shown, MT.on, bc, LB.step, ST.runs.map(r => [r.mac, r.name, mtCal(r)])]);
   if (box._sig === sig) return;
   if (bc) $('mtNote').textContent = BCW; else if ($('mtNote').textContent === BCW) $('mtNote').textContent = '';
   $('mtSw').innerHTML = MT_SW.map(([k,n,c]) => `<button data-k="${k}" class="${shown===k?'on':''}"${bc ? ' disabled' : ''} onclick="matchColor('${k}')"><i style="background:${c}"></i>${n}</button>`).join('');
@@ -2799,21 +2909,21 @@ function drawMatch(force){
     const pc = v => Math.round(v*100) + '%';
     const el = h(`<div class="mtr" data-mac="${m}">
       <div class="hd2"><i style="background:${mtShade(sw[2], c)}"></i><b>${esc(r.name)}</b><small>${r.visible} bulbs · ${esc(mtWords(c))}</small></div>
-      <div class="nb"><button data-n="warmer">A bit warmer</button><button data-n="cooler">A bit cooler</button>
-        <button data-n="brighter">A bit brighter</button><button data-n="dimmer">A bit dimmer</button></div>
+      ${lbNudges(c)}
       <details data-mac="${m}" ${open.has(r.mac)?'open':''}><summary>Fine-tune ${esc(r.name)}</summary>
         ${knob('Brightness','brightness',0,0.3,1,0.01,c.brightness,pc)}
         ${['Red','Green','Blue'].map((n,k) => knob(n,'gain',k,0.2,1,0.01,c.gain[k],pc)).join('')}
         ${knob('Mid-tones','gamma',0,0.6,1.6,0.05,c.gamma,v => (+v).toFixed(2))}
         ${knob('Far end','fade',0,0,0.4,0.01,c.fade,v => +v ? pc(v) : 'off')}
-        <p class="help">Far end looks dimmer than the start? Slide "Far end" up a little: the start of the run dims gently to match the far end. Mid-tones: higher makes soft colours deeper on this run only.</p>
+        ${knob('Dim floor','floor',0,0,24,1,c.floor || 0,v => +v ? String(+v) : 'off')}
+        <p class="help">Far end looks dimmer than the start? Slide "Far end" up a little: the start of the run dims gently to match the far end. Mid-tones: higher makes soft colours deeper on this run only. Dim floor: the dimmest level this run shows steadily; raise it if the run flickers at the bottom of a fade.</p>
         <button data-n="reset" style="width:100%">Reset ${esc(r.name)}</button>
       </details></div>`);
     el.querySelectorAll('button[data-n]').forEach(b => b.onclick = () =>
       matchCal(b.dataset.n === 'reset' ? {mac: r.mac, reset: true} : {mac: r.mac, nudge: b.dataset.n}));
     const send = debounce(() => {
       const v = f => [...el.querySelectorAll(`input[data-f="${f}"]`)].map(i => +i.value);
-      post('calibrate', {mac: r.mac, brightness: v('brightness')[0], gain: v('gain'), gamma: v('gamma')[0], fade: v('fade')[0]})
+      post('calibrate', {mac: r.mac, brightness: v('brightness')[0], gain: v('gain'), gamma: v('gamma')[0], fade: v('fade')[0], floor: v('floor')[0]})
         .then(x => { if (x) { MT.cal = x.cal; drawMatch(true) } });
     }, 150);
     el.querySelectorAll('input[type=range]').forEach(i => {
@@ -2821,7 +2931,7 @@ function drawMatch(force){
       i.addEventListener('pointerdown', down); i.addEventListener('touchstart', down, {passive: true});
     });
     el.querySelectorAll('input[type=range]').forEach(i => i.oninput = () => {
-      const f = i.dataset.f; i.nextElementSibling.textContent = f === 'gamma' ? (+i.value).toFixed(2) : f === 'fade' && !+i.value ? 'off' : pc(+i.value);
+      const f = i.dataset.f; i.nextElementSibling.textContent = f === 'gamma' ? (+i.value).toFixed(2) : (f === 'fade' || f === 'floor') && !+i.value ? 'off' : f === 'floor' ? String(+i.value) : pc(+i.value);
       send() });
     box.appendChild(el) });
 }

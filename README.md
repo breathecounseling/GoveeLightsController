@@ -123,8 +123,24 @@ differently, and a long run can be dimmer at its far end. More → **Match the r
    leave the More tab, or when a show or celebration starts. It won't start while a show
    is playing.
 
+**Make it look its best** (the big button at the top of the card) walks the same test
+from the street in five steps, each with a test colour on every run and the two buttons
+that step needs on each run:
+
+1. *Colours right?* (gold): a run that looks pink or pale goes through **Colours look
+   wrong?** below.
+2. *Same brightness* (warm white): the Eaves face the street and the Accent points down,
+   so the Eaves usually look brightest; bring the brightest run down rather than the
+   others up.
+3. *Same white* (cool white): **A bit warmer / cooler** until the whites match.
+4. *Soft colours* (a half-bright white): **Looks washed out / Looks too dark** sets that
+   run's mid-tones (its own gamma on top of the global one).
+5. *Dim end* (a slow fade to off and back): **Flickers when dim** raises that run's *dim
+   floor*: below it a bulb is either off or at the floor, steady, never the alternating
+   levels of "Smooth dim fades" that some boxes show as flicker at the very bottom.
+
 The settings are kept per run in the config (`"calibration": {"brightness", "gain":
-[r, g, b], "gamma", "fade"}` under the box) and apply to every look, show and picture at
+[r, g, b], "gamma", "fade", "floor"}` under the box; `floor` only when set) and apply to every look, show and picture at
 the very last step before the frame is sent, after the global brightness and late-night
 dimming. A run you never touched sends exactly what it did before. **Reset all runs**
 puts everything back. An older `"trim"` setting is read as the gain.
@@ -238,7 +254,15 @@ Wi-Fi clients (AP/client isolation); turn that off for your home network.
 the Tonight checklist warns when they don't match.
 
 **Effects stutter.** Lower the frame rate (More → Output; 20 fps is a good default) and
-keep the computer on a wired or strong Wi-Fi connection.
+keep the computer on a wired or strong Wi-Fi connection. More → **Output health** says
+which part is struggling: the frame timing of the whole house (a frame every 50 ms at
+20 fps, how even, how far apart the boxes get it) and one line per box ("Peak: smooth",
+"Accent: missed 3 of the last 12 status checks. Wi-Fi signal weak at that corner?").
+Govee boxes don't report their Wi-Fi signal or lost frames, so the app watches how quickly
+each box answers the self-heal loop's status checks (every 20 s while live).
+**Copy diagnostics report** there gives a plain-text summary for a message or a bug
+report (`GET /api/report`), with IPs and MACs cut to their last part and no location,
+password, remote address or keys.
 
 **The Govee app shows the lights as busy.** The app holds the lights while it is live.
 Stop, or quit the app (Ctrl+C), and the lights go back to the Govee app.
@@ -556,6 +580,11 @@ Ctrl+C stops playback and hands the lights back to the Govee app.
 * **Output** is behind `Output.send_frame(run_id, pixels)` (`goveelights/output.py`), so a
   WLED output can replace the Govee razer one without touching effects. Unchanged frames
   are resent once a second, so the lights recover if a UDP packet is lost.
+* **Frame pacing.** The render loop draws each frame a few ms before its moment (the
+  recent slowest frame plus 3 ms), for that moment, then waits and sends it on time, so
+  frames leave every 50.0 ms (±0.1 ms measured) whatever each one cost to draw; all the
+  boxes' packets are built first and go out back to back (within ~0.1 ms), so coordinated
+  effects land together. A slow frame is sent late, never followed by a catch-up burst.
 * Engine settings live in the config's `engine` block: `fps` (default 20) and `gamma`
   (default 1.0, i.e. off).
 
@@ -601,6 +630,7 @@ goveelights/modulation.py   LFOs
 goveelights/palettes.py     palette library
 goveelights/engine.py       render loop, crossfades
 goveelights/output.py       output interface + Govee razer output
+goveelights/outhealth.py    Output health: per-box counters, frame pacing, verdicts, report
 goveelights/cloud.py        opt-in Govee cloud output (slow, rate-limited) + API key file
 goveelights/addrun.py       add a run to an existing house; "Is it answering now?"
 goveelights/cli.py          command line

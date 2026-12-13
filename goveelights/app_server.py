@@ -487,6 +487,10 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                     return self._send_file(studio().file(q.get("name", [""])[0]))
                 if path == "/api/diag/state":
                     return self._json(ctl.diag.state())
+                if path == "/api/report":             # More -> Output health -> Copy diagnostics report
+                    return self._send(200, ctl.report().encode("utf-8"), "text/plain; charset=utf-8")
+                if path == "/api/output":             # More -> Output health (also in /api/status)
+                    return self._json(ctl.output_health())
                 if path == "/api/diag/report":
                     return self._send(200, json.dumps(build_report(ctl.diag), indent=2).encode())
             except (KeyError, ValueError, OSError) as e:

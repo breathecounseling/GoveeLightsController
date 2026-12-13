@@ -630,7 +630,7 @@ class SwatchesAreRealColours(unittest.TestCase):
         for key, (name, hexc) in calibrate.SWATCHES.items():
             self.assertRegex(hexc, r"^#[0-9a-f]{6}$")
             self.assertTrue(name)
-        self.assertTrue(math.isclose(len(calibrate.SWATCHES), 6))
+        self.assertTrue(math.isclose(len(calibrate.SWATCHES), 8))     # + soft white, dim fade (r16)
 
 
 if __name__ == "__main__":

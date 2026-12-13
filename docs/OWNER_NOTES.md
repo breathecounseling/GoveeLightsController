@@ -128,6 +128,12 @@ so tonight's show would look very slightly different: mark bulbs after Thanksgiv
   and Christmas Day rotations from 27 November (Thanksgiving is unchanged). After the
   update the Tonight card says "The holiday calendar has an update" once more: tap it
   to add the pictures to the rotations.
+* Output quality (Dec 2026): More → **Output health** (frame timing for the house, one
+  line per box, **Copy diagnostics report** with IPs/MACs cut short) and, in Match the
+  runs, **Make it look its best**: five steps from the street (colours, brightness, white,
+  soft colours, dim end). The Eaves point at the street and the Accent points down, so
+  expect step 2 to bring the Eaves down a little. Frames now leave on the beat (every
+  50.0 ms ±0.1 ms on a desktop) and all four boxes get each frame within ~0.1 ms.
 * Open-source prep: neutral defaults for new installs with the one-time migration above,
   target aliases, first-run setup, example layout, docs and `tools/export_public.py`.
 

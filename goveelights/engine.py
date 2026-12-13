@@ -26,10 +26,12 @@ def to_device_frames(layout: Layout, colors: list[Color], gamma: float = 1.0,
     so slow dim fades look smooth instead of stepping (temporal dithering)."""
     frames = {r.mac: [(0, 0, 0)] * r.count for r in layout.runs}
     mult, rgam = calibrate.pixel_gains(layout)
+    floors = calibrate.pixel_floors(layout)
     for k, (p, c) in enumerate(zip(layout.pixels, colors)):
         m = mult[k] if mult is not None else None
         vals = (c[0] * m[0], c[1] * m[1], c[2] * m[2]) if m else c
         rg = rgam[k] if rgam is not None else None
+        fl = floors[k] if floors is not None else 0
         out = []
         for ch in range(3):
             v = min(1.0, max(0.0, vals[ch]))
@@ -38,6 +40,12 @@ def to_device_frames(layout: Layout, colors: list[Color], gamma: float = 1.0,
             if rg is not None:
                 v = v ** rg
             v *= 255.0
+            if fl and v < fl:                              # the run's dim floor: steady, never dithered
+                q = fl if v >= fl * 0.5 else 0
+                if dither is not None:
+                    dither[k][ch] = 0.0
+                out.append(q)
+                continue
             if dither is not None and v < 0.5:             # truly dark stays dark (no stray blips)
                 q = 0
                 dither[k][ch] = 0.0
@@ -219,8 +227,10 @@ class Engine:
         self._wall0, self._pc0 = time.time(), self.t0
         self.last_colors: list[Color] = []      # what was rendered (before each run's calibration)
         self.preview_colors: list[Color] = []   # the same with each run's calibration: the phone's preview
-        self.stats = {"frames": 0, "render_ms": 0.0, "late": 0}
+        self.stats = {"frames": 0, "render_ms": 0.0, "send_ms": 0.0, "late": 0}
         self.governor = FrameGovernor()          # slows to 15/12 fps only if frames can't keep up
+        self.health = None                       # outhealth.OutputHealth: when each frame went out
+        self._peak = 0.0                         # the recent slowest frame (s): how early to start drawing
         self._run = False
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -266,11 +276,15 @@ class Engine:
                 self._prev = None
             self.scene = scene
 
-    def render(self, t: float) -> list[Color]:
+    def render(self, t: float, wall: float | None = None) -> list[Color]:
+        """The colours at show time t. wall: the wall-clock moment the frame is for (the
+        render loop draws a frame a few ms before it goes out); now when not given."""
         with self._lock:
             scene, prev = self.scene, self._prev
             fade_start, fade_s = self._fade_start, self._fade_s
-        audio = self.audio.snapshot(self.wall()) if self.audio is not None else None
+        if wall is None:
+            wall = self.wall()
+        audio = self.audio.snapshot(wall) if self.audio is not None else None
         if scene is None:
             # Only timed overlays (pad hits, visitor moments) play and expire over black;
             # persistent ones (weather) need a scene under them.
@@ -290,7 +304,7 @@ class Engine:
                 old = prev.render(t, self.layout, self.master, audio)
                 cols = self._transition(old, cols, f)
                 self._mixed = cols
-        now = self.wall()
+        now = wall
         for name, ov in list(self.overlays.items()):
             sc, mode, op = ov[0], ov[1], ov[2]
             if len(ov) > 3:
@@ -342,9 +356,9 @@ class Engine:
             return [lerp(a, (0, 0, 0), f * 2) for a in old] if f < 0.5 else [lerp((0, 0, 0), b, (f - 0.5) * 2) for b in new]
         return [lerp(a, b, f) for a, b in zip(old, new)]
 
-    def _tick_takeover(self, tk, t0: float) -> bool:
+    def _tick_takeover(self, tk, t0: float, at: float | None = None) -> bool:
         try:
-            frames = tk(self.now())
+            frames = tk(self.now() if at is None else at - self.t0)
         except Exception:  # noqa: BLE001
             log.exception("bulb check frame failed")
             return False
@@ -353,19 +367,52 @@ class Engine:
         if self.blackout:                         # Blackout wins over the check too
             frames = {mac: [(0, 0, 0)] * len(fr) for mac, fr in frames.items()}
         self.last_colors = self.preview_colors = [_px(frames.get(p.mac), p.local) for p in self.layout.pixels]
-        if self.live or self.takeover_live:
-            for mac, frame in frames.items():
-                self.output.send_frame(mac, frame)
-        self.stats["frames"] += 1
         self.stats["render_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+        if self.live or self.takeover_live:
+            self._send(frames, at, takeover=True)
+        self.stats["frames"] += 1
         return True
 
-    def tick(self):
+    def _send(self, frames: dict, at: float | None, takeover: bool = False):
+        """Hand one tick's frames to the output. at: the perf_counter moment they are for
+        (the render loop draws ahead, then waits for it, so frames leave evenly spaced
+        whatever each one cost to draw). All the boxes' frames go out back to back."""
+        late = False
+        if at is not None:
+            wait = at - time.perf_counter()
+            if wait > 0:
+                time.sleep(wait)
+            else:
+                late = wait < -0.002
+            if not (self.live or (takeover and self.takeover_live)):
+                return                           # the lights were released while this frame waited
+        a = time.perf_counter()
+        try:
+            many = getattr(self.output, "send_frames", None)
+            if many is not None:
+                many(frames)
+            else:
+                for mac, frame in frames.items():
+                    self.output.send_frame(mac, frame)
+        finally:
+            b = time.perf_counter()
+            self.stats["send_ms"] = round((b - a) * 1000, 2)
+            if self.health is not None:
+                self.health.send_round(a, (b - a) * 1000, late)
+
+    def tick(self, at: float | None = None):
+        """Draw one frame and send it. at (perf_counter time): the moment the frame is
+        for; the frame is drawn for that moment and sent when it comes (the render loop).
+        None: drawn and sent now (tests, tools)."""
         t0 = time.perf_counter()
+        self.stats["send_ms"] = 0.0
         tk = self.takeover
-        if tk is not None and self._tick_takeover(tk, t0):
+        if tk is not None and self._tick_takeover(tk, t0, at):
             return
-        cols = self.render(self.now())
+        if at is None:
+            cols = self.render(self.now())
+        else:
+            cols = self.render(at - self.t0, self.wall() + (at - t0))
         if self.blackout:
             cols = [(0.0, 0.0, 0.0)] * len(cols)
         elif self.brightness * self.dim != 1.0:
@@ -373,13 +420,14 @@ class Engine:
             cols = [(c[0] * b, c[1] * b, c[2] * b) for c in cols]
         self.last_colors = cols
         self.preview_colors = calibrated_preview(self.layout, cols)
+        frames = None
         if self.live:
-            for mac, frame in to_device_frames(self.layout, cols, self.gamma,
-                                               self._dither_buf if self.dither else None).items():
-                self.output.send_frame(mac, frame)
+            frames = to_device_frames(self.layout, cols, self.gamma, self._dither_buf if self.dither else None)
         st = self.stats
         st["frames"] += 1
         st["render_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+        if frames is not None:
+            self._send(frames, at)
 
     def set_live(self, on: bool, release: bool = True, force: bool = False):
         """Start/stop sending to the lights. Rendering (preview) continues either way.
@@ -412,26 +460,36 @@ class Engine:
             self._thread.join(timeout=2)
         self.set_live(False, release=release)
 
+    def _lead(self, budget: float) -> float:
+        """How long before a frame's moment to start drawing it: the recent slowest frame
+        plus 3 ms, never more than 60% of the frame's budget (a slow frame then just goes
+        out a little late, as before)."""
+        return min(0.6 * budget, self._peak + 0.003)
+
     def _loop(self):
-        nxt = time.perf_counter()
+        fps = max(1.0, float(self.fps))
+        nxt = time.perf_counter() + self._lead(1.0 / fps)
         while self._run:
-            t0 = time.perf_counter()
+            wake = nxt - self._lead(1.0 / max(1.0, fps))
+            delay = wake - time.perf_counter()
+            if delay > 0:
+                time.sleep(delay)
             try:
-                self.tick()
+                self.tick(at=nxt)
             except Exception:  # noqa: BLE001
                 log.exception("render failed")
+            # drawing and sending, not the wait for the frame's moment
+            cost = (self.stats.get("render_ms", 0.0) + self.stats.get("send_ms", 0.0)) / 1000.0
+            self._peak = max(cost, self._peak * 0.98)
             t1 = time.perf_counter()
             try:
-                fps = self.governor.update(t1 - t0, t1, self.fps)   # fps can change while running
+                fps = self.governor.update(cost, t1, self.fps)   # fps can change while running
             except Exception:  # noqa: BLE001 - pacing must never stop the lights
                 if not getattr(self, "_gov_failed", False):
                     self._gov_failed = True
                     log.exception("frame-rate governor failed; using the configured rate")
                 fps = self.fps
             nxt += 1.0 / max(1.0, fps)
-            delay = nxt - time.perf_counter()
-            if delay > 0:
-                time.sleep(delay)
-            else:
-                self.stats["late"] += 1
-                nxt = time.perf_counter()
+            if nxt - self._lead(1.0 / max(1.0, fps)) < time.perf_counter():
+                self.stats["late"] += 1          # fell behind: a full frame after the late one, no burst to catch up
+                nxt = time.perf_counter() + 1.0 / max(1.0, fps)
