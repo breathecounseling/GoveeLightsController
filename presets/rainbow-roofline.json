@@ -7,6 +7,13 @@
         "wavelength": 120,
         "speed": 15,
         "axis": "strip"
+      },
+      "mod": {
+        "speed": {
+          "shape": "random",
+          "rate": 0.01,
+          "depth": 0.12
+        }
       }
     }
   ],

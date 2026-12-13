@@ -831,6 +831,8 @@ def digits(t, ctx, P, st):
 # ------------------------------------------------------------ weather overlays
 SNOW_COL = 0.7          # flake column width (house units): one bulb per zigzag row
 SNOW_REACH = 0.55       # a flake lights the bulbs within this height of it (house units)
+RAIN_FALL = 9.0         # rain falls this fast (house units/s): 0.45 a frame at 20 fps
+RAIN_TAIL = 1.6         # the streak of light above a drop (house units)
 
 
 @effect("snowfall", "Snowfall", [
@@ -873,10 +875,32 @@ def snowfall(t, p, P):
     Param("seed", "int", 15, "Seed", 0, 9999, 1),
 ], "Quick blue drops streaking down and spattering.")
 def rain(t, p, P):
-    col = int(p.sx / 1.0)
-    tt = t + p.sy / 8.0
-    g, _ = glint(col * 641 + 7, tt, P["density"] * 0.5, 0.01, 0.08, P["seed"], 1)
-    return scale(P["color"], g)
+    # drops fall down one-bulb columns at RAIN_FALL units/s, each a bright head with a
+    # short streak fading above it, so the eye reads them as falling, not blinking
+    col = math.floor(p.sx / SNOW_COL)
+    rate = P["density"] * 0.2                            # drops per column per second
+    T = min(0.4, 0.9 / rate)
+    pk = rate * T
+    top = p.spany + 1.0
+    tc = t - (top - p.sy) / RAIN_FALL                    # birth time of a drop whose head is here
+    lo = tc - SNOW_REACH / RAIN_FALL
+    hi = tc + (SNOW_REACH + RAIN_TAIL) / RAIN_FALL       # a drop already below still trails here
+    seed = P["seed"]
+    best = 0.0
+    for k in range(math.floor(lo / T), math.floor(hi / T) + 1):
+        if hash01(col, k, seed, 641) >= pk:
+            continue
+        born = (k + hash01(col, k, seed, 7)) * T
+        below = (t - born) * RAIN_FALL - (top - p.sy)     # how far the head is below this bulb
+        if below < 0:
+            e = 1.0 + below / SNOW_REACH                     # head arriving
+        else:
+            e = max(1.0 - below / SNOW_REACH, 0.6 * math.exp(-below / (RAIN_TAIL * 0.45)))
+        if e > best:
+            best = e
+    if best <= 0.0:
+        return BLACK
+    return scale(P["color"], min(1.0, best) ** (1 / 2.8))
 
 
 LIGHTNING_LEN = 1.2            # longest strike, flickers and afterglow included (s)
@@ -962,12 +986,12 @@ LOOKS = {
     "solid": "Every bulb the same colour, holding still.",
     "chase": "Evenly spaced dots marching along the lights, like a theatre marquee.",
     "comet": "A bright head racing along with a tail that fades behind it. Several comets space themselves out.",
-    "scanner": "A single glowing eye sliding back and forth along each run, like a car's scanner light.",
+    "scanner": "A single glowing eye sliding back and forth along each run, like a car's scanner light, leaving a fading afterglow.",
     "wipe": "Colour paints itself along the lights from one end, then the next colour paints over it.",
     "wave": "Soft bands of light and dark rolling along, like ripples on water seen from the side.",
     "candy_cane": "Crisp repeating stripes (red/white by default) sliding slowly along.",
     "alternate": "Bulbs alternate colours in groups; every few seconds the colours swap places, with a fade.",
-    "gradient": "A smooth blend through the palette, stretched along the house and drifting slowly.",
+    "gradient": "A smooth blend through the palette, stretched along the house and drifting slowly; the colours in between stay rich.",
     "rainbow": "The full rainbow laid along the lights and scrolling.",
     "ripple": "Rings spreading outward from a point (the front gable's apex by default), like a stone dropped in a pond.",
     "sweep": "A beam rotating around a point like a lighthouse or radar, so its light swings across the gable and eaves.",
@@ -988,9 +1012,9 @@ LOOKS = {
     "picture": "A little picture (tree, star, snowflake, heart, pumpkin, present, smile) drawn on the zigzag. Set 'Where' to the Peak.",
     "countdown": "Big digits counting down on the zigzag while the eaves fill up, then a bright flash at zero.",
     "digits": "A number shown on the zigzag, gently pulsing (used for 'days to go').",
-    "snowfall": "Snowflakes drifting down the zigzag and twinkling along the eaves.",
-    "rain": "Fast blue raindrops streaking down.",
-    "lightning": "Every few seconds, a sudden flickering flash across part of the house.",
+    "snowfall": "Single white snowflakes gliding down the zigzag row by row, and twinkling along the eaves as they pass.",
+    "rain": "Fast blue raindrops streaking down the zigzag, each with a short trail of light above it.",
+    "lightning": "Every few seconds a strike: two to four sudden flickers light one stretch of the house, every run at once, white along the bolt and fading to the sides.",
     "mapcode": "Each bulb blinks its own ID code (used by camera mapping).",
 }
 for _n, _d in LOOKS.items():

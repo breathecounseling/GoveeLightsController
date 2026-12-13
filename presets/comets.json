@@ -16,7 +16,10 @@
     },
     {
       "effect": "comet",
-      "target": ["Eaves", "Accent"],
+      "target": [
+        "Eaves",
+        "Accent"
+      ],
       "params": {
         "color": "#ffffff",
         "tail_color": "#2080ff",
@@ -25,7 +28,14 @@
         "speed": 30,
         "axis": "run"
       },
-      "blend": "lighten"
+      "blend": "lighten",
+      "mod": {
+        "speed": {
+          "shape": "random",
+          "rate": 0.02,
+          "depth": 0.15
+        }
+      }
     },
     {
       "effect": "comet",
@@ -38,7 +48,14 @@
         "speed": 20,
         "axis": "x"
       },
-      "blend": "lighten"
+      "blend": "lighten",
+      "mod": {
+        "speed": {
+          "shape": "random",
+          "rate": 0.015,
+          "depth": 0.1
+        }
+      }
     }
   ],
   "tags": [

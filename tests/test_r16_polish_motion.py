@@ -170,6 +170,27 @@ class Weather(unittest.TestCase):
                 break
         self.assertGreater(seen, 5)
 
+    def test_raindrops_fall_with_a_streak_above(self):
+        fn, P = px_fn("rain", {"density": 2.0})
+        peak = [p for p in self.L.pixels if p.run == "Peak"]
+        found = 0
+        for t20 in range(100, 400):
+            t = t20 / 20
+            for p in peak:
+                if fn(t, p, P)[2] < 0.95:
+                    continue
+                col = [q for q in peak if math.floor(q.sx / 0.7) == math.floor(p.sx / 0.7)]
+                above = [q for q in col if 0.4 < q.sy - p.sy < 1.0]
+                below = [q for q in col if 0.4 < p.sy - q.sy < 1.0]
+                if above and below:
+                    # the streak glows above the head; the head reaches the row below soon
+                    self.assertGreater(fn(t, above[0], P)[2], 0.3)
+                    self.assertGreater(fn(t + (p.sy - below[0].sy) / 9.0, below[0], P)[2], 0.95)
+                    found += 1
+            if found > 3:
+                break
+        self.assertGreater(found, 3)
+
     def test_snowflakes_are_distinct(self):
         fn, P = px_fn("snowfall", {"density": 1.2, "fall": 1.0})
         peak = [p for p in self.L.pixels if p.run == "Peak"]
