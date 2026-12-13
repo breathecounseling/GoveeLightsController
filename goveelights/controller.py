@@ -1844,8 +1844,16 @@ class Controller:
             sm = self.cfg.data.get(streetmap.KEY)
             u = sm.pop("undo", None) if isinstance(sm, dict) else None
             if isinstance(u, dict):
-                if isinstance(u.get("zones"), list):
+                if isinstance(u.get("zones"), list):            # (an undo saved before zone_moves)
                     self.cfg.data["zones"] = u["zones"]
+                for mv in u.get("zone_moves") or []:            # only the edges the map moved, if still there
+                    z = next((z for z in self.cfg.data.get("zones") or []
+                              if isinstance(z, dict) and z.get("name") == mv.get("zone")), None)
+                    parts = z.get("parts") if z else None
+                    i = mv.get("part")
+                    if isinstance(parts, list) and isinstance(i, int) and i < len(parts) and \
+                            isinstance(parts[i], dict) and parts[i].get(mv.get("edge")) == mv.get("new"):
+                        parts[i][mv["edge"]] = mv["old"]
                 if isinstance(u.get("applied"), dict):
                     sm["applied"] = u["applied"]
                 n = n or 1
@@ -1859,7 +1867,16 @@ class Controller:
         map is and a before / after drawing (see streetmap.py)."""
         L = self.engine.layout
         with self.cfg.lock:
-            v = streetmap.view(self.cfg, L)
+            streetmap.landmarks(self.cfg, L)            # the run's corners are frozen on first look
+            snap = streetmap.Snapshot(self.cfg)
+        key = (snap.key, id(L))
+        cached = getattr(self, "_street_cache", None)
+        if cached and cached[0] == key:
+            v = dict(cached[1])
+        else:                                           # worked out on a copy, outside the lock
+            v = streetmap.view(snap, L)
+            self._street_cache = (key, v)
+            v = dict(v)
         w = self.bulbcheck.view()
         v["walk"] = w if w and w.get("purpose") == "street" else None
         v["busy"] = (self.bulbcheck.what() if self.bulbcheck.active and not v["walk"] else
@@ -1923,7 +1940,7 @@ class Controller:
         with self.cfg.lock:
             sm = streetmap.state(self.cfg)
             if what in ("marks", "all", "drawing"):
-                sm["marks"] = {}
+                sm["marks"], sm["cleared"] = {}, {}
             if what == "all":
                 sm["measures"], sm["photos"] = {}, []
             if what == "drawing":
@@ -1961,23 +1978,22 @@ class Controller:
                 d = self.cfg.devices[a["mac"]]
                 d["aspect_prev"] = d.get("aspect")
                 d["aspect"] = a["new"]
-            moved = []
+            moved, done = [], []
             if zones and p["zones"]:
-                undo["zones"] = json.loads(json.dumps(self.cfg.data.get("zones") or []))
                 for mv in p["zones"]:
-                    for z in self.cfg.data.get("zones") or []:
-                        if isinstance(z, dict) and z.get("name") == mv["zone"]:
-                            for pt in z.get("parts") or []:
-                                if isinstance(pt, dict) and pt.get("run") == mv["run"] and \
-                                        int(pt.get(mv["edge"], -1)) == mv["old"]:
-                                    pt[mv["edge"]] = mv["new"]
-                    if mv["zone"] not in moved:
-                        moved.append(mv["zone"])
+                    z = next((z for z in self.cfg.data.get("zones") or []
+                              if isinstance(z, dict) and z.get("name") == mv["zone"]), None)
+                    parts = z.get("parts") if z else None
+                    pt = parts[mv["part"]] if isinstance(parts, list) and mv["part"] < len(parts) else None
+                    if isinstance(pt, dict) and pt.get(mv["edge"], -1) == mv["old"]:
+                        pt[mv["edge"]] = mv["new"]
+                        done.append(mv)
+                        if mv["zone"] not in moved:
+                            moved.append(mv["zone"])
+            undo["zone_moves"] = done                    # Undo puts back only these edges
             undo["applied"] = dict(sm["applied"])
-            for mac, m in sm["marks"].items():
-                for lid in m:
-                    if lid in f["bulbs"]:
-                        sm["applied"][lid] = f["bulbs"][lid]
+            for lid, b in f["bulbs"].items():           # where every corner sits now (zone edges follow them)
+                sm["applied"][lid] = b
             sm["undo"] = undo
             self.cfg.save()
         self.build_engine()

@@ -11,8 +11,9 @@ house. This works from wherever you can see a corner:
   measurements  optional tape-measure lengths (a wall, a gable's width and height, the
                 porch, the garage, the bulb spacing) make the proportions true where nothing
                 else can (the zigzag's row gap, so pictures on the Peak are not squashed).
-  photo         optional: one daytime photo from anywhere, even partial; tap where the lit
-                bulb (or a landmark) is. Its proportions count like a measurement.
+  photo         optional: one daytime photo from anywhere, even partial or from off to one
+                side; tap where the lit bulb (or a landmark) is. Its proportions count like a
+                measurement (its perspective is worked out from the taps).
   camera        bulbs the camera did see (camera mapping, also part of the house) stay
                 exactly where it put them and anchor the rest.
 
@@ -23,9 +24,13 @@ straight-line equations with an uncertainty:
   drawing   the house drawing (layouts/house.json, or the geometry the app had when the
             street map started) as an elastic sketch: each stretch keeps its direction
             (stiff) and roughly its length (soft); neighbouring runs stay together.
-  bulbs     between two marked landmarks: length = bulbs x that run's spacing.
+  bulbs     on a run anything measured: each stretch's length = its bulbs x the run's one
+            spacing (tight between marked corners, looser where the bulb count is a guess).
+            A run nothing measured stays exactly as drawn.
   tape      length / width / height between landmarks = feet x scale.
-  photo     a tapped point = the photo's own scale, turn and offset applied to the tap.
+  photo     a tapped point = the photo's own perspective (a plane-to-plane projective map:
+            scale, turn, offset, and the foreshortening of a photo taken off to one side)
+            applied to the tap.
   camera    a landmark on a camera-mapped bulb sits where the camera saw it.
 
 A weighted least-squares solve (a few rounds: re-straightened lengths, and taps or marks
@@ -40,6 +45,7 @@ Config (cfg.data["street_map"]):
   measures  {measure id: {"ft": float, "text": str}}
   photos    [{"id", "w", "h", "taps": [[mac, bulb, x, y], ...]}]
   applied   {landmark id: bulb}                  where zone edges were moved to last time
+  cleared   {mac: run name}                      marks dropped because the run's bulbs changed
 Per device entry: "camera_mapped": [[from, to], ...] physical bulbs the camera measured.
 """
 from __future__ import annotations
@@ -54,6 +60,11 @@ KEY = "street_map"
 MAX_PHOTOS = 3
 MAX_TAPS = 120
 MOVE = 0.1                     # a run is rewritten only if one of its bulbs moves more than this (bulb spacings)
+MAX_CORNERS = 16               # corners found on a camera-mapped run (named ones come on top)
+MAX_PHOTO_SIDE = 20000         # pixels
+SQUARE = 0.15                  # placing a photo: its stretch / shear beyond plain scale and turn (share of its scale)
+TILT = 0.3                     # ... and its perspective, in its own unit frame (about a photo 35 degrees off square)
+FREE = 3.0                     # the same two in the solve, once placed: all but free
 HUBER = 3.0                    # robust rounds: a photo tap or camera point this many bulb spacings
                                # from where the rest puts it counts half (a wrong tap fades out)
 
@@ -108,7 +119,8 @@ def state(cfg) -> dict:
     v = cfg.data.get(KEY)
     if not isinstance(v, dict):
         v = cfg.data[KEY] = {}
-    for k, d in (("outline", dict), ("marks", dict), ("measures", dict), ("photos", list), ("applied", dict)):
+    for k, d in (("outline", dict), ("marks", dict), ("measures", dict), ("photos", list), ("applied", dict),
+                 ("cleared", dict)):
         if not isinstance(v.get(k), d):
             v[k] = d()
     return v
@@ -210,8 +222,63 @@ def outline_of(cfg, run: Run) -> dict | None:
         return None
     o = {"count": run.count, "knots": knots, "hidden": sorted(run.hidden)}
     sm["outline"][run.mac] = o
-    sm["marks"].pop(run.mac, None)               # another drawing or bulb count: old marks mean nothing
+    if sm["marks"].pop(run.mac, None):           # another bulb count: old marks mean nothing (say so)
+        sm["cleared"][run.mac] = run.name
     return o
+
+
+def _corners(pos, lo: int, hi: int) -> list[int]:
+    """The corners of a camera-mapped run: Douglas-Peucker on lightly smoothed positions,
+    with a tolerance above the camera's own scatter, at most MAX_CORNERS of them (so a
+    noisy map doesn't turn every wobble into a corner)."""
+    idx = list(range(lo, hi + 1))
+    if len(idx) < 5:
+        return idx
+    sm_ = {}
+    for k in idx:
+        ks = [q for q in range(k - 2, k + 3) if lo <= q <= hi]
+        sm_[k] = (sum(pos[q][0] for q in ks) / len(ks), sum(pos[q][1] for q in ks) / len(ks))
+    sm_[lo], sm_[hi] = pos[lo], pos[hi]
+    # the scatter: the median second difference (a straight, even run has none)
+    d2 = sorted(math.hypot(pos[k - 1][0] - 2 * pos[k][0] + pos[k + 1][0], pos[k - 1][1] - 2 * pos[k][1] + pos[k + 1][1])
+                for k in idx[1:-1])
+    noise = d2[len(d2) // 2] / 2.88 if d2 else 0.0
+    tol = max(0.4, 4 * noise / math.sqrt(5))
+    pts = _dp(idx, sm_, tol)
+    while len(pts) > MAX_CORNERS:
+        tol *= 1.3
+        pts = _dp(idx, sm_, tol)
+    return pts
+
+
+def _tip_names(run: Run, pts: list[int], pos, tip: dict) -> dict[int, str] | None:
+    """A Tip's landmarks by its rows (Fourth run -> on top of the Peak): "Tip: 7-bulb row,
+    left end", "Tip: the top bulb"."""
+    try:
+        rows = [int(n) for n in tip.get("rows") or ()]
+    except (TypeError, ValueError):
+        return None
+    if not rows:
+        return None
+    nm, out, k = run.name, {}, 0
+    for j, n in enumerate(rows):
+        a, b = k, k + n - 1
+        k += n
+        last = j == len(rows) - 1
+        for q in pts:
+            if not a <= q <= b:
+                continue
+            if n == 1:
+                out[q] = f"{nm}: the top bulb" if last else f"{nm}: 1-bulb row"
+                continue
+            other = b if q == a else a
+            side = "left" if pos[q][0] <= pos[other][0] else "right"
+            out[q] = f"{nm}: {n}-bulb row, {side} end" if q in (a, b) else f"{nm}: {n}-bulb row, bulb {q - a + 1}"
+    for q in pts:
+        out.setdefault(q, f"{nm}: bulb {q + 1}")
+    if pts:
+        out[pts[0]] += " (bulb 1)" if pts[0] == 0 else ""
+    return out
 
 
 def _house_specs(cfg) -> tuple[dict, list]:
@@ -318,12 +385,15 @@ def landmarks(cfg, layout) -> list[dict]:
         lo, hi = vis[0], vis[-1]
         kn = sorted({int(k[0]) for k in o["knots"]})
         dense = len(kn) >= 0.6 * len(vis)
-        if dense:                                    # a camera-mapped run: its corners
-            pts = _dp(list(range(lo, hi + 1)), pos, 0.4)
+        own = {k: v for (m, k), v in names.items() if m == r.mac and lo <= k <= hi and k not in r.hidden}
+        if dense:                                    # a camera-mapped run: its corners, and the named ones
+            found = _corners(pos, lo, hi)
+            pts = sorted(set(own) | {lo, hi} | {k for k in found if all(abs(k - q) > 2 for q in own)})
         else:                                        # a drawing: every knot was put there on purpose
             pts = sorted({lo, hi} | {k for k in kn if lo < k < hi})
-        own = {k: v for (m, k), v in names.items() if m == r.mac}
-        auto = _auto_names(r, pts, pos)
+        tip = (cfg.devices.get(r.mac) or {}).get("tip")
+        auto = _tip_names(r, pts, pos, tip) if isinstance(tip, dict) else None
+        auto = auto or _auto_names(r, pts, pos)
         rows = {}
         for j, (a, b) in enumerate(_zigzag_rows(pts, pos)):
             rows[a] = rows[b] = j
@@ -339,38 +409,85 @@ def marks(cfg) -> dict:
     return state(cfg)["marks"]
 
 
+def _fixed(ls: list[dict], m: dict) -> dict[int, int]:
+    """{drawing bulb: physical bulb} of a run's landmarks whose bulb is known: the marked
+    ones, and the run's first and last bulbs you can see (they are those bulbs whatever
+    the drawing says)."""
+    known = {lm["bulb0"]: int(m[lm["id"]]) for lm in ls if lm["id"] in m}
+    for lm in (ls[0], ls[-1]):
+        if lm["bulb0"] in (lm["lo"], lm["hi"]):
+            known.setdefault(lm["bulb0"], lm["bulb0"])
+    return known
+
+
 def estimate_bulbs(lms: list[dict], mk: dict) -> dict[str, int]:
-    """The bulb on each landmark: its mark, else the drawing's bulb moved by as much as
-    the marked landmarks either side of it moved (in proportion), kept in order."""
+    """The bulb on each landmark: its mark (the run's first and last bulbs are known
+    anyway), else the drawing's bulb moved by as much as the known landmarks either side
+    of it moved, in proportion. Kept in order, at least one bulb apart where there's room."""
     out = {}
     by_run: dict[str, list[dict]] = {}
     for lm in lms:
         by_run.setdefault(lm["mac"], []).append(lm)
     for mac, ls in by_run.items():
         m = mk.get(mac) or {}
-        known = [(lm["bulb0"], int(m[lm["id"]])) for lm in ls if lm["id"] in m]
-        prev = -1
+        known = sorted(_fixed(ls, m).items())
+        est, fixed = [], []
         for lm in ls:
             b0 = lm["bulb0"]
-            if lm["id"] in m:
-                b = int(m[lm["id"]])
+            k = next((b for a, b in known if a == b0), None)
+            if k is not None:
+                est.append(k)
+                fixed.append(True)
+                continue
+            lo = max((kb for kb in known if kb[0] < b0), default=None)
+            hi = min((kb for kb in known if kb[0] > b0), default=None)
+            if lo and hi:
+                f = (b0 - lo[0]) / (hi[0] - lo[0])
+                b = round(b0 + (1 - f) * (lo[1] - lo[0]) + f * (hi[1] - hi[0]))
+            elif lo or hi:
+                k = lo or hi
+                b = b0 + (k[1] - k[0])
             else:
-                lo = max((kb for kb in known if kb[0] < b0), default=None)
-                hi = min((kb for kb in known if kb[0] > b0), default=None)
-                if lo and hi:
-                    f = (b0 - lo[0]) / (hi[0] - lo[0])
-                    b = round(b0 + (1 - f) * (lo[1] - lo[0]) + f * (hi[1] - hi[0]))
-                elif lo or hi:
-                    k = lo or hi
-                    b = b0 + (k[1] - k[0])
-                else:
-                    b = b0
-                nxt = min((kb[1] for kb in known if kb[0] > b0), default=None)
-                if nxt is not None:
-                    b = min(b, nxt - 1)
-            b = min(max(b, prev + 1, lm.get("lo", 0)), lm.get("hi", b))
-            out[lm["id"]] = b
-            prev = b
+                b = b0
+            est.append(min(max(b, lm["lo"]), lm["hi"]))
+            fixed.append(False)
+        for i in range(1, len(ls)):                  # in order: forwards ...
+            if not fixed[i] and est[i] <= est[i - 1]:
+                est[i] = est[i - 1] + 1
+        for i in range(len(ls) - 2, -1, -1):         # ... and back from the end
+            if not fixed[i] and est[i] >= est[i + 1]:
+                est[i] = est[i + 1] - 1
+        for i, lm in enumerate(ls):
+            out[lm["id"]] = min(max(est[i], lm["lo"]), lm["hi"])
+    return out
+
+
+def tail_notes(lms: list[dict], mk: dict, layout) -> list[str]:
+    """When the marks put more bulbs before the run's last mark than the drawing has (or
+    fewer before its first), the bulbs past it are squeezed against the hidden ones: say
+    so, as hidden bulbs that are really on the house are the usual reason."""
+    out = []
+    by_run: dict[str, list[dict]] = {}
+    for lm in lms:
+        by_run.setdefault(lm["mac"], []).append(lm)
+    for mac, ls in by_run.items():
+        m = mk.get(mac) or {}
+        r = layout.run(mac)
+        own = [lm for lm in ls if lm["id"] in m]
+        if not own or r is None:
+            continue
+        last, first = own[-1], own[0]
+        lo, hi = ls[0]["lo"], ls[0]["hi"]
+        s = int(m[last["id"]]) - last["bulb0"]
+        if s > 0 and hi < r.count - 1 and last["bulb0"] != hi:
+            out.append(f"{r.name}: your marks put {s} more bulb{'s' if s > 1 else ''} before {last['name']} than the "
+                       f"drawing has, so the stretch after it is squeezed. Bulbs {hi + 2} to {r.count} are set as hidden "
+                       f"(not on the house): if some of them really are on the house, check them with Bulb check.")
+        s = int(m[first["id"]]) - first["bulb0"]
+        if s < 0 and lo > 0 and first["bulb0"] != lo:
+            out.append(f"{r.name}: your marks put {-s} fewer bulb{'s' if s < -1 else ''} before {first['name']} than the "
+                       f"drawing has. Bulbs 1 to {lo} are set as hidden (not on the house): if some of them really are "
+                       f"on the house, check them with Bulb check.")
     return out
 
 
@@ -394,6 +511,10 @@ def set_mark(cfg, layout, lid: str, bulb: int | None) -> dict:
         raise ValueError(f"{r.name} has bulbs 1 to {r.count}")
     if bulb in r.hidden:
         raise ValueError(f"bulb {bulb + 1} on {r.name} is hidden (not on the house)")
+    for end in (lm["lo"], lm["hi"]):                # the first and last bulbs are their own corners
+        e = next((o for o in lms.values() if o["mac"] == lm["mac"] and o["bulb0"] == end), None)
+        if e is not None and e["id"] != lid and bulb == end:
+            raise ValueError(f"bulb {bulb + 1} is {e['name']}: pick the bulb on this corner")
     for oid, ob in mk.items():
         o = lms.get(oid)
         if o is None or oid == lid:
@@ -404,6 +525,7 @@ def set_mark(cfg, layout, lid: str, bulb: int | None) -> dict:
             raise ValueError(f"that's out of order: {o['name']} is bulb {ob + 1}. The landmarks go in order "
                              f"along the run; check the bulb, or clear that mark first")
     mk[lid] = bulb
+    state(cfg)["cleared"].pop(lm["mac"], None)
     cfg.save()
     return lm
 
@@ -493,6 +615,12 @@ def set_photo(cfg, pid: str, w: int, h: int, taps: list | None, layout=None) -> 
     """Save one photo's taps [[mac, bulb, x, y], ...] (x, y in the photo's pixels); taps
     None (or empty) removes the photo. Up to MAX_PHOTOS photos."""
     sm = state(cfg)
+    try:
+        w, h = int(w), int(h)
+    except (TypeError, ValueError):
+        w = h = 0
+    if taps and not (1 <= w <= MAX_PHOTO_SIDE and 1 <= h <= MAX_PHOTO_SIDE):
+        raise ValueError(f"that photo size ({w} x {h}) can't be right: pick the photo again")
     pid = str(pid)[:40]
     ph = [p for p in sm["photos"] if isinstance(p, dict) and p.get("id") != pid]
     clean = []
@@ -621,10 +749,32 @@ def _unit(dx: float, dy: float) -> tuple[float, float]:
     return (dx / L, dy / L) if L > 1e-9 else (1.0, 0.0)
 
 
+def _evidence(layout, by_run: dict, mk: dict, cam: dict, taken: dict, meas: dict, lid: dict, photos) -> set[str]:
+    """The runs something measured: their own marks, tape, photo taps or camera points. A
+    run that carries another one on (the Tip on the Peak) counts with it. The others stay
+    exactly as they are."""
+    ev = {mac for mac in by_run if mk.get(mac) or cam.get(mac)}
+    for k in taken:
+        for e in ("a", "b"):
+            if meas[k][e] in lid:
+                ev.add(lid[meas[k][e]]["mac"])
+    for ph in photos:
+        for t in ph.get("taps") or []:
+            if t and t[0] in by_run:
+                ev.add(t[0])
+    for _ in range(3):
+        for r in layout.runs:
+            h = layout.run(r.extends) if r.extends else None
+            if h is not None and r.mac in by_run and h.mac in by_run and (r.mac in ev) != (h.mac in ev):
+                ev |= {r.mac, h.mac}
+    return ev
+
+
 def fit(cfg, layout) -> dict:
     """Combine the drawing, the marks, the tape, the photos and the camera into new
-    positions. Returns {"points": {id: (x, y)}, "bulbs": {id: bulb}, "knots": {mac: knots},
-    "sections": [...], "problems": [...], "spacing_ft", "scale", "aspect": {...} or None,
+    positions. Returns {"points": {id: (x, y)}, "bulbs": {id: bulb}, "knots": {mac: knots}
+    (runs something measured), "sections": [...], "problems": [...], "notes": [...],
+    "spacing_ft", "scale", "aspect": {...} or None, "measured": [mac...],
     "used": {"marks", "measures", "taps", "camera"}}. Changes nothing."""
     lms = landmarks(cfg, layout)
     sm = state(cfg)
@@ -637,6 +787,8 @@ def fit(cfg, layout) -> dict:
     S = _Solver()
     P = {lm["id"]: (S.var(), S.var()) for lm in lms}
     gauge = _gauge(layout, by_run)
+    meas = {m["id"]: m for m in measures(cfg, layout, lms)}
+    taken = {k: v for k, v in sm["measures"].items() if k in meas and isinstance(v, dict) and v.get("ft")}
 
     # ---- each run: its spacing in layout units, from the drawing
     pitch0, pv, cam, cur = {}, {}, {}, {}
@@ -663,6 +815,8 @@ def fit(cfg, layout) -> dict:
         S.row({pv[mac]: 1.0}, pitch0[mac], sig * pitch0[mac], "pitch-prior", mac)
         cam[mac] = camera_ranges(d, r)
         cur[mac] = r.positions()
+    measured = _evidence(layout, by_run, mk, cam, taken, meas, lid, sm["photos"])
+    sized = _evidence(layout, by_run, {}, {}, taken, meas, lid, sm["photos"])   # tape or photo on it
 
     # ---- the drawing as an elastic sketch
     def link(a, b, along_s, perp_s, kind="drawing", along=True):
@@ -680,25 +834,29 @@ def fit(cfg, layout) -> dict:
 
     for mac, ls in by_run.items():
         m = mk.get(mac) or {}
+        known = _fixed(ls, m)
         for lm in ls:
             pa = P[lm["id"]]
             S.row({pa[0]: 1.0}, lm["x0"], 30.0, "anchor")
             S.row({pa[1]: 1.0}, lm["y0"], 30.0, "anchor")
         for a, b in zip(ls, ls[1:]):
             n = bulbs[b["id"]] - bulbs[a["id"]]
-            both = a["id"] in m and b["id"] in m
-            use_count = both and n >= 3
-            ux, uy = link(a, b, lambda L: 0.5 + 0.25 * L, lambda L: 0.15 + 0.25 * L, along=not use_count)
+            # bulbs hang at one spacing along a run: between known bulbs a stretch is its bulbs
+            # x that spacing; on a run the tape or a photo measured, so is every other stretch
+            # (loosely: its bulb count is the drawing's guess), so they must all agree
+            sure = a["bulb0"] in known and b["bulb0"] in known and (a["id"] in m or b["id"] in m)
+            use_count = n >= 3 and (sure or mac in sized)
+            ux, uy = link(a, b, lambda L: 0.5 + 0.25 * L, lambda L: 0.15 + 0.25 * L, along=not (use_count and sure))
             if use_count:
-                pa, pb = P[a["id"]], P[b["id"]]
                 p0 = pitch0[mac]
 
                 def build(row, x, a=a, b=b, n=n, mac=mac):
                     pa, pb = P[a["id"]], P[b["id"]]
                     vx, vy = _unit(x[pb[0]] - x[pa[0]], x[pb[1]] - x[pa[1]])
                     row["c"] = {pb[0]: vx, pb[1]: vy, pa[0]: -vx, pa[1]: -vy, pv[mac]: -n}
-                S.row({pb[0]: ux, pb[1]: uy, pa[0]: -ux, pa[1]: -uy, pv[mac]: -n}, 0.0, p0 * (0.5 + 0.005 * n),
-                      "count", (a["id"], b["id"], n), build=build)
+                pa, pb = P[a["id"]], P[b["id"]]
+                S.row({pb[0]: ux, pb[1]: uy, pa[0]: -ux, pa[1]: -uy, pv[mac]: -n}, 0.0,
+                      p0 * ((0.3 if sure else 1.5) + 0.005 * n), "count", (a["id"], b["id"], n, sure), build=build)
         for a, b in zip(ls, ls[2:]):                 # second neighbours keep the shape's angles
             link(a, b, None, lambda L: 0.3 + 0.25 * L, along=False)
         # eaves on either side of a gable are at one height: corners drawn level stay level
@@ -710,7 +868,7 @@ def fit(cfg, layout) -> dict:
                 if j > i + 1:
                     S.row({P[b["id"]][1]: 1.0, P[a["id"]][1]: -1.0}, 0.0, 0.15 + 0.01 * abs(b["x0"] - a["x0"]),
                           "drawing", (a["id"], b["id"], "level"))
-        # a zigzag squashed or stretched by the tape keeps its rows evenly spaced, as drawn
+        # a zigzag squashed or stretched by the tape keeps its rows' drawn proportions
         at = {lm["bulb0"]: lm for lm in ls}
         rows = _zigzag_rows(sorted(at), {k: (lm["x0"], lm["y0"]) for k, lm in at.items()})
         ys = [(at[a], at[b]) for a, b in rows]
@@ -755,8 +913,6 @@ def fit(cfg, layout) -> dict:
             n_cam += 1
 
     # ---- the tape
-    meas = {m["id"]: m for m in measures(cfg, layout, lms)}
-    taken = {k: v for k, v in sm["measures"].items() if k in meas and isinstance(v, dict) and v.get("ft")}
     U = None
     if taken:
         U = S.var()
@@ -780,8 +936,8 @@ def fit(cfg, layout) -> dict:
             a, b = lid[m["a"]], lid[m["b"]]
             pa, pb = P[a["id"]], P[b["id"]]
             sig = (0.01 * ft + 0.5 / 12) * u0          # a tape reads to about half an inch
-            if m["kind"] == "pitch":
-                S.row({pv[m["mac"]]: 1.0, U: -ft}, 0.0, (0.02 * ft + 0.25 / 12) * u0, "measure", k)
+            if m["kind"] == "pitch":                   # the spacing is the same all along the string: strong
+                S.row({pv[m["mac"]]: 1.0, U: -ft}, 0.0, (0.005 * ft + 0.1 / 12) * u0, "measure", k)
             elif m["kind"] == "dist":
                 ux, uy = _unit(b["x0"] - a["x0"], b["y0"] - a["y0"])
 
@@ -794,7 +950,7 @@ def fit(cfg, layout) -> dict:
                 sgn = 1.0 if (b["x0"] - a["x0"] if ax == 0 else b["y0"] - a["y0"]) >= 0 else -1.0
                 S.row({pb[ax]: sgn, pa[ax]: -sgn, U: -ft}, 0.0, sig, "measure", k)
 
-    # ---- photos: each has its own scale, turn and offset
+    # ---- photos: each has its own perspective (a plane-to-plane projective map)
     n_taps = 0
     photos = []
     for ph in sm["photos"]:
@@ -806,49 +962,59 @@ def fit(cfg, layout) -> dict:
             seg = _segment(ls, bulbs, int(k))
             if seg is None:
                 continue
-            taps.append((seg, float(tx), -float(ty), (mac, int(k))))
+            taps.append((seg, float(tx), float(ty), (mac, int(k))))
         if len({(t[0][0]["id"], round(t[0][2], 2)) for t in taps}) < 3:
             continue
-        rows = []
-        cr, ci, tx, ty = S.var(), S.var(), S.var(), S.var()
-        hold = [S.row({v: 1.0}, 0.0, 1e4, "photo-prior") for v in (cr, ci, tx, ty)]   # set on placing
-        for (a, b, f), qx, qy, ref in taps:
+        # photo pixels to a unit-sized frame (y up), so the maths is well conditioned
+        um = sum(t[1] for t in taps) / len(taps)
+        vm = sum(t[2] for t in taps) / len(taps)
+        sc = math.sqrt(sum((t[1] - um) ** 2 + (t[2] - vm) ** 2 for t in taps) / len(taps)) or 1.0
+        hv = [S.var() for _ in range(8)]             # X = (a u + b v + c) / (g u + h v + 1), Y = (d u + e v + f) / ...
+        hold = [S.row({v: 1.0}, 0.0, 1e4, "photo-prior") for v in hv]   # set on placing
+        P_ = {"h": hv, "hold": hold, "taps": []}
+        for (a, b, f), tu, tv, ref in taps:
             pa, pb = P[a["id"]], P[b["id"]]
-            # (1-f) Pa + f Pb = c q + t: the photo's own scale and turn (c = cr + i ci) and
-            # offset (t), solved together with the map
-            rx = S.row({pa[0]: 1 - f, pb[0]: f, cr: -qx, ci: qy, tx: -1.0}, 0.0, 0.25, "photo",
-                       (ph.get("id"), ref), robust=True)
-            ry = S.row({pa[1]: 1 - f, pb[1]: f, cr: -qy, ci: -qx, ty: -1.0}, 0.0, 0.25, "photo",
-                       (ph.get("id"), ref), robust=True)
+            qx, qy = (tu - um) / sc, -(tv - vm) / sc
+            rx = S.row({}, 0.0, 0.25, "photo", (ph.get("id"), ref), robust=True)
+            ry = S.row({}, 0.0, 0.25, "photo", (ph.get("id"), ref), robust=True)
             rx["w"] = ry["w"] = 0.0                  # until the photo is placed on the drawing
-            rows.append((complex(qx, qy), rx, ry, pa, pb, f))
+            P_["taps"].append({"q": (qx, qy), "rx": rx, "ry": ry, "pa": pa, "pb": pb, "f": f})
             n_taps += 1
-        photos.append((rows, hold))
+        photos.append(P_)
 
     # ---- solve: re-straighten lengths and re-weight disagreeing evidence a few times
     x, L = S.solve()
-    for k in range(5):
-        if k == 0:
-            for rows, hold in photos:            # place each photo on the drawing, wild taps left out
-                _place_photo(rows, x, hold)
+    for k in range(6):
+        for ph in photos:                            # place each photo (wild taps left out), then follow the map
+            if k == 0:
+                _place_photo(ph, x)
+            else:
+                _photo_rows(ph, x)
         for r in S.rows:
             if r["build"]:
                 r["build"](r, x)
-            if r["robust"]:
-                z = abs(S.value(r, x)) / HUBER       # in bulb spacings (photo and camera rows)
-                r["w"] = 0.0 if z > 3 else 1.0 / (1.0 + z * z)   # a far-off tap fades out, a wild one is dropped
-        for rows, _ in photos:                       # a tap is one point: judge it by its whole miss
-            for _, rx, ry, *_ in rows:
-                z = math.hypot(S.value(rx, x), S.value(ry, x)) / HUBER
-                rx["w"] = ry["w"] = 0.0 if z > 3 else 1.0 / (1.0 + z * z)
+            if r["robust"] and r["kind"] == "camera":
+                z = abs(S.value(r, x)) / HUBER       # in bulb spacings
+                r["w"] = 0.0 if z > 3 else 1.0 / (1.0 + z * z)   # a far-off point fades out, a wild one is dropped
+        if k:
+            for ph in photos:                        # a tap is one point: judge it by its whole miss
+                for t in ph["taps"]:
+                    z = _tap_miss(t, x) / HUBER
+                    t["rx"]["w"] = t["ry"]["w"] = 0.0 if z > 3 else 1.0 / (1.0 + z * z)
         x, L = S.solve()
 
     pts = {i: (x[v[0]], x[v[1]]) for i, v in P.items()}
     cov = _Cov(L)
+    for mac, ls in by_run.items():                   # a run nothing measured stays where it is
+        if mac not in measured:
+            for lm in ls:
+                pts[lm["id"]] = tuple(cur[mac][bulbs[lm["id"]]])
 
-    # ---- the knots each run would get
+    # ---- the knots each measured run would get
     knots = {}
     for mac, ls in by_run.items():
+        if mac not in measured:
+            continue
         kn = {}
         for a, b in cam[mac]:
             for k in range(a, b + 1):
@@ -872,11 +1038,15 @@ def fit(cfg, layout) -> dict:
     for mac, ls in by_run.items():
         r = layout.run(mac)
         m = mk.get(mac) or {}
+        known = _fixed(ls, m) if m else {}
         p_now = x[pv[mac]]
-        # sections run between the corners you can mark (a drawing's other bends are inside them)
+        # sections run between the corners you can mark (a drawing's other bends are inside
+        # them); a stretch of a bulb or two (a zigzag's bend between rows) is not graded
         marks_ = [lm for lm in ls if lm["offer"]]
         for a, b in zip(marks_, marks_[1:]):
             ba, bb = bulbs[a["id"]], bulbs[b["id"]]
+            if bb - ba < 3:
+                continue
             vis = [k for k in range(ba, bb + 1) if k not in r.hidden]
             share = sum(1 for k in vis if _in(k, cam[mac])) / max(1, len(vis))
             ia, ib = P[a["id"]], P[b["id"]]
@@ -888,7 +1058,7 @@ def fit(cfg, layout) -> dict:
             if share >= 0.6:
                 src.append("camera")
                 err = min(err, 0.3)
-            nm = sum(1 for lm in (a, b) if lm["id"] in m)
+            nm = sum(1 for lm in (a, b) if lm["bulb0"] in known)
             if nm == 2:
                 src.append("landmarks")
             elif nm == 1:
@@ -897,9 +1067,12 @@ def fit(cfg, layout) -> dict:
                 src.append("tape")
             if any(ba <= k <= bb for k in taps_at.get(mac, ())):
                 src.append("photo")
-            if not src:
-                src.append("drawing only")
+            if not src or mac not in measured:
+                src = ["drawing only"]
                 err = max(err, 2.0)                  # nothing measured it: the drawing may be off
+            if src == ["photo"]:
+                err = max(err, 0.8)                  # one photo alone: parts at other depths (a porch under
+                                                     # its roof) can't be told apart from a wrong shape
             grade = "good" if err <= 0.75 else "fair" if err <= 1.6 else "rough"
             sections.append({"mac": mac, "run": r.name, "from": ba, "to": bb, "a": a["id"], "b": b["id"],
                              "name": _section_name(layout, r, ba, bb, a, b), "source": src,
@@ -908,18 +1081,35 @@ def fit(cfg, layout) -> dict:
     # ---- evidence that doesn't add up
     problems = []
     u_now = x[U] if U is not None else None
+    by = " and ".join(w for w, on in (("the tape", taken), ("photo", n_taps)) if on)
+    by = by if by.startswith("the") else "the " + (by or "tape")
     for r in S.rows:
-        if r["kind"] not in ("count", "measure", "photo", "camera"):
+        if r["kind"] not in ("count", "measure", "photo", "camera") or not r["w"]:
             continue
         z = abs(S.value(r, x)) / r["s"]
+        if r["kind"] == "count" and not r["ref"][3] and z >= 1.0:
+            # a stretch whose bulb count is the drawing's guess: when the tape or a photo
+            # makes it a bulb and a half longer or shorter, its corners are likely elsewhere
+            a, b, n, _ = r["ref"]
+            pa, pb = P[a], P[b]
+            est = math.hypot(x[pb[0]] - x[pa[0]], x[pb[1]] - x[pa[1]]) / max(1e-6, x[pv[lid[a]["mac"]]])
+            if abs(est - n) >= 1.5:
+                z = max(z, 3.0)
         if z < 3.0:
             continue
-        problems.append(_problem(r, z, x, P, lid, pv, meas, taken, u_now, layout))
+        problems.append(_problem(r, z, x, P, lid, pv, meas, taken, u_now, layout, by))
     seen_p, uniq = set(), []
     for p in sorted(problems, key=lambda p: -p["z"]):
         if p["say"] not in seen_p:
             seen_p.add(p["say"])
             uniq.append(p)
+    for ph in photos:                                # a dropped tap is named too
+        for t in ph["taps"]:
+            if not t["rx"]["w"]:
+                p = _problem(t["rx"], 9.9, x, P, lid, pv, meas, taken, u_now, layout)
+                if p["say"] not in seen_p:
+                    seen_p.add(p["say"])
+                    uniq.append(p)
 
     spacing_ft = None
     if U is not None and gauge and u_now and u_now > 0:
@@ -927,53 +1117,142 @@ def fit(cfg, layout) -> dict:
 
     # ---- a zigzag's row gap, when something measured its height
     aspect = _aspect(layout, by_run, bulbs, pts, taken, meas, sm["photos"], cam)
+    notes = tail_notes(lms, mk, layout)
+    notes += [f"The marks on {nm} were cleared because its bulbs changed (bulb count or hidden bulbs). "
+              f"Mark its corners again." for nm in sm["cleared"].values()]
     return {"points": pts, "bulbs": bulbs, "knots": knots, "sections": sections, "problems": uniq[:8],
-            "spacing_ft": spacing_ft, "scale": u_now, "aspect": aspect, "gauge": gauge,
-            "pitch": {mac: x[v] for mac, v in pv.items()},
+            "notes": notes, "spacing_ft": spacing_ft, "scale": u_now, "aspect": aspect, "gauge": gauge,
+            "measured": sorted(measured), "pitch": {mac: x[v] for mac, v in pv.items()},
             "used": {"marks": sum(len(v) for v in mk.values() if isinstance(v, dict)), "measures": len(taken),
                      "taps": n_taps, "camera": n_cam}}
 
 
-def _place_photo(rows, x, hold):
-    """Fit one photo's scale, turn and offset (z = c q + t, complex numbers) to the drawing,
-    robustly (start from the pair of taps most others agree with), so a tap in the wrong
-    place gets no say before it can pull anything. The kept taps get full weight; the
-    photo's c and t then move freely with the map."""
-    pts = []
-    for q, rx, ry, pa, pb, f in rows:
-        z = complex((1 - f) * x[pa[0]] + f * x[pb[0]], (1 - f) * x[pa[1]] + f * x[pb[1]])
-        pts.append([q, z, 1.0])
+def _photo_rows(ph: dict, x: list[float]):
+    """A tap's two rows, linearised at the current map and perspective (Gauss-Newton):
+    X (1 + g u + h v) = a u + b v + c, and the same for Y with d, e, f."""
+    a, b, c, d, e, f, g, h = ph["h"]
+    g0, h0 = x[g], x[h]
+    for t in ph["taps"]:
+        (qx, qy), pa, pb, fr = t["q"], t["pa"], t["pb"], t["f"]
+        w = max(0.2, 1.0 + g0 * qx + h0 * qy)
+        X0, Y0 = _tap_world(t, x)
+        for row, ax, v0, (k1, k2, k3) in ((t["rx"], 0, X0, (a, b, c)), (t["ry"], 1, Y0, (d, e, f))):
+            cc = {pa[ax]: w * (1 - fr)}
+            cc[pb[ax]] = cc.get(pb[ax], 0.0) + w * fr
+            cc.update({k1: -qx, k2: -qy, k3: -1.0, g: qx * v0, h: qy * v0})
+            row["c"], row["rhs"] = cc, v0 * (w - 1.0)
+            row["s"] = 0.25 * w                      # a row is w times a miss in layout units
+        t["w"] = w
 
-    def solve():
-        W = sum(w for _, _, w in pts) or 1.0
-        qm = sum(w * q for q, _, w in pts) / W
-        zm = sum(w * z for _, z, w in pts) / W
-        den = sum(w * abs(q - qm) ** 2 for q, _, w in pts)
-        c = sum(w * (z - zm) * (q - qm).conjugate() for q, z, w in pts) / den if den > 1e-12 else 0
-        return c, zm - c * qm
+
+def _tap_world(t, x) -> tuple[float, float]:
+    pa, pb, f = t["pa"], t["pb"], t["f"]
+    return (1 - f) * x[pa[0]] + f * x[pb[0]], (1 - f) * x[pa[1]] + f * x[pb[1]]
+
+
+def _tap_miss(t, x) -> float:
+    """How far (layout units) the photo puts a tap from where the map has its bulb."""
+    return math.hypot(_Solver.value(t["rx"], x), _Solver.value(t["ry"], x)) / t["w"]
+
+
+def _homography(pts, sim, wts) -> list[float]:
+    """Least-squares [a, b, c, d, e, f, g, h] mapping photo points q to layout points z
+    (X = (a u + b v + c) / (g u + h v + 1), the same for Y with d, e, f), each pair
+    weighted. Gently held to square pixels and a perspective no stronger than a photo
+    taken well off to one side (and faintly to the plain scale-and-turn `sim`), so a few
+    taps on one line can't tilt it anyhow."""
+    s = math.hypot(sim[0], sim[3]) or 1.0
+    rows = []
+    for ((u, v), (X, Y)), w in zip(pts, wts):
+        if w <= 0:
+            continue
+        sw = math.sqrt(w) / 0.25
+        rows.append(([u * sw, v * sw, sw, 0, 0, 0, -u * X * sw, -v * X * sw], X * sw))
+        rows.append(([0, 0, 0, u * sw, v * sw, sw, -u * Y * sw, -v * Y * sw], Y * sw))
+    # square pixels (a = e, b = -d) and a plausible perspective, gently; plus a faint pull
+    # to the plain fit so the sums never come out undecided
+    prior = [({0: 1, 4: -1}, 0.0, SQUARE * s), ({1: 1, 3: 1}, 0.0, SQUARE * s), ({6: 1}, 0.0, TILT),
+             ({7: 1}, 0.0, TILT)] + [({i: 1}, v, 100 * s) for i, v in enumerate(sim)]
+    for cs, v, sd in prior:
+        c = [0.0] * 8
+        for i, a in cs.items():
+            c[i] = a / sd
+        rows.append((c, v / sd))
+    N = [[0.0] * 8 for _ in range(8)]
+    rhs = [0.0] * 8
+    for c, y in rows:
+        for i in range(8):
+            if c[i]:
+                rhs[i] += c[i] * y
+                for j in range(8):
+                    N[i][j] += c[i] * c[j]
+    return _chol_solve(_cholesky(N), rhs)
+
+
+def _place_photo(ph: dict, x: list[float]):
+    """Place one photo on the map as it stands, robustly: start from the pair of taps
+    most others agree with (a plain scale and turn, with room for the perspective of a
+    photo taken off to one side), then narrow down with the full perspective, so a tap
+    in the wrong place gets no say before it can pull anything. Sets the taps' weights,
+    the photo's starting numbers and a gentle hold on them (square pixels, a plausible
+    perspective); the solve then moves them together with the map."""
+    taps = ph["taps"]
+    pts = [(t["q"], _tap_world(t, x)) for t in taps]
+    zs = [complex(*z) for _, z in pts]
+    qs = [complex(*q) for q, _ in pts]
+    spread = max((abs(a - b) for a in zs for b in zs), default=0.0)
+    T1 = max(3 * HUBER, 0.25 * spread)
+    n = len(pts)
+    cand = list(range(n)) if n <= 24 else [round(i * (n - 1) / 23) for i in range(24)]
     best = None
-    for i in range(len(pts)):                    # a photo holds a few dozen taps: try every pair
-        for j in range(i + 1, len(pts)):
-            dq = pts[j][0] - pts[i][0]
+    for i in cand:                               # a photo holds a few dozen taps: try pairs
+        for j in cand:
+            if j <= i:
+                continue
+            dq = qs[j] - qs[i]
             if abs(dq) < 1e-9:
                 continue
-            cc = (pts[j][1] - pts[i][1]) / dq
-            tt = pts[i][1] - cc * pts[i][0]
-            errs = sorted(abs(cc * q + tt - z) for q, z, _ in pts)
-            score = (sum(e < HUBER for e in errs), -sum(errs[:len(errs) // 2 + 1]))
+            cc = (zs[j] - zs[i]) / dq
+            tt = zs[i] - cc * qs[i]
+            errs = sorted(abs(cc * q + tt - z) for q, z in zip(qs, zs))
+            score = (sum(e < T1 for e in errs), -sum(errs[:len(errs) // 2 + 1]))
             if best is None or score > best[0]:
                 best = (score, cc, tt)
-    c, t = (best[1], best[2]) if best else solve()
-    for _ in range(8):
-        for p in pts:
-            e = abs(c * p[0] + t - p[1]) / HUBER
-            p[2] = 0.0 if e > 3 else 1.0 / (1.0 + e * e)
-        c, t = solve()
-    for (q, rx, ry, *_), p in zip(rows, pts):
-        rx["w"] = ry["w"] = p[2]
-    # a loose hold on the placement keeps the solve well posed when few taps are left
-    for r, v, sd in zip(hold, (c.real, c.imag, t.real, t.imag), (0.02 * abs(c), 0.02 * abs(c), 1e3, 1e3)):
-        r["rhs"], r["s"] = v, max(1e-6, sd)
+    if best is None:
+        cc, tt = 1.0, 0j
+    else:
+        _, cc, tt = best
+    sim = [cc.real, -cc.imag, tt.real, cc.imag, cc.real, tt.imag]
+    wts = [1.0 if abs(cc * q + tt - z) < T1 else 0.0 for q, z in zip(qs, zs)]
+    T = T1 / 3
+    H = None
+    for _ in range(10):                          # narrow down: perspective in, far-off taps out
+        H = _homography(pts, sim, wts)
+        errs = [_hmiss(H, q, z) for q, z in pts]
+        wts = [0.0 if e > 3 * T else 1.0 / (1.0 + (e / T) ** 2) for e in errs]
+        T = max(HUBER, T * 0.6)
+    ph["sim"] = sim
+    for t, e in zip(taps, errs):
+        t["rx"]["w"] = t["ry"]["w"] = 0.0 if e > 3 * HUBER else 1.0 / (1.0 + (e / HUBER) ** 2)
+    # in the solve the photo's numbers are all but free (only kept from running off when
+    # its taps can't decide them): any bend a camera can make is the camera's, so only
+    # what no camera could do (a gable taller than drawn) moves the house
+    s = math.hypot(sim[0], sim[3]) or 1.0
+    a, b, c, d, e, f, g, h = ph["h"]
+    for r, cs, sd in zip(ph["hold"], ({a: 1.0, e: -1.0}, {b: 1.0, d: 1.0}, {g: 1.0}, {h: 1.0}),
+                         (FREE * s, FREE * s, FREE, FREE)):
+        r["c"], r["rhs"], r["s"] = cs, 0.0, sd
+    for r, i, v in zip(ph["hold"][4:], (a, c, d, f), (sim[0], sim[2], sim[3], sim[5])):
+        r["c"], r["rhs"], r["s"] = {i: 1.0}, v, 100 * s
+    for i, v in zip(ph["h"], H):                     # start from the placement
+        x[i] = v
+    _photo_rows(ph, x)
+
+
+def _hmiss(H, q, z) -> float:
+    a, b, c, d, e, f, g, h = H
+    w = max(0.2, 1.0 + g * q[0] + h * q[1])
+    return math.hypot((a * q[0] + b * q[1] + c) / w - z[0], (d * q[0] + e * q[1] + f) / w - z[1])
 
 
 def _segment(ls: list[dict], bulbs: dict, k: int):
@@ -1007,16 +1286,27 @@ def _section_name(layout, r, ba: int, bb: int, a: dict, b: dict) -> str:
     return f"{_short(a, r.name)} to {_short(b, r.name)}"
 
 
-def _problem(row, z, x, P, lid, pv, meas, taken, u, layout) -> dict:
+def _problem(row, z, x, P, lid, pv, meas, taken, u, layout, by: str = "the tape") -> dict:
     kind, ref = row["kind"], row["ref"]
     if kind == "count":
-        a, b, n = ref
+        a, b, n, sure = ref
         pa, pb = P[a], P[b]
         L = math.hypot(x[pb[0]] - x[pa[0]], x[pb[1]] - x[pa[1]])
         mac = lid[a]["mac"]
         est = L / max(1e-6, x[pv[mac]])
-        say = (f"{lid[a]['name']} to {_short(lid[b], lid[a]['run'])}: the marks make it {n} bulbs, "
-               f"the rest of the map about {est:.0f}. Check both marks.")
+        la, lb = lid[a], lid[b]
+        offered = [lm for lm in lid.values() if lm["mac"] == mac and lm["offer"]]
+        la = max((lm for lm in offered if lm["bulb0"] <= la["bulb0"]), key=lambda lm: lm["bulb0"], default=la)
+        lb = min((lm for lm in offered if lm["bulb0"] >= lb["bulb0"]), key=lambda lm: lm["bulb0"], default=lb)
+        where = f"{la['name']} to {_short(lb, la['run'])}"
+        extra = (lid[a]["bulb0"] - la["bulb0"]) + (lb["bulb0"] - lid[b]["bulb0"])   # the bends either side
+        n, est = n + extra, est + extra
+        if sure:
+            say = f"{where}: the marks make it {n} bulbs, the rest of the map about {est:.0f}. Check both marks."
+        else:
+            say = (f"{where}: the drawing has {n} bulbs there, but {by} make{'s' if by != 'the tape and photo' else ''} "
+                   f"it about {est:.0f}. "
+                   f"Mark both corners to settle it, or check the tape.")
     elif kind == "measure":
         m, v = meas[ref], taken[ref]
         model = v["ft"] + _ft_off(row, x, u) if u else None
@@ -1089,8 +1379,9 @@ def _aspect(layout, by_run, bulbs, pts, taken, meas, photos, cam) -> dict | None
 
 # ======================================================================= apply
 def plan(cfg, layout, f: dict | None = None) -> dict:
-    """What 'Use this map' would write: {mac: knots} for runs whose bulbs move, the
-    aspect, and zone edges that follow a moved landmark."""
+    """What 'Use this map' would write: {mac: knots} for measured runs whose bulbs move,
+    the aspect, and zone edges that follow a moved landmark. A run nothing measured is
+    never rewritten."""
     f = f or fit(cfg, layout)
     geo = {}
     for mac, kn in f["knots"].items():
@@ -1107,16 +1398,18 @@ def plan(cfg, layout, f: dict | None = None) -> dict:
 
 
 def zone_moves(cfg, layout, f: dict) -> list[dict]:
-    """Zone edges that sat on a landmark's bulb (the drawing's, or where the last map put
-    it) and move with its mark: [{"zone", "run", "edge" (from / to), "old", "new"}]."""
+    """Zone edges that sit on a corner (on the drawing's bulb, or where the last map put
+    it) whose bulb moves, marked or worked out from the marks either side; an edge that
+    touches a moved one (the Porch ends on 23, the Garage starts on 24) goes with it.
+    [{"zone", "run", "part" (index), "edge" (from / to), "old", "new"}], never turning
+    a part inside out."""
     sm = state(cfg)
     lms = landmarks(cfg, layout)
-    out = []
-    marked = {lm["id"]: lm for lm in lms if lm["id"] in (sm["marks"].get(lm["mac"]) or {})}
+    edges = []                                       # [zone name, part index, run, edge, value]
     for z in cfg.data.get("zones") or []:
         if not isinstance(z, dict):
             continue
-        for pt in z.get("parts") or []:
+        for i, pt in enumerate(z.get("parts") or []):
             if not isinstance(pt, dict):
                 continue
             r = layout.run(str(pt.get("run", "")))
@@ -1127,14 +1420,32 @@ def zone_moves(cfg, layout, f: dict) -> list[dict]:
                     v = int(pt.get(edge, 0 if edge == "from" else r.count - 1))
                 except (TypeError, ValueError):
                     continue
-                for lm in marked.values():
-                    if lm["mac"] != r.mac:
-                        continue
-                    was = int(sm["applied"].get(lm["id"], lm["bulb0"]))
-                    new = f["bulbs"][lm["id"]]
-                    if v == was and new != was:
-                        out.append({"zone": z.get("name"), "run": r.name, "edge": edge, "old": v, "new": new})
-                        break
+                edges.append([z.get("name"), i, r, edge, v, pt])
+    moved = {}                                       # (run mac, old bulb) -> new bulb
+    for lm in lms:
+        was = int(sm["applied"].get(lm["id"], lm["bulb0"]))
+        new = f["bulbs"].get(lm["id"], was)
+        if new != was:
+            moved[(lm["mac"], was)] = new
+    for zn, i, r, edge, v, pt in edges:              # an edge next to a moved one keeps touching it
+        if (r.mac, v) in moved:
+            continue
+        if edge == "from" and (r.mac, v - 1) in moved and any(
+                e[2].mac == r.mac and e[3] == "to" and e[4] == v - 1 for e in edges):
+            moved.setdefault((r.mac, v, "from"), moved[(r.mac, v - 1)] + 1)
+        if edge == "to" and (r.mac, v + 1) in moved and any(
+                e[2].mac == r.mac and e[3] == "from" and e[4] == v + 1 for e in edges):
+            moved.setdefault((r.mac, v, "to"), moved[(r.mac, v + 1)] - 1)
+    out = []
+    for zn, i, r, edge, v, pt in edges:
+        new = moved.get((r.mac, v), moved.get((r.mac, v, edge)))
+        if new is None or new == v:
+            continue
+        lo = int(pt.get("from", 0)) if edge == "to" else None
+        hi = int(pt.get("to", r.count - 1)) if edge == "from" else None
+        if (lo is not None and new < moved.get((r.mac, lo), lo)) or (hi is not None and new > moved.get((r.mac, hi), hi)):
+            continue
+        out.append({"zone": zn, "run": r.name, "part": i, "edge": edge, "old": v, "new": new})
     return out
 
 
@@ -1194,7 +1505,7 @@ def view(cfg, layout, f: dict | None = None) -> dict:
     p = plan(cfg, layout, f)
     secs = [dict(s, say=grade_say(s)) for s in f["sections"]]
     return {"runs": runs, "measures": meas, "photos": sm["photos"], "sections": secs,
-            "problems": [pr["say"] for pr in f["problems"]], "summary": summary(layout, secs, f),
+            "problems": f.get("notes", []) + [pr["say"] for pr in f["problems"]], "summary": summary(layout, secs, f),
             "spacing": say_length(f["spacing_ft"]) if f["spacing_ft"] else None,
             "aspect": f["aspect"], "used": f["used"],
             "changes": {"runs": [layout.run(m).name for m in p["geometry"]], "zones": p["zones"],
@@ -1253,6 +1564,22 @@ def preview(layout, f: dict) -> dict:
     return {"runs": out, "landmarks": {i: [round(p[0], 2), round(p[1], 2)] for i, p in f["points"].items()}}
 
 
-__all__ = ["parse_length", "say_length", "state", "camera_ranges", "ranges_of", "merge_ranges", "landmarks",
+class Snapshot:
+    """A copy of the config to work the map out on without holding its lock (the fit
+    takes a moment; the config is saved from other threads meanwhile)."""
+
+    def __init__(self, cfg):
+        self.data = json.loads(json.dumps(cfg.data))
+        self.key = hash(json.dumps(self.data, sort_keys=True, default=str))
+
+    @property
+    def devices(self) -> dict:
+        return self.data["devices"]
+
+    def save(self):
+        pass
+
+
+__all__ = ["Snapshot", "parse_length", "say_length", "state", "camera_ranges", "ranges_of", "merge_ranges", "landmarks",
            "estimate_bulbs", "set_mark", "measures", "set_measures", "set_photo", "fit", "plan",
            "zone_moves", "view", "summary", "preview", "outline_of", "house_specs"]

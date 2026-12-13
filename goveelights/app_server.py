@@ -950,10 +950,13 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 return {"ok": True, "unreadable": ctl.street_measures(vals)}
             if a == "streetmap/photo":                # one photo's taps (none: remove it)
                 taps = b.get("taps") if isinstance(b.get("taps"), list) else []
-                return {"ok": True, "photo": ctl.street_photo(str(b.get("id", "photo")), int(b.get("w", 0)),
-                                                              int(b.get("h", 0)), taps)}
+                return {"ok": True, "photo": ctl.street_photo(str(b.get("id", "photo")), b.get("w", 0),
+                                                              b.get("h", 0), taps)}
             if a == "streetmap/apply":                # Use this map
-                return {"ok": True, **ctl.street_apply(bool(b.get("zones", True)))}
+                z = b.get("zones", True)
+                if not isinstance(z, bool):
+                    raise ValueError("zones must be true or false")
+                return {"ok": True, **ctl.street_apply(z)}
             if a == "streetmap/reset":
                 ctl.street_reset(str(b.get("what", "marks")))
                 return {"ok": True}

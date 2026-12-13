@@ -191,7 +191,7 @@ class Marks(unittest.TestCase):
         sm.set_mark(c, L, lm(c, L, "Eaves", 30)["id"], 32)       # the box has 2 extra bulbs on the north wall
         b = sm.estimate_bulbs(sm.landmarks(c, L), sm.state(c)["marks"])
         e = {x["bulb0"]: b[x["id"]] for x in sm.landmarks(c, L) if x["run"] == "Eaves"}
-        self.assertEqual((e[0], e[30], e[42], e[53], e[71]), (0, 32, 44, 55, 73))
+        self.assertEqual((e[0], e[30], e[42], e[53], e[71]), (0, 32, 44, 54, 72))   # the shift fades out towards the last bulb
         self.assertEqual(e[92], 92)                         # never past the last bulb you can see
         p = {x["bulb0"]: b[x["id"]] for x in sm.landmarks(c, L) if x["run"] == "Peak"}
         self.assertEqual(p[26], 26)                         # other runs: as drawn
@@ -342,36 +342,33 @@ class Photo(unittest.TestCase):
         return [(ox + scale * (co * x - si * y), oy - scale * (si * x + co * y)) for x, y in pts]
 
     def test_photo_taps_move_a_corner_the_drawing_had_wrong(self):
-        """The garage peak is really 2 bulb spacings taller than drawn; a photo shows it."""
-        c, L = self.c, self.L
-        acc = L.run("Accent")
-        pos = acc.positions()
-        truth = {k: (pos[k][0], pos[k][1] + (2.0 if k == 49 else 0.0)) for k in (0, 23, 24, 40, 49, 58)}
-        uv = self.snap(list(truth.values()))
-        taps = [[acc.mac, k, u, v] for k, (u, v) in zip(truth, uv)]
-        self.assertTrue(sm.set_photo(c, "p1", 1600, 1000, taps, L))
+        """The garage peak is really 2 bulb spacings taller (and narrower) than drawn; a
+        square-on photo of the front shows it."""
+        c = config()
+        L = even_house(c)
+        truth = steeper(L, "Accent", 49, 2.0)
+        self.assertTrue(sm.set_photo(c, "p1", 4000, 3000, shoot(L, FRONT, truth={"Accent": truth}), L))
         f = sm.fit(c, L)
         top = f["points"][lm(c, L, "Accent", 49)["id"]]
-        # one tap against the drawing's whole gable: it moves most of the way (drawn: -1.5)
         self.assertAlmostEqual(top[1], truth[49][1], delta=0.6)
-        self.assertEqual(f["used"]["taps"], 6)
-        self.assertIn("photo", next(s for s in f["sections"] if s["run"] == "Accent" and s["from"] == 40)["source"])
+        self.assertEqual(f["used"]["taps"], 23)
         self.assertEqual(f["problems"], [])
 
     def test_a_wild_tap_counts_less_and_is_named(self):
-        c, L = self.c, self.L
+        c = config()
+        L = even_house(c)
         acc = L.run("Accent")
         pos = acc.positions()
-        ks = (0, 23, 24, 40, 49, 58)
-        uv = self.snap([pos[k] for k in ks])
-        taps = [[acc.mac, k, u, v] for k, (u, v) in zip(ks, uv)]
-        taps[2][2] += 300                                  # tapped the wrong spot
-        sm.set_photo(c, "p1", 1600, 1000, taps, L)
+        taps = shoot(L, FRONT)
+        k = next(i for i, t in enumerate(taps) if t[0] == acc.mac and t[1] == 24)
+        taps[k][2] += 300                                  # tapped the wrong spot
+        sm.set_photo(c, "p1", 4000, 3000, taps, L)
         f = sm.fit(c, L)
         self.assertTrue(any("bulb 25" in p["say"] and "Photo" in p["say"] for p in f["problems"]), f["problems"])
         for k in (0, 40, 58):                              # the good taps still hold the rest in place
             x = f["points"][lm(c, L, "Accent", k)["id"]]
-            self.assertAlmostEqual(x[0], pos[k][0], delta=0.6)
+            self.assertAlmostEqual(x[0], pos[k][0], delta=0.3)
+            self.assertAlmostEqual(x[1], pos[k][1], delta=0.3)
 
     def test_photo_limits_and_removal(self):
         c, L = self.c, self.L
@@ -588,6 +585,330 @@ class StrangersHouse(unittest.TestCase):
         v = sm.view(c, L, f)
         self.assertEqual(v["changes"]["runs"], ["Roofline"])
         json.dumps(v)                                              # the app gets plain JSON
+
+
+# ================================================================== review fixes
+def shoot(L, runs_ks, yaw=0.0, D=80.0, f=1000.0, truth=None):
+    """Taps on a street photo taken from D layout units away, turned `yaw` degrees off
+    square (a pinhole camera; the house front is one plane). truth: {run: positions}
+    where the real house differs from the drawing."""
+    th = math.radians(yaw)
+    taps = []
+    for name, ks in runs_ks:
+        r = L.run(name)
+        pos = (truth or {}).get(name) or r.positions()
+        for k in ks:
+            x, y = pos[k]
+            x += 44                                         # the middle of the house in front of the camera
+            Z = D + x * math.sin(th)
+            taps.append([r.mac, k, 2000 + f * x * math.cos(th) / Z, 1500 - f * y / Z])
+    return taps
+
+
+def even_house(c):
+    """The house drawing with every run's bulbs at one spacing (house.json's drawing is
+    only roughly so), for photos of a house that could really be built."""
+    for d in c.devices.values():
+        kn = sorted(d.get("geometry") or [])
+        if len(kn) < 2:
+            continue
+        steps = sorted(math.dist(a[1:], b[1:]) / (b[0] - a[0]) for a, b in zip(kn, kn[1:]) if b[0] - a[0] >= 3)
+        p = steps[len(steps) // 2] if steps else 1.0
+        out = [list(kn[0])]
+        for a, b in zip(kn, kn[1:]):
+            dx, dy = b[1] - a[1], b[2] - a[2]
+            L = math.hypot(dx, dy) or 1.0
+            out.append([b[0], round(out[-1][1] + dx / L * (b[0] - a[0]) * p, 3),
+                        round(out[-1][2] + dy / L * (b[0] - a[0]) * p, 3)])
+        d["geometry"] = out
+    c.data.pop("street_map", None)
+    return Layout.from_config(c)
+
+
+def steeper(L, run, apex, dy):
+    """A run's positions with the peak at drawing bulb `apex` dy higher and its sides as
+    long as before (so its feet come closer and the rest of the run follows)."""
+    r = L.run(run)
+    kn = sorted(r.geometry)
+    vec = [[b[0], b[1] - a[1], b[2] - a[2]] for a, b in zip(kn, kn[1:])]
+    i = next(j for j, v in enumerate(vec) if v[0] == apex)
+    for j, s in ((i, 1), (i + 1, -1)):
+        _, vx, vy = vec[j]
+        L0 = math.hypot(vx, vy)
+        ny = vy + s * dy
+        vec[j][1], vec[j][2] = math.copysign(math.sqrt(max(0.0, L0 * L0 - ny * ny)), vx), ny
+    out = [list(kn[0])]
+    for k, vx, vy in vec:
+        out.append([k, out[-1][1] + vx, out[-1][2] + vy])
+    return Run(mac="", name="", count=r.count, geometry=out).positions()
+
+
+FRONT = (("Eaves", (0, 15, 30, 36, 42, 48, 53, 62, 71, 76, 81, 86, 91)), ("Accent", (0, 12, 23, 24, 32, 40, 45, 49, 54, 58)))
+
+
+def max_move(L, L2, name):
+    a, b = L.run(name).positions(), L2.run(name).positions()
+    r = L.run(name)
+    return max(math.dist(a[k], b[k]) for k in range(r.count) if k not in r.hidden)
+
+
+class AngledPhoto(unittest.TestCase):
+    """A tree in the way means the photo is taken from off to one side: the photo's
+    perspective must not bend the house."""
+
+    def test_square_and_angled_photos_leave_a_right_drawing_alone(self):
+        for yaw in (0, 20, 35):
+            c = config()
+            L = even_house(c)
+            sm.set_photo(c, "p", 4000, 3000, shoot(L, FRONT, yaw), L)
+            f = sm.fit(c, L)
+            L2 = applied_layout(c, L, f)
+            for name in ("Eaves", "Peak", "Accent"):
+                self.assertLess(max_move(L, L2, name), 1.0, (yaw, name))
+            self.assertEqual(f["problems"], [], yaw)
+
+    def test_an_angled_photo_still_finds_a_wrong_corner(self):
+        """The garage peak is really 1.5 spacings taller (and so narrower) than drawn; the
+        photo is square on, then 25 degrees off square: the same answer."""
+        for yaw in (0, 25):
+            c = config()
+            L = even_house(c)
+            truth = steeper(L, "Accent", 49, 1.5)
+            sm.set_photo(c, "p", 4000, 3000, shoot(L, FRONT, yaw, truth={"Accent": truth}), L)
+            f = sm.fit(c, L)
+            top = f["points"][lm(c, L, "Accent", 49)["id"]]
+            self.assertAlmostEqual(top[0], truth[49][0], delta=0.5)
+            self.assertAlmostEqual(top[1], truth[49][1], delta=0.5)    # drawn 1.5 lower
+            self.assertIn("photo", next(s for s in f["sections"] if s["run"] == "Accent" and s["from"] == 40)["source"])
+            self.assertEqual(f["problems"], [])
+
+    def test_a_photo_alone_is_never_spot_on(self):
+        c = config()
+        L = Layout.from_config(c)
+        sm.set_photo(c, "p", 4000, 3000, shoot(L, FRONT, 0), L)
+        f = sm.fit(c, L)
+        only = [s for s in f["sections"] if s["source"] == ["photo"]]
+        self.assertTrue(only)
+        self.assertTrue(all(s["grade"] != "good" for s in only), only)
+
+    def test_photo_size_is_checked(self):
+        c = config()
+        L = Layout.from_config(c)
+        mac = L.run("Eaves").mac
+        for w, h in ((0, 10), (10, 0), (30000, 10), (-5, 5)):
+            with self.assertRaisesRegex(ValueError, "photo size"):
+                sm.set_photo(c, "p", w, h, [[mac, 1, 1, 1]], L)
+
+
+class GuessedCorners(unittest.TestCase):
+    def setUp(self):
+        self.c = config()
+        self.L = Layout.from_config(self.c)
+
+    def est(self, run):
+        b = sm.estimate_bulbs(sm.landmarks(self.c, self.L), sm.state(self.c)["marks"])
+        return {x["bulb0"]: b[x["id"]] for x in sm.landmarks(self.c, self.L) if x["run"] == run}
+
+    def test_the_first_and_last_bulbs_stay_put(self):
+        c, L = self.c, self.L
+        sm.set_mark(c, L, lm(c, L, "Accent", 23)["id"], 25)
+        e = self.est("Accent")
+        self.assertEqual((e[0], e[23], e[59]), (0, 25, 59))
+        ks = sorted(e)
+        self.assertTrue(all(e[a] < e[b] for a, b in zip(ks, ks[1:])), e)        # in order, never two on one bulb
+        self.assertEqual(e[24], 26)                                            # the garage's edge follows the porch
+
+    def test_eaves_marks_keep_the_south_gable_whole(self):
+        c, L = self.c, self.L
+        sm.set_mark(c, L, lm(c, L, "Eaves", 30)["id"], 31)
+        sm.set_mark(c, L, lm(c, L, "Eaves", 42)["id"], 44)
+        e = self.est("Eaves")
+        self.assertEqual((e[0], e[92]), (0, 92))
+        self.assertEqual((e[81], e[91]), (81, 91))          # the south gable keeps its bulbs
+        f = sm.fit(c, L)
+        kn = f["knots"][L.run("Eaves").mac]
+        self.assertEqual((kn[0][0], kn[-1][0]), (0, 92))    # the shape still starts on bulb 1
+
+    def test_a_shift_into_the_hidden_tail_is_explained(self):
+        c, L = self.c, self.L
+        sm.set_mark(c, L, lm(c, L, "Eaves", 81)["id"], 83)
+        f = sm.fit(c, L)
+        self.assertTrue(any("hidden" in n and "94" in n for n in f["notes"]), f["notes"])
+        v = sm.view(c, L, f)
+        self.assertTrue(any("hidden" in t for t in v["problems"]))
+
+    def test_marks_on_the_end_bulbs_belong_to_the_ends(self):
+        c, L = self.c, self.L
+        with self.assertRaisesRegex(ValueError, "last lit bulb"):
+            sm.set_mark(c, L, lm(c, L, "Eaves", 91)["id"], 92)
+
+
+class EvenSpacing(unittest.TestCase):
+    def test_tape_alone_keeps_one_spacing_along_a_run(self):
+        """Consistent tape (the drawing's gable, 10 inch spacing): every Eaves stretch gets
+        about the taped spacing."""
+        c = config()
+        L = Layout.from_config(c)
+        Fit.tape_gables(type("T", (), {"c": c, "L": L, "assertEqual": self.assertEqual})())
+        f = sm.fit(c, L)
+        self.assertEqual(f["problems"], [])
+        self.assertAlmostEqual(f["spacing_ft"] * 12, 10.0, delta=0.15)
+
+    def test_tape_that_cannot_add_up_is_flagged(self):
+        """12 bulbs at 10 inches can't reach a gable 20 feet wide and 6 feet high."""
+        c = config()
+        L = Layout.from_config(c)
+        sm.set_measures(c, L, {"gable-width": "20'", "gable-height": "6'", "zigzag-height": "3'", "spacing": "10"})
+        f = sm.fit(c, L)
+        self.assertTrue(f["problems"], "inconsistent tape went unnoticed")
+        self.assertAlmostEqual(f["spacing_ft"] * 12, 10.0, delta=0.3)          # the taped spacing holds
+
+
+class PartialCameraMap(unittest.TestCase):
+    def noisy(self, c, L, noise, runs=("Eaves", "Peak", "Accent"), part=None):
+        import random
+        rnd = random.Random(1)
+        for name in runs:
+            r = L.run(name)
+            pos = r.positions()
+            d = c.devices[r.mac]
+            lo, hi = part or (0, r.count - 1)
+            d["geometry"] = [[k, round(pos[k][0] + rnd.gauss(0, noise), 3), round(pos[k][1] + rnd.gauss(0, noise), 3)]
+                             for k in range(r.count) if k not in r.hidden]
+            d["camera_mapped"] = [[lo, hi]]
+        c.data.pop("street_map", None)
+        return Layout.from_config(c)
+
+    def test_named_corners_stay_after_a_partial_camera_map(self):
+        c = config()
+        L = self.noisy(c, Layout.from_config(c), 0.2, runs=("Accent",), part=(41, 59))
+        names = {x["name"] for x in sm.landmarks(c, L) if x["run"] == "Accent" and x["offer"]}
+        for want in ("Porch: left (south) end", "Garage: right (north) edge",
+                     "Garage: left (south) edge, foot of the garage peak"):
+            self.assertIn(want, names)
+
+    def test_noisy_camera_map_stays_quick(self):
+        import time
+        c = config()
+        L = self.noisy(c, Layout.from_config(c), 0.4)
+        for r in L.runs:
+            self.assertLessEqual(len([x for x in sm.landmarks(c, L) if x["mac"] == r.mac]), sm.MAX_CORNERS + 12)
+        t = time.perf_counter()
+        sm.view(c, L)
+        self.assertLess(time.perf_counter() - t, 0.4)
+
+
+class NoEvidenceNoMove(unittest.TestCase):
+    def test_runs_nobody_measured_stay_as_drawn(self):
+        c = config()
+        L = Layout.from_config(c)
+        sm.set_mark(c, L, lm(c, L, "Eaves", 30)["id"], 31)
+        sm.set_mark(c, L, lm(c, L, "Eaves", 42)["id"], 44)
+        f = sm.fit(c, L)
+        p = sm.plan(c, L, f)
+        self.assertEqual([L.run(m).name for m in p["geometry"]], ["Eaves"])
+        L2 = applied_layout(c, L, f)
+        self.assertEqual(max_move(L, L2, "Peak"), 0.0)
+        self.assertEqual(max_move(L, L2, "Accent"), 0.0)
+
+
+class ZoneEdges(unittest.TestCase):
+    def spans(self, zones):
+        out = {}
+        for z in zones:
+            for pt in z.get("parts") or []:
+                out.setdefault((z["name"], pt["run"]), []).append((pt.get("from"), pt.get("to")))
+        return out
+
+    def test_zones_that_did_not_overlap_never_do(self):
+        r = Rig(self, datetime(2026, 12, 13, 19, 0), {"schedule": {"enabled": False}})
+        ctl = r.ctl
+        L = ctl.engine.layout
+        acc = L.run("Accent")
+        before = json.loads(json.dumps(ctl.cfg.data["zones"]))
+
+        def disjoint(zones):
+            ps = [(z["name"], pt) for z in zones for pt in z.get("parts") or [] if pt.get("run") in (acc.name, acc.mac)]
+            return {(a, b) for (a, p), (b, q) in ((x, y) for x in ps for y in ps if x[0] < y[0])
+                    if p.get("to", 999) < q.get("from", 0) or q.get("to", 999) < p.get("from", 0)}
+        apart = disjoint(before)
+        self.assertIn(("Garage", "Porch"), apart)
+        ctl.street_mark(f"{acc.mac}#23", bulb=25)
+        ctl.street_apply()
+        self.assertTrue(apart <= disjoint(ctl.cfg.data["zones"]), apart - disjoint(ctl.cfg.data["zones"]))
+        s = self.spans(ctl.cfg.data["zones"])
+        self.assertEqual(s[("Porch", "Accent")], [(0, 25)])
+        self.assertEqual(s[("Garage", "Accent")][0][0], 26)
+
+    def test_undo_keeps_zone_edits_made_after_the_map(self):
+        r = Rig(self, datetime(2026, 12, 13, 19, 0), {"schedule": {"enabled": False}})
+        ctl = r.ctl
+        eaves = ctl.engine.layout.run("Eaves")
+        ctl.street_mark(f"{eaves.mac}#30", bulb=31)
+        ctl.street_apply()
+        fe = next(z for z in ctl.cfg.data["zones"] if z["name"] == "Front eave")
+        fe["parts"][0]["to"] = 70                          # the owner trims a zone afterwards
+        ctl.map_undo()
+        nw = next(z for z in ctl.cfg.data["zones"] if z["name"] == "North wall")
+        self.assertEqual(nw["parts"][0]["to"], 30)         # the map's move is undone
+        fe = next(z for z in ctl.cfg.data["zones"] if z["name"] == "Front eave")
+        self.assertEqual(fe["parts"][0]["to"], 70)         # the owner's edit stays
+
+
+class Names(unittest.TestCase):
+    def test_the_tip_says_which_row(self):
+        from goveelights import addrun
+        c = config()
+        L = Layout.from_config(c)
+        mac = "tip-box"
+        c.devices[mac] = {"name": "Tip", "pixel_count": 108, "order": 3}
+        addrun.add_run(c, L, mac, 108, "peak top")
+        L = Layout.from_config(c)
+        names = [x["name"] for x in sm.landmarks(c, L) if x["run"] == "Tip"]
+        self.assertIn("Tip: the top bulb", names)
+        self.assertTrue(any(n.startswith("Tip: 7-bulb row, left end") for n in names), names)
+        self.assertTrue(any(n.startswith("Tip: 4-bulb row, right end") for n in names), names)
+        self.assertFalse(any("near bulb" in n for n in names), names)
+
+    def test_no_one_bulb_sections(self):
+        c = config()
+        L = Layout.from_config(c)
+        f = sm.fit(c, L)
+        self.assertTrue(all(s["to"] - s["from"] >= 3 for s in f["sections"]), [s for s in f["sections"] if s["to"] - s["from"] < 3])
+        self.assertLessEqual(len(f["sections"]), 20)
+
+
+class Housekeeping(unittest.TestCase):
+    def test_marks_cleared_by_a_new_bulb_count_are_reported(self):
+        c = config()
+        L = Layout.from_config(c)
+        acc = L.run("Accent")
+        sm.set_mark(c, L, lm(c, L, "Accent", 23)["id"], 24)
+        c.devices[acc.mac]["hidden"] = list(range(58, 108))
+        L = Layout.from_config(c)
+        v = sm.view(c, L)
+        self.assertTrue(any("Accent" in t and "cleared" in t for t in v["problems"]), v["problems"])
+        sm.set_mark(c, L, lm(c, L, "Accent", 23)["id"], 24)
+        self.assertFalse(any("cleared" in t for t in sm.view(c, L)["problems"]))
+
+    def test_view_is_cached_and_runs_outside_the_lock(self):
+        r = Rig(self, datetime(2026, 12, 13, 19, 0), {"schedule": {"enabled": False}})
+        ctl = r.ctl
+        calls = []
+        real = sm.fit
+
+        def counting(cfg, layout):
+            calls.append(ctl.cfg.lock._is_owned())
+            return real(cfg, layout)
+        sm.fit = counting
+        self.addCleanup(setattr, sm, "fit", real)
+        ctl.street_view()
+        ctl.street_view()
+        self.assertEqual(calls, [False])                   # once, and not holding the config lock
+        eaves = ctl.engine.layout.run("Eaves")
+        ctl.street_mark(f"{eaves.mac}#30", bulb=31)
+        ctl.street_view()
+        self.assertEqual(len(calls), 2)                    # a new mark: worked out again
 
 
 # ================================================================== the API
