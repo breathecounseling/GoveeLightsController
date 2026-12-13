@@ -21,7 +21,8 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .color import (BLACK, Color, clamp, fbm2, hash01, hex_to_rgb, hsv, lerp, palette, scale)
+from .color import (BLACK, Color, clamp, fbm2, hash01, hex_to_rgb, hsv, lerp, mix_light, palette,
+                    palette_vivid, scale)
 from .layout import Pixel
 from . import bignum
 
@@ -201,10 +202,20 @@ def comet(t, p, P):
     v = P["speed"]
     head = travel(t, P)
     d = ((head - s) if v >= 0 else (s - head)) % period
+    lead = period - d                     # how far the head still is from reaching this bulb
+    if lead < 1.0 and period > P["tail"] + 1.0:
+        # the bulb the head is about to reach brightens as the head glides onto it (the
+        # head sits between two bulbs most of the time), so it never pops on bulb by bulb
+        return lerp(P["background"], P["color"], 1.0 - lead)
     if d >= P["tail"]:
         return P["background"]
+    # a fast head covers more than a bulb between two frames (20 fps): it is drawn as a
+    # short streak over that distance, so it slides instead of hopping 2-3 bulbs a frame
+    hl = max(0.5, min(P["tail"] * 0.3, abs(v) * 0.05))
+    if d <= hl:
+        return P["color"]
     f = 1.0 - d / P["tail"]
-    c = lerp(P["tail_color"], P["color"], f ** 3) if d > 0.5 else P["color"]
+    c = lerp(P["tail_color"], P["color"], f ** 3)
     return lerp(P["background"], c, f * f)
 
 
@@ -353,7 +364,16 @@ def breathe(t, p, P):
     k = int(t // per)
     f = 0.5 - 0.5 * math.cos(2 * math.pi * (t / per))
     cols = P["colors"]
-    return scale(cols[k % len(cols)], P["min"] + (1 - P["min"]) * f)
+    c = cols[k % len(cols)]
+    if len(cols) > 1:
+        # the next colour takes over in the dim part of the breath (around the bottom),
+        # mixed as light: no sudden colour switch, even with a high minimum brightness
+        u = t / per - k
+        if u > 0.85:
+            c = mix_light(c, cols[(k + 1) % len(cols)], (u - 0.85) / 0.3)
+        elif u < 0.15:
+            c = mix_light(cols[(k - 1) % len(cols)], c, (u + 0.15) / 0.3)
+    return scale(c, P["min"] + (1 - P["min"]) * f)
 
 
 @effect("rainbow", "Rainbow", [
@@ -370,10 +390,17 @@ def rainbow(t, p, P):
     Param("colors", "colors", ["#ff3000", "#ff00a0", "#4000ff"]),
     Param("length", "number", 80, "Gradient length (bulbs)", 2, 2000, 1),
     P_speed(2), P_axis(),
+    Param("mix", "choice", "vivid", "Blend", options=["vivid", "straight"],
+          help="vivid: the colours in between go round the colour wheel and stay as rich as the "
+               "ends (blue to orange passes through magenta and red); straight: an even mix, "
+               "which turns greyish and dim between opposite colours"),
 ], "Smooth blend through colours, slowly drifting.")
 def gradient(t, p, P):
     s, _ = coord(p, P["axis"])
-    return palette(P["colors"], (s - travel(t, P)) / P["length"])
+    f = (s - travel(t, P)) / P["length"]
+    if P.get("mix", "vivid") == "vivid":
+        return palette_vivid(P["colors"], f)
+    return palette(P["colors"], f)
 
 
 @effect("alternate", "Alternating colours", [
@@ -395,7 +422,8 @@ def alternate(t, p, P):
     fade = min(P["fade"], per)
     into = t - k * per
     if fade > 0 and into > per - fade:
-        return lerp(a, cols[(g + k + 1) % len(cols)], (into - (per - fade)) / fade)
+        # mixed as light, so red -> green passes through a bright warm mix, not a dim olive
+        return mix_light(a, cols[(g + k + 1) % len(cols)], (into - (per - fade)) / fade)
     return a
 
 
@@ -404,14 +432,29 @@ def alternate(t, p, P):
     Param("background", "color", "#000000"),
     Param("width", "number", 6, "Eye width (bulbs)", 1, 60, 0.5),
     P_speed(30, 1, 200), P_axis("run"),
+    Param("trail", "number", 0.45, "Afterglow (s)", 0, 3, 0.05,
+          help="the bulbs the eye just passed keep glowing and fade over this long; 0 = no trail"),
 ], "A light bouncing back and forth.")
 def scanner(t, p, P):
     s, span = coord(p, P["axis"])
     span = max(1.0, span - 1)
-    f = (travel(t, P) / span) % 2.0
+    D = travel(t, P)
+    f = (D / span) % 2.0
     pos = (f if f <= 1 else 2 - f) * span
     v = max(0.0, 1 - abs(s - pos) / P["width"])
-    return lerp(P["background"], P["color"], v * v)
+    v *= v
+    tr = P.get("trail", 0.0)
+    if tr > 0 and P["speed"] > 0:
+        # distance the eye has travelled since its centre last crossed this bulb (it
+        # crosses once on the way out and once on the way back), as seconds of afterglow
+        per = 2.0 * span
+        sc = min(span, max(0.0, s))
+        dd = min((D - sc) % per, (D - (per - sc)) % per)
+        if D >= sc:                                     # (not before the eye first got here)
+            g = 0.75 * math.exp(-dd / (P["speed"] * tr))
+            if g > v:
+                v = g
+    return lerp(P["background"], P["color"], v)
 
 
 @effect("ripple", "Ripple", [
@@ -786,6 +829,10 @@ def digits(t, ctx, P, st):
 
 
 # ------------------------------------------------------------ weather overlays
+SNOW_COL = 0.7          # flake column width (house units): one bulb per zigzag row
+SNOW_REACH = 0.55       # a flake lights the bulbs within this height of it (house units)
+
+
 @effect("snowfall", "Snowfall", [
     Param("color", "color", "#ffffff"),
     Param("density", "number", 0.6, "Flakes", 0.05, 3, 0.05),
@@ -793,10 +840,31 @@ def digits(t, ctx, P, st):
     Param("seed", "int", 14, "Seed", 0, 9999, 1),
 ], "Snowflakes drifting down the zigzag and settling as twinkles along the eaves.")
 def snowfall(t, p, P):
-    col = int(p.sx / 1.3)
-    tt = t + p.sy / P["fall"]                    # higher bulbs see the flake first
-    g, _ = glint(col * 977 + 13, tt, P["density"] * 0.4, 0.15, 0.25, P["seed"], 1)
-    return scale(P["color"], g)
+    # each column of the house (as wide as one bulb of the zigzag) has flakes falling down
+    # it from above the roof at `fall` units/s; a flake lights the bulbs it is passing,
+    # shared between two rows when it is between them (mixed as light, so it glides down
+    # the zigzag at an even brightness instead of blinking row by row), and on a flat run
+    # it shows as a soft twinkle as it passes
+    fall = P["fall"]
+    col = math.floor(p.sx / SNOW_COL)
+    rate = P["density"] * 0.18 * SNOW_COL / 1.3         # flakes per column per second
+    T = min(0.5, 0.9 / rate)                             # slot: at most one flake each
+    pk = rate * T
+    top = p.spany + 1.0
+    tc = t - (top - p.sy) / fall                         # birth time of a flake here now
+    w = SNOW_REACH / fall
+    seed = P["seed"]
+    best = 0.0
+    for k in range(math.floor((tc - w) / T), math.floor((tc + w) / T) + 1):
+        if hash01(col, k, seed, 977) >= pk:
+            continue
+        born = (k + hash01(col, k, seed, 13)) * T
+        e = 1.0 - abs(t - born - (top - p.sy) / fall) * fall / SNOW_REACH
+        if e > best:
+            best = e
+    if best <= 0.0:
+        return BLACK
+    return scale(P["color"], best ** (1 / 2.8))
 
 
 @effect("rain", "Rain", [
@@ -811,25 +879,51 @@ def rain(t, p, P):
     return scale(P["color"], g)
 
 
+LIGHTNING_LEN = 1.2            # longest strike, flickers and afterglow included (s)
+
+
+def _strike(k: int, seed: int) -> tuple:
+    """Strike k: (start offset 0..1 of its slot, centre 0..1 across the house, half-width,
+    [(time, amplitude)] of its flickers). Two to four flickers, the strongest not always first."""
+    n = 2 + int(hash01(k, seed, 3) * 3)
+    at, flick = 0.0, []
+    for j in range(n):
+        amp = 0.45 + 0.55 * hash01(k, seed, 10 + j)
+        flick.append((at, 1.0 if j == int(hash01(k, seed, 4) * n) else amp))
+        at += 0.06 + 0.16 * hash01(k, seed, 20 + j)
+    return (hash01(k, seed) * 0.6, hash01(k, seed, 1), 0.12 + 0.22 * hash01(k, seed, 2), flick)
+
+
 @effect("lightning", "Lightning", [
     Param("color", "color", "#e0e8ff"),
     Param("interval", "number", 8, "Average gap (s)", 1, 60, 0.5),
     Param("seed", "int", 16, "Seed", 0, 9999, 1),
 ], "Rare, sudden multi-flicker flashes across part of the house, like a storm.")
 def lightning(t, p, P):
-    iv = P["interval"]
+    # one strike per `interval` slot, at a random moment in it; it lights a stretch of the
+    # house left to right (the same stretch on every run, as a real flash lights the whole
+    # wall at once): brightest along the bolt, a cooler sheet glow fading out either side
+    iv, seed = P["interval"], P["seed"]
     k = math.floor(t / iv)
-    start = k * iv + hash01(k, P["seed"]) * iv * 0.6
-    age = t - start
-    if age < 0 or age > 0.9:
-        return BLACK
-    centre, width = hash01(k, P["seed"], 1), 0.25 + 0.5 * hash01(k, P["seed"], 2)
-    if abs(p.u - centre) > width:
-        return BLACK
     v = 0.0
-    for j, (at, amp) in enumerate(((0.0, 1.0), (0.12, 0.6), (0.3, 0.9))):   # strobe-like double/triple strike
-        v = max(v, amp * math.exp(-max(0.0, age - at) / 0.05) if age >= at else 0.0)
-    return scale(P["color"], v)
+    for kk in (k, k - 1):                     # a strike late in a short slot runs into the next
+        off, centre, half, flick = _strike(kk, seed)
+        age = t - (kk * iv + off * iv)
+        if age < 0 or age > LIGHTNING_LEN:
+            continue
+        e = 0.0
+        for at, amp in flick:
+            if age >= at:
+                e = max(e, amp * math.exp(-(age - at) / 0.06))
+        e = max(e, 0.12 * math.exp(-age / 0.45))          # the sky stays faintly lit a moment
+        dx = (p.nx - centre) / half
+        w = math.exp(-dx * dx * 1.6)
+        v = max(v, e * (0.08 + 0.92 * w))
+    if v <= 0.004:
+        return BLACK
+    c = P["color"]
+    # the bolt is white-hot; the sheet glow round it keeps the colour, a little deeper
+    return lerp(scale(c, v * 0.8), (v, v, v), min(1.0, v * v))
 
 
 # ------------------------------------------------------------ camera mapping code

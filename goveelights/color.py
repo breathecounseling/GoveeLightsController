@@ -56,6 +56,19 @@ def mix_light(a: Color, b: Color, f: float, gamma: float = GAMMA) -> Color:
             (h * a[2] ** g + f * b[2] ** g) ** ig)
 
 
+_HSV_MEMO: dict = {}
+
+
+def _hsv_of(c: Color) -> tuple[float, float, float]:
+    """colorsys.rgb_to_hsv, remembered (palettes hold a handful of colours)."""
+    r = _HSV_MEMO.get(c)
+    if r is None:
+        if len(_HSV_MEMO) > 4096:
+            _HSV_MEMO.clear()
+        r = _HSV_MEMO[c] = colorsys.rgb_to_hsv(*c)
+    return r
+
+
 def mix_vivid(a: Color, b: Color, f: float) -> Color:
     """Blend a -> b along the colour wheel (the shorter way round) with saturation and
     brightness eased in between, so the colours between two vivid ones stay vivid:
@@ -66,8 +79,8 @@ def mix_vivid(a: Color, b: Color, f: float) -> Color:
         return a
     if f >= 1:
         return b
-    ha, sa, va = colorsys.rgb_to_hsv(*a)
-    hb, sb, vb = colorsys.rgb_to_hsv(*b)
+    ha, sa, va = _hsv_of(a)
+    hb, sb, vb = _hsv_of(b)
     if sa < 1e-3 or va < 1e-3:
         ha = hb
     if sb < 1e-3 or vb < 1e-3:
