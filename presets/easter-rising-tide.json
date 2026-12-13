@@ -1,0 +1,21 @@
+{
+  "name": "Easter rising tide",
+  "tags": [
+    "Holiday",
+    "Easter"
+  ],
+  "layers": [
+    {
+      "effect": "tide",
+      "params": {
+        "color_below": "#7000ff",
+        "foam_color": "#ffe800",
+        "color_above": "#8000ff",
+        "color_below_2": "#ff00b0",
+        "foam_color_2": "#00e8ff",
+        "sky": 0.06
+      },
+      "target": "all"
+    }
+  ]
+}

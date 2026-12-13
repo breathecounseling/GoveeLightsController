@@ -1,0 +1,21 @@
+{
+  "name": "New Year's salvo",
+  "tags": [
+    "Holiday",
+    "New Year"
+  ],
+  "layers": [
+    {
+      "effect": "salvo",
+      "params": {
+        "colors": [
+          "#ffa818",
+          "#e8f0ff",
+          "#ffd070"
+        ],
+        "clock_finale": false
+      },
+      "target": "all"
+    }
+  ]
+}

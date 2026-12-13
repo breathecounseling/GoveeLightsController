@@ -1,0 +1,19 @@
+{
+  "name": "Valentine's: meet at the apex",
+  "tags": [
+    "Holiday",
+    "Valentine's"
+  ],
+  "layers": [
+    {
+      "effect": "meet_at_apex",
+      "params": {
+        "color_north": "#ff0010",
+        "color_south": "#ff0878",
+        "collision_color": "#ffc0d8",
+        "base": "#180006"
+      },
+      "target": "all"
+    }
+  ]
+}
