@@ -6,8 +6,18 @@
                 apex flashes white on the beat.
     beat_chase  dots that drift, then jump ahead on every beat (and turn round every few
                 beats), colours stepping on each beat, brightness riding the loudness.
+    house_hit   a whole-house hit: every run goes black for a moment, then flashes white
+                together. Two layers of it frame the others (Blackout with Multiply below
+                what should go dark, Flash with Add on top); it follows a timer, the
+                fireworks' grand finales, or the music's drops.
     beat (FX)   any layer's brightness follows the beat, the loudness or the bass, with an
                 optional white flash on the beat.
+
+Drops: music_rows and beat_chase hush the house when the music breaks down (the loudness
+falls well below its recent average for a couple of seconds) and hit every run with a
+white flash on the first strong kick after it. Without music they stage one every
+`phrase` beats on the tempo: the rows climb for four beats, the house goes black
+for the last beat, then the hit.
 
 Without music the generators keep time with the master tempo (tap tempo), so they look
 right in previews and with the phone locked; the FX does nothing without music unless
@@ -17,7 +27,7 @@ from __future__ import annotations
 
 import math
 
-from ..audio import pulse
+from ..audio import NO_BEAT, env, pulse
 from ..color import BLACK
 from ..effects import Param, coord, frame_effect
 from ..fx import fx
@@ -49,6 +59,57 @@ def _new_beat(st: dict, m: dict) -> bool:
     return prev is not None and age < prev - 0.03 and age < prev * 0.5
 
 
+# drops: a breakdown is the loudness under QUIET x its slow average for ARM seconds; the
+# first moment after it with the bass over HIT_BASS and the loudness back over BACK x the
+# average is the drop (the kick itself, not the beat grid, so it lands on the kick)
+SLOW_S, FAST_S = 6.0, 0.3
+QUIET, ARM, HIT_BASS, BACK = 0.55, 1.5, 0.5, 0.5
+HUSH = 0.85                         # how dark the house gets in a breakdown (live music)
+WHITE = (1.0, 1.0, 1.0)
+
+
+def _drops(st: dict, m: dict, dt: float, beats: float | None, phrase: int) -> dict:
+    """The drop machinery for one layer: {"dark": 0..1 (blackout before the hit),
+    "hit": 0..1 (the whole-house flash), "build": 0..1 (the last beats before a staged
+    drop)}. With music (m["music"] >= 0.5) it listens for breakdowns and drops; without it
+    (the tempo) it stages one every `phrase` beats; phrase 0: never."""
+    d = st.get("drops")
+    if d is None:
+        d = st["drops"] = {"slow": None, "fast": 0.0, "quiet": 0.0, "armed": 0.0, "age": NO_BEAT}
+    d["age"] = min(NO_BEAT, d["age"] + dt)
+    out = {"dark": 0.0, "hit": 0.0, "build": 0.0}
+    if phrase <= 0:
+        return out
+    if m["music"] >= 0.5:
+        lv = m["level"]
+        if d["slow"] is None:
+            d["slow"] = d["fast"] = lv
+        d["slow"] += (lv - d["slow"]) * _ease(dt, SLOW_S)
+        d["fast"] += (lv - d["fast"]) * _ease(dt, FAST_S)
+        if d["slow"] > 0.08 and d["fast"] < QUIET * d["slow"]:
+            d["quiet"] += dt
+            if d["quiet"] >= ARM:
+                d["armed"] = 8.0                   # a drop may come in the next 8 s
+        else:
+            d["quiet"] = 0.0
+            d["armed"] = max(0.0, d["armed"] - dt)
+        if d["armed"] > 0 and m["bass"] >= HIT_BASS and lv >= BACK * d["slow"]:   # the kick is back
+            d["age"], d["armed"], d["quiet"] = 0.0, 0.0, 0.0
+        out["dark"] = HUSH * min(1.0, max(0.0, d["quiet"] - 0.5) / 1.5)
+        out["hit"] = env(d["age"], 0.4)
+        return out
+    if beats is None:
+        return out
+    pos = beats % phrase                           # staged on the tempo
+    if beats >= phrase and pos < 1.0:
+        out["hit"] = env(m["beat_age"], 0.4)       # beat_age: seconds since this (the drop's) beat
+    if pos >= phrase - 5:
+        out["build"] = min(1.0, (pos - (phrase - 5)) / 3.5)
+    if pos >= phrase - 1.25:                       # a quarter beat to fade, then a whole beat of black
+        out["dark"] = min(1.0, (pos - (phrase - 1.25)) / 0.25)
+    return out
+
+
 def _ease(dt: float, tau: float) -> float:
     return 1.0 - math.exp(-dt / max(1e-3, tau)) if dt > 0 else 0.0
 
@@ -67,15 +128,27 @@ def _mix(a, b, f):
     Param("rest", "number", 0.7, "Rest of the house", 0, 1, 0.05, help="how strongly the other bulbs follow the music"),
     Param("idle", "choice", "tempo", options=["tempo", "still"],
           help="without music: keep time with the tempo, or hold a quiet glow"),
+    Param("ripple", "number", 0.6, "Beat ripple", 0, 1, 0.05,
+          help="on every beat a bright wave runs out from the gable along the roofline and the porch"),
+    Param("accent", "number", 0.5, "Downbeat flash", 0, 1, 0.05,
+          help="every fourth beat the whole house flashes white"),
+    Param("drops", "choice", "on", options=["on", "off"],
+          help="on: the house goes dark in a breakdown and every run hits white on the drop"),
+    Param("phrase", "int", 32, "Drop every (beats)", 0, 128, 4,
+          help="without music: a staged drop every so many beats (0: none)"),
 ], "The gable zigzag as a bass meter: rows light from the bottom up on every kick, flash and change "
-   "colour on the beat; the rest of the house glows with the loudness.", group=GROUP)
+   "colour on the beat; a wave runs out along the roofline on each beat, the house flashes white on "
+   "the downbeat, goes dark in a breakdown and hits white on the drop.", group=GROUP)
 def music_rows(t, ctx, P, st):
     dt = min(MAX_DT, max(0.0, ctx.dt))
-    F = field(ctx.layout, ctx.idx)
+    L = ctx.layout
+    F = field(L, ctx.idx)
     rows, n = F["rows"], max(1, F["n"])
-    m = pulse(ctx, P["decay"], P["idle"] == "tempo", ctx.beats)
+    idle = P["idle"] == "tempo"
+    m = pulse(ctx, P["decay"], idle, ctx.beats)
     cols = P["colors"] or [(1.0, 0.2, 0.5)]
-    if _new_beat(st, m):
+    new = _new_beat(st, m)
+    if new:
         st["k"] = st.get("k", 0) + 1
         st["from"] = st.get("cur", cols[0])
         st["since"] = 0.0
@@ -85,32 +158,71 @@ def music_rows(t, ctx, P, st):
     cur = _mix(st.get("from", target), target, min(1.0, st["since"] / 0.12))     # quick colour change
     st["cur"] = cur
     top = cols[(k + 1) % len(cols)]
+    phrase = P["phrase"] if P["drops"] == "on" and (idle or m["music"] > 0) else 0
+    D = _drops(st, m, dt, ctx.beats, phrase)
+    hit, dark, build = D["hit"], D["dark"], D["build"]
     drive = min(1.0, max(m["bass"], m["beat"] * 0.9) * P["height"])
+    drive = max(drive, build, hit)                                             # the build climbs to the top
     h = st.get("h", 0.0)
     h += (drive - h) * (_ease(dt, 0.03) if drive > h else _ease(dt, P["fall"]))  # fast attack, slow fall
     st["h"] = h
-    frame = [BLACK] * ctx.layout.n
+    frame = [BLACK] * L.n
     fl, beat = P["floor"], m["beat"]
+    cnt = m.get("count")
+    down = beat * P["accent"] if (cnt if cnt is not None else k) % 4 == 0 else 0.0   # the downbeat
     boost = 0.72 + 0.28 * beat
     lit = h * n
+    keep = 1.0 - dark
     for r, row in enumerate(rows):
         fill = max(0.0, min(1.0, lit - r))
         c = _mix(cur, top, r / max(1, n - 1) * 0.6)                                # a little gradient upwards
         if 0.0 < fill < 1.0 or (fill >= 1.0 and lit - r < 2.0):
-            c = _mix(c, (1.0, 1.0, 1.0), 0.35 * beat * fill)                      # the leading row burns white
+            c = _mix(c, WHITE, 0.35 * beat * fill)                                # the leading row burns white
         v = (fl + (1.0 - fl) * fill) * boost
         c = (c[0] * v, c[1] * v, c[2] * v)
+        w = max(hit * 0.9, down * 0.6 * fill)
+        if w > 0:
+            c = _mix(c, WHITE, w)
+        if keep < 1.0:
+            c = (c[0] * keep, c[1] * keep, c[2] * keep)
         for i in row:
             frame[i] = c
     rest_k = P["rest"]
-    if F["rest"] and rest_k > 0:
+    rest = F["rest"]
+    if rest and rest_k > 0:
         lvl = max(m["level"] * 0.85, beat)
-        v = (0.18 + 0.82 * lvl) * rest_k
+        v = (0.18 + 0.82 * lvl) * rest_k * (1.0 - 0.6 * build)                  # the rest holds back in the build
         rc = (cur[0] * v, cur[1] * v, cur[2] * v)
-        for i in F["rest"]:
-            frame[i] = rc
+        # the beat's wave: a bright band running out from the gable's centre, along every run
+        rip = P["ripple"]
+        wave = None
+        if rip > 0 and m["beat_age"] < 0.6:
+            key = ("music-rows-reach", tuple(rest), F["cx"])
+            c_ = st.get("reach")
+            if c_ is None or c_[0] != key:
+                px = L.pixels
+                far = max((abs(px[i].x - F["cx"]) for i in rest), default=1.0) or 1.0
+                c_ = st["reach"] = (key, [abs(px[i].x - F["cx"]) / far for i in rest])
+            front = m["beat_age"] / 0.45                                        # out to the far end in 0.45 s
+            fade = rip * (1.0 - m["beat_age"] / 0.6)
+            wave = (c_[1], front, fade)
+        hw = max(hit, down * 0.8)
+        for j, i in enumerate(rest):
+            c = rc
+            if wave is not None:
+                x = (wave[0][j] - wave[1]) * 7.0
+                if -2.5 < x < 2.5:
+                    e = math.exp(-x * x) * wave[2]
+                    c = (c[0] + (cur[0] + (1 - cur[0]) * 0.4 - c[0]) * e,
+                         c[1] + (cur[1] + (1 - cur[1]) * 0.4 - c[1]) * e,
+                         c[2] + (cur[2] + (1 - cur[2]) * 0.4 - c[2]) * e)
+            if hw > 0:
+                c = _mix(c, WHITE, hw * 0.85)
+            if keep < 1.0:
+                c = (c[0] * keep, c[1] * keep, c[2] * keep)
+            frame[i] = c
         for i in F["apex"]:
-            frame[i] = _mix(rc, (1.0, 1.0, 1.0), beat)
+            frame[i] = _mix(frame[i], WHITE, max(beat, hit) * keep)
     return frame
 
 
@@ -126,19 +238,32 @@ def music_rows(t, ctx, P, st):
     Param("decay", "number", 0.25, "Beat flash (s)", 0.05, 1.5, 0.05),
     Param("axis", "choice", "strip", options=["strip", "run", "x"]),
     Param("idle", "choice", "tempo", options=["tempo", "still"], help="without music: keep time with the tempo, or just drift"),
-], "Dots drift, then jump ahead on every beat and turn round every few beats; colours step on the beat "
-   "and the brightness rides the loudness.", group=GROUP)
+    Param("hits", "number", 0.35, "Whole-house pulse", 0, 1, 0.05,
+          help="on every beat the gaps between the dots light up in the beat's colour, on every run at once"),
+    Param("drops", "choice", "on", options=["on", "off"],
+          help="on: the house goes dark in a breakdown and every run hits white on the drop"),
+    Param("phrase", "int", 32, "Drop every (beats)", 0, 128, 4,
+          help="without music: a staged drop every so many beats (0: none)"),
+], "Dots drift, then jump ahead on every beat and turn round every few beats; colours step on the beat, "
+   "the whole house pulses with it and the brightness rides the loudness; dark in a breakdown, white on "
+   "the drop.", group=GROUP)
 def beat_chase(t, ctx, P, st):
     dt = min(MAX_DT, max(0.0, ctx.dt))
-    m = pulse(ctx, P["decay"], P["idle"] == "tempo", ctx.beats)
+    idle = P["idle"] == "tempo"
+    m = pulse(ctx, P["decay"], idle, ctx.beats)
     d = st.get("dir", 1.0)
-    if _new_beat(st, m):
+    new = _new_beat(st, m)
+    if new:
         st["n"] = st.get("n", 0) + 1
         if P["flip"] and st["n"] % P["flip"] == 0:
             d = -d
         st["target"] = st.get("target", 0.0) + P["jump"] * d
     st["dir"] = d
-    st["target"] = st.get("target", 0.0) + P["speed"] * d * dt
+    phrase = P["phrase"] if P["drops"] == "on" and (idle or m["music"] > 0) else 0
+    D = _drops(st, m, dt, ctx.beats, phrase)
+    hit, keep = D["hit"], 1.0 - D["dark"]
+    speed = P["speed"] * (1.0 + 3.0 * D["build"])                     # the dots race in the build
+    st["target"] = st.get("target", 0.0) + speed * d * dt
     pos = st.get("pos", st["target"])
     pos += (st["target"] - pos) * _ease(dt, 0.05)                      # the jump glides in ~0.1 s
     st["pos"] = pos
@@ -148,6 +273,14 @@ def beat_chase(t, ctx, P, st):
     beat = m["beat"]
     bright = 0.5 + 0.5 * max(beat, min(1.0, m["level"] * 1.1))
     white = 0.45 * beat
+    pv = P["hits"] * beat * 0.6
+    if pv > 0:                                                         # the gaps pulse in the beat's colour
+        bc = cols[cnt % len(cols)]
+        bg = (bg[0] + (bc[0] - bg[0]) * pv, bg[1] + (bc[1] - bg[1]) * pv, bg[2] + (bc[2] - bg[2]) * pv)
+    if hit > 0:
+        bg = _mix(bg, WHITE, hit * 0.9)
+    if keep < 1.0:
+        bg = (bg[0] * keep, bg[1] * keep, bg[2] * keep)
     frame = [BLACK] * ctx.layout.n
     px, ax = ctx.layout.pixels, P["axis"]
     for i in ctx.idx:
@@ -163,9 +296,91 @@ def beat_chase(t, ctx, P, st):
             frame[i] = bg
             continue
         c = cols[(best + cnt) % len(cols)]
-        c = _mix(c, (1.0, 1.0, 1.0), white)
+        c = _mix(c, WHITE, max(white, hit))
         f = min(1.0, cov / min(1.0, w)) * bright
-        frame[i] = _mix(bg, c, f)
+        c = _mix(bg, c, f)
+        if keep < 1.0:
+            c = (c[0] * keep, c[1] * keep, c[2] * keep)
+        frame[i] = c
+    return frame
+
+
+# ------------------------------------------------------------ whole-house hit
+CUES = ["timer", "fireworks finale", "music drops"]
+FW_CUES = "fireworks-cues"          # ctx.cache key the fireworks layers publish their finales under
+
+
+def fireworks_cue(cache: dict, clock: float) -> tuple[float, float]:
+    """(dark, flash age) from the fireworks layers of this scene (see fireworks' ``hush``):
+    dark 1 from a finale's hush until its first burst, the age (s) of the newest big burst
+    (the finale's opening burst and its closing salvo), NO_BEAT if none."""
+    cues = cache.get(FW_CUES) or {}
+    hush, last = None, None
+    for c in cues.values():
+        a, b = c.get("hush") or (None, None)
+        if a is not None and a <= clock < b and clock - a < 30:
+            hush = a if hush is None else max(hush, a)
+        for h in c.get("hits", ()):
+            if h <= clock and (last is None or h > last):
+                last = h
+    dark = 0.0
+    if hush is not None and (last is None or last < hush):
+        dark = min(1.0, (clock - hush) / 0.35)          # the house fades out in a third of a second
+    return dark, (clock - last if last is not None and clock - last < 60 else NO_BEAT)
+
+
+@frame_effect("house_hit", "Whole-house hit (blackout and flash)", [
+    Param("part", "choice", "flash", options=["flash", "blackout"],
+          help="flash: on top with the Add blend, every run flashes at once on the hit · "
+               "blackout: with Multiply, above the layers that should go dark before it"),
+    Param("cue", "choice", "timer", options=CUES,
+          help="timer: every so many seconds · fireworks finale: the fireworks layers' grand finales "
+               "(their 'Quiet before the finale') · music drops: the drops of the music the phone hears"),
+    Param("every", "number", 30, "Every (s)", 2, 600, 1, help="timer: seconds between hits"),
+    Param("first", "number", 10, "First hit at (s)", 0, 600, 0.5, help="timer: when the first hit lands"),
+    Param("dark", "number", 0.6, "Blackout before (s)", 0, 5, 0.05,
+          help="timer and music: how long the house is dark before the hit"),
+    Param("flash", "number", 0.4, "Flash (s)", 0.05, 3, 0.05, help="how long the flash takes to fade"),
+    Param("color", "color", "#ffffff", "Flash colour"),
+    Param("phrase", "int", 32, "Drop every (beats)", 0, 128, 4,
+          help="music drops without music: a staged drop every so many beats on the tempo (0: none)"),
+], "A whole-house hit: every run goes black for a moment, then flashes together. Use two layers: "
+   "Blackout (Multiply) under what should go dark, Flash (Add) on top. Times it to a timer, the "
+   "fireworks' grand finales or the music's drops.", group=GROUP)
+def house_hit(t, ctx, P, st):
+    dt = min(MAX_DT, max(0.0, ctx.dt))
+    clock, cue = ctx.clock, P["cue"]
+    dark, age = 0.0, NO_BEAT
+    if cue == "fireworks finale":
+        dark, age = fireworks_cue(ctx.cache, clock)
+    elif cue == "music drops":
+        m = pulse(ctx, 0.25, True, ctx.beats)
+        D = _drops(st, m, dt, ctx.beats, P["phrase"])
+        dark = D["dark"]
+        if D["hit"] > 0:
+            age = -math.log(max(1e-9, D["hit"])) * 0.4  # back to seconds since the hit
+    else:
+        ev, first = max(0.5, P["every"]), P["first"]
+        if clock >= first:
+            age = (clock - first) % ev
+        nxt = first if clock < first else first + (math.floor((clock - first) / ev) + 1) * ev
+        lead = P["dark"]
+        if lead > 0 and nxt - lead <= clock < nxt:
+            dark = min(1.0, (clock - (nxt - lead)) / min(0.25, lead * 0.5))
+    n = ctx.layout.n
+    frame = [BLACK] * n
+    if P["part"] == "blackout":
+        v = 1.0 - dark
+        c = (v, v, v)
+        for i in ctx.idx:
+            frame[i] = c
+        return frame
+    e = env(age, P["flash"]) if age < NO_BEAT else 0.0
+    if e > 0.004:
+        col = P["color"]
+        c = (col[0] * e, col[1] * e, col[2] * e)
+        for i in ctx.idx:
+            frame[i] = c
     return frame
 
 

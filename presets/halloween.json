@@ -3,7 +3,10 @@
   "layers": [
     {
       "effect": "alternate",
-      "target": ["Eaves", "Accent"],
+      "target": [
+        "Eaves",
+        "Accent"
+      ],
       "params": {
         "colors": [
           "#ff5000",
@@ -11,7 +14,7 @@
         ],
         "group": 4,
         "period": 3,
-        "fade": 0.35
+        "fade": 0.12
       }
     },
     {
@@ -24,7 +27,7 @@
         ],
         "group": 1,
         "period": 3,
-        "fade": 0.35,
+        "fade": 0.12,
         "axis": "y"
       }
     },
@@ -46,6 +49,15 @@
         "decay": 0.5
       },
       "blend": "add"
+    },
+    {
+      "effect": "lightning",
+      "blend": "add",
+      "params": {
+        "color": "#e0d8ff",
+        "interval": 14,
+        "seed": 31
+      }
     }
   ],
   "tags": [

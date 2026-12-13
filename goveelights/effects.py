@@ -527,7 +527,8 @@ def glint_color(base: Color, spark: Color, whiteness: float, g: float) -> Color:
 def glitter(t, p, P):
     s = float(p.i)
     base = palette(P["colors"], (s - travel(t, P)) / P["length"])
-    w = 1 - P["shimmer"] + P["shimmer"] * wobble(p.i, t, 0.7, P["seed"])
+    sh = P["shimmer"]
+    w = 1 - sh + sh * wobble(p.i, t, 0.7, P["seed"]) if sh else 1.0    # no shimmer: skip the noise
     g, _ = glint_bloom(p, t, P["density"], P["attack"], P["decay"], P["seed"], P["bloom"])
     b = scale(base, P["level"] * w)
     hot = glint_color(base, P["sparkle"], P["whiteness"], g)

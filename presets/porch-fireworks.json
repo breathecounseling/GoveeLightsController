@@ -13,28 +13,6 @@
       "target": "all"
     },
     {
-      "effect": "fireworks",
-      "params": {
-        "rate": 56,
-        "burst_size": 54,
-        "burst_speed": 32,
-        "crackle": 0.2,
-        "trail": 0.1,
-        "colors": [
-          "#ff1020",
-          "#ffffff",
-          "#2848ff",
-          "#ff30b0",
-          "#ffb020",
-          "#30d8ff"
-        ],
-        "style": "Mixed",
-        "embers": 0.3
-      },
-      "target": "Whole front",
-      "blend": "lighten"
-    },
-    {
       "effect": "glitter",
       "params": {
         "colors": [
@@ -60,6 +38,49 @@
         "Lower roofline"
       ],
       "blend": "lighten"
+    },
+    {
+      "effect": "house_hit",
+      "blend": "multiply",
+      "target": "all",
+      "params": {
+        "part": "blackout",
+        "cue": "fireworks finale"
+      }
+    },
+    {
+      "effect": "fireworks",
+      "params": {
+        "rate": 56,
+        "burst_size": 54,
+        "burst_speed": 32,
+        "crackle": 0.2,
+        "trail": 0.1,
+        "colors": [
+          "#ff1020",
+          "#ffffff",
+          "#2848ff",
+          "#ff30b0",
+          "#ffb020",
+          "#30d8ff"
+        ],
+        "style": "Mixed",
+        "embers": 0.3,
+        "finale": 45,
+        "finale_shells": 20,
+        "hush": 1.5
+      },
+      "target": "Whole front",
+      "blend": "lighten"
+    },
+    {
+      "effect": "house_hit",
+      "blend": "add",
+      "target": "all",
+      "params": {
+        "part": "flash",
+        "cue": "fireworks finale"
+      }
     }
   ]
 }

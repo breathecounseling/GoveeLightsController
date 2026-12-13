@@ -24,6 +24,9 @@ def envelope(age: float, attack: float, decay: float) -> float:
     return math.exp(-(age - attack) / decay)
 
 
+_PHASE: dict = {}                                   # (bulb, voice, seed) -> phase hash (pure, memoised)
+
+
 def glint(i: int, t: float, rate: float, attack: float, decay: float, seed: int = 0,
           voices: int = 2) -> tuple[float, int]:
     """Brightest glint on bulb i at time t -> (intensity 0..1, event id).
@@ -34,7 +37,13 @@ def glint(i: int, t: float, rate: float, attack: float, decay: float, seed: int 
     p = min(1.0, rate * L / voices)
     best, key = 0.0, 0
     for v in range(voices):
-        ph = hash01(i, v, seed, 91) * L
+        pk = (i, v, seed)
+        ph = _PHASE.get(pk)
+        if ph is None:                               # each bulb's voice phase never changes
+            if len(_PHASE) > 50000:
+                _PHASE.clear()
+            ph = _PHASE[pk] = hash01(i, v, seed, 91)
+        ph *= L
         k = math.floor((t + ph) / L)
         for kk in (k, k - 1):
             if hash01(i, kk, v, seed) < p:
