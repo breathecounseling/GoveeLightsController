@@ -146,14 +146,19 @@ class BuildAndDrop(unittest.TestCase):
                 self.assertGreater(lowlv[0], 0.25)                  # the floor glows, then is pulled out
                 self.assertLess(lowlv[-1], 0.02)
 
-    def test_tip_glows_in_the_groove_and_flickers_alone_before_the_drop(self):
+    def test_tip_glows_in_the_groove_over_a_dark_zigzag_with_a_heartbeat(self):
         L = tipped()
         G = geom(L)
         tip = [p.i for p in L.run("Tip").pixels]
         seq = frames(scene("build_drop", start_bar=1), L, 2.0)
         self.assertTrue(all(max(max(c[i]) for i in tip) > 0.3 for _, c in seq))
         zz = [i for r in G["rows"] for i in r if i not in G["crown_set"]]
-        self.assertTrue(all(max(max(c[i]) for i in zz) < 0.02 for _, c in seq))
+        lv = [max(max(c[i]) for i in zz) for _, c in seq]
+        self.assertGreater(lv[0], 0.4)                              # a heartbeat on the bar
+        self.assertLess(lv[-1], 0.1)                                # dark again before the next
+        rows = G["rows"]
+        first = [next(t for t, c in seq if max(max(c[i]) for i in r) > 0.2) for r in rows[:5]]
+        self.assertEqual(first, sorted(first))                      # climbing from the bottom row
 
     def test_whole_house_flashes_stay_under_3_hz(self):
         for name, L in layouts()[:2]:
@@ -175,7 +180,7 @@ class BuildAndDrop(unittest.TestCase):
         got = []
         for loop in range(2):
             B = loop * 64 + 44.5                      # the drop section of a 16-bar loop
-            st = {"flash": loop}                      # the drop's flash already shown
+            st = {"flash": loop, "b0": 0.0}          # the drop's flash already shown; on since beat 0
             c = EFFECTS["build_drop"].fn(0.0, Ctx(L, list(range(L.n)), 0.0, 0.0, 120.0, {}, None, B - 44), P, st)
             got.append(tuple(round(v, 2) for v in c[min(low)]))
         self.assertNotEqual(got[0], got[1])
@@ -188,7 +193,7 @@ class CallAndResponse(unittest.TestCase):
             with self.subTest(layout=name):
                 G = geom(L)
                 top, low = top_set(G), low_set(G)
-                ember = set(G["rows"][0]) if G["rows"] else set()
+                ember = set(G["rows"][0] + G["rows"][1]) if G["rows"] else set()
                 tip = set(G["crown"])
                 seq = frames(scene("call_response", start_bar=1), L, 8.0)
                 lit = {"call": set(), "answer": set()}
@@ -235,7 +240,7 @@ class CallAndResponse(unittest.TestCase):
             fx.fn(k / 20, Ctx(L, idx, k / 20, 0.05 if k else 0.0, 120.0, {}, None, k / 10), P, st)
         for beats in (21.3, 26.7, 30.05):
             a = fx.fn(0, Ctx(L, idx, 0, 0.05, 120.0, {}, None, beats), P, st)
-            b = fx.fn(0, Ctx(L, idx, 0, 0.05, 120.0, {}, None, beats), P, {})
+            b = fx.fn(0, Ctx(L, idx, 0, 0.05, 120.0, {}, None, beats), P, {"b0": 0.0})   # on since beat 0
             self.assertEqual(a, b, beats)
 
     def test_stabs_land_on_the_beats_with_music(self):
@@ -263,7 +268,7 @@ class CallAndResponse(unittest.TestCase):
         top = sorted(top_set(geom(L)))
         cols = []
         for bars in (0, 64):
-            c = fx.fn(0, Ctx(L, idx, 0, 0.05, 120.0, {}, None, bars * 4 + 0.6), P, {})
+            c = fx.fn(0, Ctx(L, idx, 0, 0.05, 120.0, {}, None, bars * 4 + 0.6), P, {"b0": 0.0})
             cols.append(max((c[i] for i in top), key=max))
         self.assertGreater(cols[0][0], cols[0][2])                   # red calls
         self.assertGreater(cols[1][2], cols[1][0])                   # after 64 bars, blue
@@ -435,6 +440,191 @@ class Presets(unittest.TestCase):
                     ts.append(time.perf_counter() - t0)
                 self.assertLess(sum(ts) / len(ts), 0.006)                     # 3 ms target; slack for busy CI
                 self.assertLess(sorted(ts)[-3], 0.016)
+
+
+# ---------------------------------------------------------------------- review fixes
+def lum(c):
+    """Light as it leaves the bulb (output gamma 2.8), 0..1."""
+    return (c[0] ** 2.8 + c[1] ** 2.8 + c[2] ** 2.8) / 3.0
+
+
+def run_light(seq, L, lo, hi):
+    """Average light per run over lo <= t < hi."""
+    out = {}
+    for r in L.runs:
+        ii = [p.i for p in r.pixels]
+        vals = [sum(lum(c[i]) for i in ii) / len(ii) for t, c in seq if lo <= t < hi]
+        out[r.name] = sum(vals) / max(1, len(vals))
+    return out
+
+
+def flat():
+    return Layout([Run("a", "Roof", 50, geometry=[[0, 0, 0], [49, 49, 0]])], [])
+
+
+@unittest.skipUnless(OWNER.exists(), "the owner's layout is not in this copy")
+class Brilliance(unittest.TestCase):
+    def test_the_drop_is_brighter_than_the_end_of_the_build_on_every_run(self):
+        L = tipped()
+        for pid in ("build-and-drop", "new-years-build-and-drop"):
+            with self.subTest(preset=pid):
+                d = json.loads((ROOT / "presets" / f"{pid}.json").read_text())
+                d["layers"][0]["params"]["start_bar"] = 17          # the build's last third
+                seq = frames(Scene.from_dict(d), L, 24.0)
+                build = run_light(seq, L, 6.0, 7.5)                 # the last beats before the silence
+                drop = run_light(seq, L, 8.4, 24.0)
+                for run in ("Eaves", "Peak", "Accent", "Tip"):
+                    self.assertGreater(drop[run], build[run] * 1.15, (run, build, drop))
+                self.assertGreater(drop["Eaves"], 0.15, drop)
+                self.assertGreater(drop["Peak"], 0.2, drop)
+
+    def test_the_groove_is_lit_so_the_build_can_pull_the_floor_out(self):
+        L = tipped()
+        seq = frames(scene("build_drop", colors=pg.PARTY5, start_bar=1), L, 16.0, fps=10)
+        g = run_light(seq, L, 0.0, 16.0)
+        self.assertGreater(g["Eaves"], 0.08, g)
+        self.assertGreater(g["Accent"], 0.05, g)
+        self.assertGreater(g["Tip"], 0.05, g)
+        self.assertGreater(g["Peak"], 0.003, g)                    # the zigzag's bottom row breathes
+        seq = frames(scene("build_drop", start_bar=17), L, 7.0, fps=10)
+        self.assertLess(run_light(seq, L, 6.0, 7.0)["Accent"], 0.002)   # drained to black
+
+    def test_chases_never_alias_at_any_frame_rate_the_governor_uses(self):
+        for bpm in (80, 120, 150, 180, 220):
+            for stage in range(4):
+                speed, spacing = pg._chase_speed(stage, 60.0 / bpm)
+                self.assertLessEqual(speed / spacing, 0.25 * 12 + 1e-9, (bpm, stage))
+                self.assertGreater(speed, 0)
+        speeds = [pg._chase_speed(k, 0.5)[0] for k in range(3)]
+        self.assertEqual(speeds, sorted(speeds))                    # the build speeds up
+
+    def test_the_tip_flicker_steps_at_most_8_times_a_second(self):
+        L = tipped()
+        G = geom(L)
+        for bpm in (120, 180):
+            seq = frames(scene("build_drop", start_bar=20), L, 2.0, fps=20, bpm=bpm)
+            spb = 60.0 / bpm
+            pats = [tuple(round(max(c[i]), 2) for i in G["crown"]) for t, c in seq if 2 * spb <= t < 4 * spb - 0.5 * spb]
+            changes = sum(a != b for a, b in zip(pats, pats[1:]))
+            secs = len(pats) / 20.0
+            self.assertGreater(changes, 0)
+            self.assertLessEqual(changes / secs, 8.5, (bpm, changes, secs))
+
+    def test_call_and_response_keeps_the_peak_alive_between_tuttis(self):
+        L = tipped()
+        peak = [p.i for p in L.run("Peak").pixels]
+        seq = frames(scene("call_response", start_bar=1), L, 6.0)
+        lv = [max(lum(c[i]) for i in peak) for t, c in seq]
+        self.assertGreater(min(lv), 0.03)                           # never dark
+        self.assertGreater(max(lv), 0.15)                           # and the stabs echo in it
+
+    def test_stadium_wave_house_is_lit_through_the_laps(self):
+        L = tipped()
+        G = geom(L)
+        fx = EFFECTS["stadium_wave"]
+        P = fx.resolve({"use_scores": False})
+        laps, t_laps = pg._laps(G, P)
+        seq = frames(scene("stadium_wave", use_scores=False), L, t_laps, fps=10)
+        g = run_light(seq, L, 0.0, t_laps)
+        for run in ("Eaves", "Peak", "Accent"):
+            self.assertGreater(g[run], 0.08, g)
+        top = sorted(top_set(G))
+        gaps, run_ = [], 0
+        for t, c in seq:
+            band = sum(c[i][0] > 0.6 and c[i][2] < 0.5 for i in top)
+            run_ = run_ + 1 if band == 0 else 0
+            gaps.append(run_)
+        self.assertLessEqual(max(gaps) / 10.0, 1.0)                  # waves follow each other closely
+        widest = max(sum(c[i][0] > 0.6 and c[i][2] < 0.5 for i in top) for t, c in seq)
+        self.assertGreaterEqual(widest, len(top) / 5)               # the band is a good part of the house
+
+
+@unittest.skipUnless(OWNER.exists(), "the owner's layout is not in this copy")
+class OnTheHouse(unittest.TestCase):
+    """The engine's clock is time since it started, not since the preset came on."""
+
+    def test_presets_open_where_they_say_whenever_they_come_on(self):
+        L = owner()
+        for pid in ("build-and-drop", "call-and-response", "broncos-stadium-wave", "broncos-tug-of-war"):
+            with self.subTest(preset=pid):
+                d = json.loads((ROOT / "presets" / f"{pid}.json").read_text())
+                a = frames(Scene.from_dict(d), L, 3.0, t0=0.0)
+                b = frames(Scene.from_dict(d), L, 3.0, t0=1000.0)
+
+                off = sum(max(abs(u - v) for u, v in zip(p, q)) > 0.02
+                          for (_, x), (_, y) in zip(a, b) for p, q in zip(x, y))
+                self.assertLess(off / (len(a) * L.n), 0.01)   # the same show (a spark on a float edge aside)
+                c2 = frames(Scene.from_dict(d), L, 3.0, t0=1001.25)   # off the bar: keep the beat phase
+                self.assertTrue(any(max(max(x) for x in c) > 0.3 for _, c in c2))
+
+    def test_no_white_flash_when_it_comes_on_mid_drop(self):
+        L = owner()
+        seq = frames(scene("build_drop", start_bar=24), L, 1.5)
+        self.assertFalse(any(all(min(c[i]) > 0.95 for i in range(L.n)) for _, c in seq))
+
+    def test_start_bar_counts_within_the_loop(self):
+        L = owner()
+        a = frames(scene("build_drop", loop_bars="16", start_bar=20), L, 2.0, fps=10)
+        b = frames(scene("build_drop", loop_bars="16", start_bar=4), L, 2.0, fps=10)
+        self.assertTrue(all(x == y for (_, x), (_, y) in zip(a, b)))
+
+    def test_cheer_keeps_its_white_frames_at_every_frame_rate(self):
+        L = owner()
+        for fps in (20, 15, 12):
+            with self.subTest(fps=fps):
+                seq = frames(scene("stadium_wave", celebrate=True, use_scores=False), L, 6.0, fps=fps)
+                whites = sum(all(min(c[i]) > 0.95 for i in range(L.n)) for t, c in seq)
+                self.assertGreaterEqual(whites, 13)
+                self.assertLessEqual(whites, 15)
+
+
+class AnyTarget(unittest.TestCase):
+    def test_single_chain_targets_never_go_dark_for_a_bar(self):
+        cases = [("flat", flat(), None)]
+        if OWNER.exists():
+            cases += [("eaves", owner(), "Eaves"), ("porch", owner(), "Porch")]
+        for name, L, target in cases:
+            with self.subTest(target=name):
+                sc = Scene.from_dict({"layers": [{"effect": "call_response", "params": {"start_bar": 1},
+                                                  "target": target or "all"}]})
+                seq = frames(sc, L, 8.0)
+                for bar in range(4):
+                    lv = max(max(max(x) for x in c) for t, c in seq if bar * 2 + 1.15 <= t < bar * 2 + 2)
+                    self.assertGreater(lv, 0.3, (bar, lv))
+
+    def test_tiny_targets_light(self):
+        L = owner() if OWNER.exists() else flat()
+        for name in NAMES:
+            for idx in ([5], [5, 6]):
+                with self.subTest(effect=name, bulbs=len(idx)):
+                    fx = EFFECTS[name]
+                    P = fx.resolve({"use_scores": False} if "use_scores" in [p.name for p in fx.params] else {})
+                    st, cache, lit = {}, {}, 0
+                    for k in range(160):
+                        t = k / 20
+                        c = fx.fn(t, Ctx(L, idx, t, 0.05 if k else 0.0, 120.0, cache, None, t * 2), P, st)
+                        lit += any(max(c[i]) > 0.05 for i in idx)
+                        self.assertFalse(any(max(c[i]) > 0 for i in range(L.n) if i not in idx))
+                    self.assertGreater(lit, 40, lit)
+
+    def test_odd_clocks(self):
+        Ls = [("flat", flat())] + ([("tip", tipped())] if OWNER.exists() else [])
+        for lname, L in Ls:
+            for name in NAMES:
+                for tname, ts in (("backwards", [5 - k / 20 for k in range(100)]),
+                                  ("big steps", [k * 3.7 for k in range(40)]), ("stalled", [1.0] * 20)):
+                    with self.subTest(layout=lname, effect=name, clock=tname):
+                        fx = EFFECTS[name]
+                        P = fx.resolve({})
+                        st, cache, prev = {}, {}, None
+                        idx = list(range(L.n))
+                        for t in ts:
+                            dt = 0.0 if prev is None else t - prev
+                            prev = t
+                            c = fx.fn(t, Ctx(L, idx, t, dt, 120.0, cache, None, t * 2), P, st)
+                            for px in c:
+                                for v in px:
+                                    self.assertTrue(0.0 <= v <= 1.0, (t, px))
 
 
 if __name__ == "__main__":
