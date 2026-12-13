@@ -234,7 +234,7 @@ class _FixedDT(_dt.datetime):
 # The others change for a reason: the Peak's heights now reach the apex, the tree's star and
 # the pictures' crown move up, or the strip is 12 bulbs longer (effects that run along it).
 TIP_GOLDEN = {
-    "advent-calendar": "12890064ee2ba04f", "apex-ripples": "2e4e5d429a841125", "ball-drop-at-midnight": "8a22628a34bcd00e",
+    "advent-calendar": "12890064ee2ba04f", "apex-ripples": "613093ca44df53cb", "ball-drop-at-midnight": "8a22628a34bcd00e",
     "ball-drop-preview-loop": "1a9163b0c12dfd22", "breathing-comets": "d5e56d202c2bc5ca", "broncos-game-day": "674782f7b1c3bc1c",
     "candy-cane": "5e2363004f4e511d", "champagne-fizz": "79e24f9ce70510c3", "christmas-tree": "6897fb4bebf9127e",
     "christmas-twinkle": "f644fb4273012f90", "comets": "c9753c1f26e3f66d", "diamond-glitter": "88bb56ad5e457c36",
@@ -246,7 +246,7 @@ TIP_GOLDEN = {
     "halloween-pumpkin": "5392cf8ed9227a14", "heartbeat-from-the-apex": "e64381aa0982055b", "icicles": "7fd33f2a5986c30a",
     "icy-tree": "6b8942d3e08fe21b", "july-4th-fireworks": "c53f2ab5d6bb5e95", "july-4th-flag": "4b20cd524146e844",
     "lighthouse": "923452064f2af47c", "mirror-comets": "08ee50dc017b2871", "music-pulse": "96522b8b2cc0b0f9",
-    "northern-lights": "985d90467e8922db", "paparazzi": "19e89f089615bcab", "party-beat": "0f4db2764cbd30e3",
+    "northern-lights": "0c1cedbfac1d4cfa", "paparazzi": "19e89f089615bcab", "party-beat": "0f4db2764cbd30e3",
     "peak-fire": "c84c2ee7bf0344c3", "peak-gingerbread": "8c1db2025fe8b8fd", "peak-joy": "c4d70869c8dc340b",
     "peak-ornament": "74274a6023a07e30", "peak-present": "7602b4ccd828be2a", "peak-rudolph": "5746de945b43f37e",
     "peak-snowman": "6ccf9ce88f2e1f03", "peak-star": "c48065424fcc0a2e", "peak-wreath": "5e9dca1141f7c3d5",

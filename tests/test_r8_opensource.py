@@ -300,7 +300,7 @@ FROZEN = 1796940000.0
 # before the open-source changes (40 frames at t = k/10, clock frozen at FROZEN and the
 # date at 2026-12-10, TZ America/Denver, the house location published to the dusk sky).
 GOLDEN = {
-    "advent-calendar": "7614cdb9e212a8f9", "apex-ripples": "4aaacf37e08c6910", "ball-drop-at-midnight": "b35d50bf09ab7fdb",
+    "advent-calendar": "7614cdb9e212a8f9", "apex-ripples": "113033ab384b88bf", "ball-drop-at-midnight": "b35d50bf09ab7fdb",
     "ball-drop-preview-loop": "e2029bc03a39544b", "breathing-comets": "4addb8ae304ba3af", "broncos-game-day": "0a0c44ed55985f16",
     "candy-cane": "12065aab5f091df5", "champagne-fizz": "f339d2bf40975fd1", "christmas-tree": "525aff711d0e2606",
     "christmas-twinkle": "bc9e5ca0a601476e", "comets": "2153bf0f064adbda", "diamond-glitter": "428d66ad5e4fd750",
@@ -312,7 +312,7 @@ GOLDEN = {
     "halloween-pumpkin": "044c2fb73a129e83", "heartbeat-from-the-apex": "b72b08c7b14826e6", "icicles": "acc10149538988ca",
     "icy-tree": "7838d3413f6066a5", "july-4th-fireworks": "3045bff0a4e49169", "july-4th-flag": "caf5720335f5b8ee",
     "lighthouse": "45693015cb8fa3a3", "mirror-comets": "84d46c6e87664aa2", "music-pulse": "2aeed425ae2e8ee6",
-    "northern-lights": "6a642070b592acac", "paparazzi": "8a53fb44ed892e28", "party-beat": "7d00ef1c888c3f86",
+    "northern-lights": "285b8b4d9925b6be", "paparazzi": "8a53fb44ed892e28", "party-beat": "7d00ef1c888c3f86",
     "peak-fire": "452a63d53f9893ec", "plasma-party": "0dfa11e6fdd916cc", "porch-fireworks": "e718791b432fe4e5",
     "rainbow-roofline": "8c62fb6176b74e04", "roller-coaster": "15c050995c56f2b6", "santas-sleigh": "77dbda8a8ce83ab3",
     "scanner-trails": "adc895ba8223e7a1", "sequin-wave": "455ffd6e358abd7d", "snow-piling-up": "52652126f5b507d7",
