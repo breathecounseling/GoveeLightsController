@@ -263,6 +263,10 @@ TIP_GOLDEN = {
     "tree-lighting-ceremony": "1b38620ed1d6b148", "twin-coasters": "60157576150ea074", "valentines-glow": "f8ee23465f1c6886",
     "valentines-hearts": "00fe0db6867c034b", "warm-white": "e253164cd9245bb6", "winter-elegance": "4255ee8d325042c5",
     "winter-sparkle": "4256ee9c4b9c1025",
+    # r16 party-gameday
+    "broncos-call-and-response": "44e01dd652167efb", "broncos-stadium-wave": "5c232652c48a58ab",
+    "broncos-tug-of-war": "8555c3799919284d", "build-and-drop": "2aa539c12843a635",
+    "call-and-response": "e7bad31e790f7440", "new-years-build-and-drop": "962f5805ae8c0713",
 }
 TIP_SAME = {"apex-ripples", "candy-cane", "champagne-fizz", "christmas-twinkle", "comets",
     "falling-waves", "festive-glitter", "fill-the-peak", "glitter-ball", "golden-shimmer",
@@ -273,7 +277,9 @@ TIP_SAME = {"apex-ripples", "candy-cane", "champagne-fizz", "christmas-twinkle",
     "summer-evening", "summer-fireflies", "text-give-thanks-letters", "text-go-broncos-letters", "text-happy-new-year-letters",
     "text-merry-christmas-letters", "text-scoreboard-letters", "text-give-thanks", "text-go-broncos",
     "text-happy-new-year", "text-merry-christmas", "text-scoreboard", "text-touchdown",
-    "warm-white", "winter-elegance", "winter-sparkle"}
+    "warm-white", "winter-elegance", "winter-sparkle",
+    # r16 party-gameday
+    "broncos-tug-of-war"}
 
 
 @unittest.skipUnless(HAS_OWNER, "the owner's layout is not in this copy")

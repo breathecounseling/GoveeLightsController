@@ -325,6 +325,10 @@ GOLDEN = {
     "text-merry-christmas": "510a6d043224f7d1", "text-scoreboard": "f6f797b64ad363bf", "text-touchdown": "9be67f4dd801c038",
     "twin-coasters": "40681a32a8acca37", "valentines-glow": "b6c6d3c5da65ad2f", "valentines-hearts": "1c29a5ee5f000e5d",
     "warm-white": "e1ba6a0b3f40d0a7", "winter-elegance": "34c6cbd5c3efbb07", "winter-sparkle": "1f2989c4db1a7dd2",
+    # r16 party-gameday
+    "broncos-call-and-response": "6b81f53bc18cd501", "broncos-stadium-wave": "8f5109bc977a6d62",
+    "broncos-tug-of-war": "0701a4faf28df223", "build-and-drop": "b77c7951458d7874",
+    "call-and-response": "ce03136ae55926dc", "new-years-build-and-drop": "7106c1432cce8ea9",
 }
 
 
