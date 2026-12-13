@@ -21,8 +21,8 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .color import (BLACK, Color, clamp, fbm2, hash01, hex_to_rgb, hsv, lerp, mix_light, palette,
-                    palette_vivid, scale)
+from .color import (BLACK, Color, clamp, fbm2, from_light, hash01, hex_to_rgb, hsv, lerp, light_gamma,
+                    mix_light, palette, palette_vivid, scale)
 from .layout import Pixel
 from . import bignum
 
@@ -205,16 +205,19 @@ def comet(t, p, P):
     lead = period - d                     # how far the head still is from reaching this bulb
     if lead < 1.0 and period > P["tail"] + 1.0:
         # the bulb the head is about to reach brightens as the head glides onto it (the
-        # head sits between two bulbs most of the time), so it never pops on bulb by bulb
-        return lerp(P["background"], P["color"], 1.0 - lead)
-    if d >= P["tail"]:
-        return P["background"]
+        # head sits between two bulbs most of the time), so it never pops on bulb by bulb;
+        # it ramps in light, as the eye sees it, not in value (which gamma would squash)
+        return lerp(P["background"], P["color"], from_light(1.0 - lead))
     # a fast head covers more than a bulb between two frames (20 fps): it is drawn as a
     # short streak over that distance, so it slides instead of hopping 2-3 bulbs a frame
-    hl = max(0.5, min(P["tail"] * 0.3, abs(v) * 0.05))
+    hl = min(P["tail"] * 0.3, abs(v) * 0.05)
     if d <= hl:
         return P["color"]
-    f = 1.0 - d / P["tail"]
+    # the tail is measured from the end of that streak, so a bulb leaving the streak
+    # carries on from full colour instead of dropping to the tail's brightness
+    f = 1.0 - (d - hl) / P["tail"]
+    if f <= 0.0:
+        return P["background"]
     c = lerp(P["tail_color"], P["color"], f ** 3)
     return lerp(P["background"], c, f * f)
 
@@ -390,10 +393,11 @@ def rainbow(t, p, P):
     Param("colors", "colors", ["#ff3000", "#ff00a0", "#4000ff"]),
     Param("length", "number", 80, "Gradient length (bulbs)", 2, 2000, 1),
     P_speed(2), P_axis(),
-    Param("mix", "choice", "vivid", "Blend", options=["vivid", "straight"],
-          help="vivid: the colours in between go round the colour wheel and stay as rich as the "
-               "ends (blue to orange passes through magenta and red); straight: an even mix, "
-               "which turns greyish and dim between opposite colours"),
+    Param("mix", "choice", "vivid", "Colours in between", options=["vivid", "straight"],
+          help="vivid: between two rich colours the blend goes round the colour wheel and stays "
+               "as rich and bright as the ends (red to blue passes through bright magenta); whites, "
+               "pastels and opposite colours blend as light, so nothing new appears. straight: "
+               "an even mix, which dims between distant colours"),
 ], "Smooth blend through colours, slowly drifting.")
 def gradient(t, p, P):
     s, _ = coord(p, P["axis"])
@@ -451,7 +455,9 @@ def scanner(t, p, P):
         sc = min(span, max(0.0, s))
         dd = min((D - sc) % per, (D - (per - sc)) % per)
         if D >= sc:                                     # (not before the eye first got here)
-            g = 0.75 * math.exp(-dd / (P["speed"] * tr))
+            # the glow's LIGHT fades by e every `trail` seconds (as the eye sees
+            # it; fading the value would look gone in a third of the time at gamma 2.8)
+            g = 0.75 * math.exp(-dd / (P["speed"] * tr * light_gamma()))
             if g > v:
                 v = g
     return lerp(P["background"], P["color"], v)
@@ -866,14 +872,14 @@ def snowfall(t, p, P):
             best = e
     if best <= 0.0:
         return BLACK
-    return scale(P["color"], best ** (1 / 2.8))
+    return scale(P["color"], from_light(best))
 
 
 @effect("rain", "Rain", [
     Param("color", "color", "#4080ff"),
     Param("density", "number", 1.5, "Drops", 0.1, 6, 0.1),
     Param("seed", "int", 15, "Seed", 0, 9999, 1),
-], "Quick blue drops streaking down and spattering.")
+], "Quick blue drops streaking down, each with a short trail of light.")
 def rain(t, p, P):
     # drops fall down one-bulb columns at RAIN_FALL units/s, each a bright head with a
     # short streak fading above it, so the eye reads them as falling, not blinking
@@ -900,21 +906,22 @@ def rain(t, p, P):
             best = e
     if best <= 0.0:
         return BLACK
-    return scale(P["color"], min(1.0, best) ** (1 / 2.8))
+    return scale(P["color"], from_light(min(1.0, best)))
 
 
 LIGHTNING_LEN = 1.2            # longest strike, flickers and afterglow included (s)
+LIGHTNING_HOLD = 0.05          # each flicker holds its peak this long: one 20 fps frame always shows it
 
 
 def _strike(k: int, seed: int) -> tuple:
     """Strike k: (start offset 0..1 of its slot, centre 0..1 across the house, half-width,
-    [(time, amplitude)] of its flickers). Two to four flickers, the strongest not always first."""
+    [(time, light 0..1)] of its flickers). Two to four flickers, the strongest not always first."""
     n = 2 + int(hash01(k, seed, 3) * 3)
     at, flick = 0.0, []
     for j in range(n):
-        amp = 0.45 + 0.55 * hash01(k, seed, 10 + j)
+        amp = 0.2 + 0.8 * hash01(k, seed, 10 + j)
         flick.append((at, 1.0 if j == int(hash01(k, seed, 4) * n) else amp))
-        at += 0.06 + 0.16 * hash01(k, seed, 20 + j)
+        at += 0.08 + 0.16 * hash01(k, seed, 20 + j)
     return (hash01(k, seed) * 0.6, hash01(k, seed, 1), 0.12 + 0.22 * hash01(k, seed, 2), flick)
 
 
@@ -926,7 +933,8 @@ def _strike(k: int, seed: int) -> tuple:
 def lightning(t, p, P):
     # one strike per `interval` slot, at a random moment in it; it lights a stretch of the
     # house left to right (the same stretch on every run, as a real flash lights the whole
-    # wall at once): brightest along the bolt, a cooler sheet glow fading out either side
+    # wall at once): brightest along the bolt, a cooler sheet glow fading out either side.
+    # Worked out in light (what the eye sees), then turned into the effect's value.
     iv, seed = P["interval"], P["seed"]
     k = math.floor(t / iv)
     v = 0.0
@@ -937,14 +945,18 @@ def lightning(t, p, P):
             continue
         e = 0.0
         for at, amp in flick:
-            if age >= at:
-                e = max(e, amp * math.exp(-(age - at) / 0.06))
-        e = max(e, 0.12 * math.exp(-age / 0.45))          # the sky stays faintly lit a moment
+            a = age - at
+            if a >= 0:
+                # held for a frame, so every flicker shows at its own strength whatever
+                # the frame timing, then a quick fade
+                e = max(e, amp if a < LIGHTNING_HOLD else amp * math.exp(-(a - LIGHTNING_HOLD) / 0.05))
+        e = max(e, 0.02 * math.exp(-age / 0.4))           # the sky stays faintly lit a moment
         dx = (p.nx - centre) / half
         w = math.exp(-dx * dx * 1.6)
-        v = max(v, e * (0.08 + 0.92 * w))
-    if v <= 0.004:
+        v = max(v, e * (0.004 + 0.996 * w))
+    if v <= 1e-5:
         return BLACK
+    v = from_light(v)
     c = P["color"]
     # the bolt is white-hot; the sheet glow round it keeps the colour, a little deeper
     return lerp(scale(c, v * 0.8), (v, v, v), min(1.0, v * v))

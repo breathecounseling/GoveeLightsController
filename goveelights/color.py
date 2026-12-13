@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import colorsys
 import math
+import threading
+from contextlib import contextmanager
 
 Color = tuple[float, float, float]
 BLACK: Color = (0.0, 0.0, 0.0)
@@ -39,19 +41,51 @@ def luminance(c: Color) -> float:
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 
 
-GAMMA = 2.8                    # what the boxes apply (config "gamma"); used to mix light
+GAMMA = 2.8
+"""The output gamma the effects are tuned for: the house runs the engine's "gamma" at 2.8
+(the top of the app's slider). Effects that mix or fade "as light" (mix_light, from_light)
+use light_gamma(): the engine renders each frame under its live gamma (output_gamma), so
+at gamma 1 (the config default, boxes driven linearly) a light mix is a plain mix and a
+red-green fade gets no yellow flash. Previews, tests and hashes render at GAMMA."""
+
+_OUT = threading.local()
 
 
-def mix_light(a: Color, b: Color, f: float, gamma: float = GAMMA) -> Color:
+def light_gamma() -> float:
+    """The gamma the bulbs' light follows for the frame being rendered (see GAMMA)."""
+    return getattr(_OUT, "g", GAMMA)
+
+
+@contextmanager
+def output_gamma(g: float):
+    """Render under this output gamma (this thread only; the previous one comes back)."""
+    prev = getattr(_OUT, "g", None)
+    _OUT.g = max(0.5, float(g))
+    try:
+        yield
+    finally:
+        if prev is None:
+            del _OUT.g
+        else:
+            _OUT.g = prev
+
+
+def from_light(x: float) -> float:
+    """The effect value (0..1) that makes a bulb give this share of its full light."""
+    return x ** (1.0 / light_gamma()) if x > 0 else 0.0
+
+
+def mix_light(a: Color, b: Color, f: float, gamma: float | None = None) -> Color:
     """Crossfade a -> b as the bulb's LIGHT mixes (in linear light, then back to the values
-    effects work in). A plain lerp of red and green at f = 0.5 is (0.5, 0.5, 0) which the
-    boxes' gamma 2.8 shows at 14 % brightness: a dim olive flash mid-fade. Mixed as light
-    it is (0.78, 0.78, 0): the fade keeps its brightness."""
+    effects work in). A plain lerp of red and green at f = 0.5 is (0.5, 0.5, 0) which
+    gamma 2.8 shows at 14 % brightness: a dim olive flash mid-fade. Mixed as light it is
+    (0.78, 0.78, 0): the fade keeps its brightness. At gamma 1 it is a plain lerp."""
     if f <= 0:
         return a
     if f >= 1:
         return b
-    g, ig, h = gamma, 1.0 / gamma, 1.0 - f
+    g = light_gamma() if gamma is None else gamma
+    ig, h = 1.0 / g, 1.0 - f
     return ((h * a[0] ** g + f * b[0] ** g) ** ig, (h * a[1] ** g + f * b[1] ** g) ** ig,
             (h * a[2] ** g + f * b[2] ** g) ** ig)
 
@@ -69,24 +103,41 @@ def _hsv_of(c: Color) -> tuple[float, float, float]:
     return r
 
 
+VIVID_SAT = (0.35, 0.6)      # an end less saturated than this mixes as light (eased in between)
+VIVID_TURN = (0.34, 0.42)    # hues further apart than this (of the wheel) mix as light
+
+
+def _ease(x: float, lo: float, hi: float) -> float:
+    """0 at or below lo, 1 at or above hi, smooth in between."""
+    if x <= lo:
+        return 0.0
+    if x >= hi:
+        return 1.0
+    x = (x - lo) / (hi - lo)
+    return x * x * (3 - 2 * x)
+
+
 def mix_vivid(a: Color, b: Color, f: float) -> Color:
     """Blend a -> b along the colour wheel (the shorter way round) with saturation and
-    brightness eased in between, so the colours between two vivid ones stay vivid:
-    blue -> orange passes through magenta and red instead of a dull grey-purple.
-    A grey (or white or black) end takes the other end's hue, so a colour fading to
-    white or black keeps its own hue on the way."""
+    brightness eased in between, so the colours between two rich ones stay rich: red ->
+    blue passes through bright magenta instead of a dim purple. Only for rich colours less
+    than a third of the wheel apart: whites, pastels, greys and black (a hue too weak to
+    follow) and near-opposite colours (no clear way round) mix as light (mix_light), so
+    warm white -> ice blue never passes through pink or green."""
     if f <= 0:
         return a
     if f >= 1:
         return b
     ha, sa, va = _hsv_of(a)
     hb, sb, vb = _hsv_of(b)
-    if sa < 1e-3 or va < 1e-3:
-        ha = hb
-    if sb < 1e-3 or vb < 1e-3:
-        hb = ha
     dh = (hb - ha + 0.5) % 1.0 - 0.5
-    return colorsys.hsv_to_rgb((ha + dh * f) % 1.0, sa + (sb - sa) * f, va + (vb - va) * f)
+    w = _ease(min(sa, sb, va * 2.0, vb * 2.0), *VIVID_SAT) * (1.0 - _ease(abs(dh), *VIVID_TURN))
+    if w <= 0.0:
+        return mix_light(a, b, f)
+    c = colorsys.hsv_to_rgb((ha + dh * f) % 1.0, sa + (sb - sa) * f, va + (vb - va) * f)
+    if w >= 1.0:
+        return c
+    return lerp(mix_light(a, b, f), c, w)
 
 
 def palette_vivid(colors: list[Color], f: float, cyclic: bool = True) -> Color:
@@ -118,20 +169,26 @@ def palette(colors: list[Color], f: float, cyclic: bool = True) -> Color:
 
 
 # ---------------------------------------------------------------- noise
-_HASH_MEMO: dict = {}          # the same lattice points / bulb seeds come up every frame
-_HASH_MEMO_MAX = 60_000        # about 13 MB at most; cleared (not evicted) when full
+_HASH_NEW: dict = {}           # the same lattice points / bulb seeds come up every frame
+_HASH_OLD: dict = {}
+_HASH_MEMO_MAX = 30_000        # per generation: about 13 MB at most for both
 
 
 def hash01(*ints: int) -> float:
     """Deterministic hash of integers to [0, 1). Memoised: noise and glints ask for the
-    same few thousand values frame after frame (the value never depends on the memo)."""
-    r = _HASH_MEMO.get(ints)
+    same few thousand values frame after frame (the value never depends on the memo). Two
+    generations: when the newer is full it becomes the older and the old one goes, so
+    values in use carry over and there is no big clear-out (a frame's hitch) or cold start."""
+    global _HASH_NEW, _HASH_OLD
+    r = _HASH_NEW.get(ints)
     if r is not None:
         return r
-    r = _hash01(ints)
-    if len(_HASH_MEMO) >= _HASH_MEMO_MAX:
-        _HASH_MEMO.clear()
-    _HASH_MEMO[ints] = r
+    r = _HASH_OLD.get(ints)
+    if r is None:
+        r = _hash01(ints)
+    if len(_HASH_NEW) >= _HASH_MEMO_MAX:
+        _HASH_OLD, _HASH_NEW = _HASH_NEW, {}
+    _HASH_NEW[ints] = r
     return r
 
 
