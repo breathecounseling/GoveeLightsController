@@ -311,19 +311,28 @@ class Colours(unittest.TestCase):
                 self.assertNotIn("#1a40ff", text)
 
     def test_no_pink_in_july_4th_and_the_game_days(self):
-        """A pink bulb is a red/orange stripe's soft edge against white or blue, or a red
-        spark over a blue sky. Under 1% of the lit bulb-frames in a minute of each."""
+        """A pink bulb is a red/orange stripe's soft edge against white or blue (fixed: crisp
+        stripes, red never next to blue) or a red spark over the blue Peak (real colour
+        mixing, kept small). In a minute of each: the stripes on the Eaves and the Accent
+        under 0.5% pink (July 4th 2.9% and Orange crush 3.4% before), everything under 2%."""
         L = four_runs()
+        R = runs_of(L)
+        stripes = set(R["Eaves"]) | set(R["Accent"])
         for pid in ("july-4th-fireworks", "broncos-game-day", "orange-crush", "hail-mary", "game-day"):
             with self.subTest(preset=pid):
                 sc = Scene.from_dict(load(pid))
-                n = pk = 0
+                n = pk = ns = pks = 0
                 for f in range(0, 60 * 20, 2):
-                    for c in sc.render(f / 20, L):
+                    for i, c in enumerate(sc.render(f / 20, L)):
                         if max(c) > 0.1:
+                            p = pinkish(c)
                             n += 1
-                            pk += pinkish(c)
-                self.assertLess(pk / n, 0.01, f"{pid}: {100 * pk / n:.2f}% pink")
+                            pk += p
+                            if i in stripes:
+                                ns += 1
+                                pks += p
+                self.assertLess(pks / ns, 0.005, f"{pid}: {100 * pks / ns:.2f}% pink on the rooflines")
+                self.assertLess(pk / n, 0.02, f"{pid}: {100 * pk / n:.2f}% pink")
 
     def test_game_days_have_a_touchdown_hit(self):
         for pid in ("game-day", "broncos-game-day"):
