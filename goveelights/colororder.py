@@ -202,7 +202,7 @@ class ColourTest:
         if not self._runs():
             raise ValueError("no runs in the show yet")
         if c.bulbcheck.active:                             # one test on the lights at a time: neither ends the other
-            raise ValueError("The bulb check is using the lights. Tap Done first.")
+            raise ValueError(f"{c.bulbcheck.what()} is using the lights. Tap Done first.")
         with c.lock:
             if c.match_state:                              # Match the runs is an overlay: this ends it
                 c._end_match()

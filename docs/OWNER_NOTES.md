@@ -12,7 +12,8 @@
 * The PC runs on Mountain time (America/Denver); clock-mode presets such as *Ball drop at
   midnight* land at local midnight only if the PC's time zone is right.
 * `layouts/house.json` is this house's geometry and zones (approximate until camera
-  mapped). Re-import after editing it:
+  mapped). Its `landmarks` and `measures` lists name the corners and tape measurements
+  that More → *Map from the street* offers ([MAPPING.md](MAPPING.md)). Re-import after editing it:
   `python -m goveelights layout import layouts/house.json`.
   At start-up, zones added to it since the last import are merged into the config (yours
   and your box names are kept).

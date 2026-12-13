@@ -2,6 +2,11 @@
 wrong colour (More -> Bulb check), keep a per-run list of broken bulbs, and mark
 sections that were re-hung so camera mapping can redo just those.
 
+Map from the street (streetmap.py) uses the same walk in mode "find": one bright bulb the
+owner steps along (+1, +10, -1, -10, or straight to a bulb) onto a corner, with the bulbs
+already marked as landmarks glowing green. It is started with purpose "street" so the app
+and the other tests can say what is on the lights.
+
 The check takes over the lights through Engine.takeover: the scene, shows, playlists and
 the schedule keep running underneath, untouched, and are on the lights again the moment
 the check ends. It ends by itself after IDLE_S without a tap (the phone went in a pocket),
@@ -29,6 +34,8 @@ DONE = (0, 40, 0)                # bulbs already checked: dim green
 TODO = (22, 18, 12)              # not checked yet: dim warm white
 NEAR = (60, 50, 30)              # neighbours of the single bulb being checked
 GAP_B = (255, 140, 0)            # the gap check alternates white and amber
+MARKED = (0, 120, 30)            # Map from the street: bulbs already marked as landmarks
+DEAD_NEAR = (255, 120, 0)        # the marker is on a dead bulb: its two neighbours show where
 GROUP = 10
 MAX_RANGES = 20
 
@@ -93,9 +100,13 @@ class BulbCheck:
         if not st:
             return None
         d = self.ctl.cfg.devices.get(st["mac"], {}) if st["mac"] != "all" else {}
-        v = {"mac": st["mac"], "mode": st["mode"], "name": st["name"],
+        v = {"mac": st["mac"], "mode": st["mode"], "name": st["name"], "purpose": st.get("purpose", "check"),
              "left": max(0, round(st["touched"] + self.IDLE_S - self.clock()))}
-        if st["mode"] in ("groups", "single"):
+        if st["mode"] == "find":
+            walk = self.bulbs(d)
+            k = walk[st["pos"]] if walk else None
+            v.update(bulb=k, step=st["pos"] + 1, steps=len(walk), dead_here=bool(k in dead_bulbs(d)))
+        elif st["mode"] in ("groups", "single"):
             walk = self.bulbs(d)
             dead = dead_bulbs(d)
             if st["mode"] == "groups":
@@ -116,6 +127,11 @@ class BulbCheck:
     @property
     def active(self) -> bool:
         return self.st is not None
+
+    def what(self) -> str:
+        """What is on the lights, for messages: "The bulb check" or "Map from the street"."""
+        st = self.st
+        return "Map from the street" if st and st.get("purpose") == "street" else "The bulb check"
 
     # ------------------------------------------------------------ frames
     def frames(self, t: float = 0.0) -> dict | None:
@@ -145,6 +161,18 @@ class BulbCheck:
             p = st["pos"]
             for j, k in enumerate(walk):
                 fr[k] = WHITE if j == p else NEAR if abs(j - p) <= 4 else DONE if j < p else TODO
+        elif st["mode"] == "find":
+            p = st["pos"]
+            lit = set(st.get("lit") or ())
+            dead = dead_bulbs(d)
+            for k in lit:
+                if 0 <= k < r.count:
+                    fr[k] = MARKED
+            for j, k in enumerate(walk):
+                if j == p:
+                    fr[k] = WHITE
+                elif abs(j - p) <= 2 and k not in lit:
+                    fr[k] = DEAD_NEAR if walk[p] in dead and abs(j - p) == 1 else NEAR
         elif st["mode"] == "gap":
             a, b = st["from"], st["to"]
             for j, k in enumerate(walk):
@@ -182,7 +210,10 @@ class BulbCheck:
             now = self.clock()
             borrowed = fresh and self.ctl._borrowed_lights()   # on only for a colour test: they go off again
             st = self.st if not fresh else {"started": now, "live_before": e.live and not borrowed}
-            st.update(mac=mac, name=name, mode="groups", pos=0, size=GROUP, color="red", touched=now)
+            if not fresh and st.get("purpose", "check") != kw.get("purpose", "check"):
+                raise ValueError(f"{self.what()} is using the lights. Tap Done there first.")
+            st.update(mac=mac, name=name, mode="groups", pos=0, size=GROUP, color="red", touched=now,
+                      purpose=kw.pop("purpose", "check"), lit=list(kw.pop("lit", None) or ()))
             self.st = st
             try:
                 self._set_mode(mode, **kw)
@@ -232,6 +263,11 @@ class BulbCheck:
             else:
                 j = next((j for j, k in enumerate(walk) if k >= int(at)), len(walk) - 1)
             st["mode"], st["pos"] = "single", max(0, min(len(walk) - 1, j))
+        elif mode == "find":
+            walk = self.bulbs(d)
+            at = kw.get("at")
+            j = 0 if at is None else next((j for j, k in enumerate(walk) if k >= int(at)), len(walk) - 1)
+            st["mode"], st["pos"] = "find", max(0, min(len(walk) - 1, j))
         elif mode == "sweep":
             st["mode"] = "sweep"
             st["color"] = kw.get("color") if kw.get("color") in SWEEP else "red"
@@ -251,12 +287,20 @@ class BulbCheck:
             st["touched"] = self.clock()
             d = self.ctl.cfg.devices.get(st["mac"], {})
             walk = self.bulbs(d) if st["mac"] != "all" else []
-            if action in ("next", "back"):
+            if action in ("step", "goto"):
+                if st["mode"] != "find" or not walk:
+                    raise ValueError("that's for Map from the street")
+                if action == "step":
+                    st["pos"] = max(0, min(len(walk) - 1, st["pos"] + int(kw.get("by", 1))))
+                else:
+                    at = int(kw.get("at", 0))
+                    st["pos"] = next((j for j, k in enumerate(walk) if k >= at), len(walk) - 1)
+            elif action in ("next", "back"):
                 step = 1 if action == "next" else -1
                 if st["mode"] == "groups":
                     last = max(0, -(-len(walk) // st["size"]) - 1)
                     st["pos"] = max(0, min(last, st["pos"] + step))
-                elif st["mode"] == "single":
+                elif st["mode"] in ("single", "find"):
                     st["pos"] = max(0, min(len(walk) - 1, st["pos"] + step))
                 elif st["mode"] == "sweep":
                     i = SWEEP_ORDER.index(st["color"]) if st["color"] in SWEEP_ORDER else 0
