@@ -33,7 +33,8 @@ from . import calibrate
 
 class Pixel:
     __slots__ = ("i", "n", "u", "run", "mac", "local", "ri", "rn", "ru", "si",
-                 "x", "y", "sx", "sy", "spanx", "spany", "nx", "ny", "rny", "rnx", "ext", "seq")
+                 "x", "y", "sx", "sy", "spanx", "spany", "nx", "ny", "rny", "rnx", "ext", "seq",
+                 "role")
 
     def __repr__(self):
         return f"Pixel(i={self.i}, run={self.run!r}, local={self.local}, x={self.x:.1f}, y={self.y:.1f})"
@@ -219,7 +220,7 @@ class Layout:
             vis = [k for k in shown if k not in r.dead]
             for ri, local in enumerate(vis):
                 p = Pixel()
-                p.ext = False
+                p.ext, p.role = False, r.role
                 p.run, p.mac, p.local, p.ri, p.rn = r.name, r.mac, local, ri, len(vis)
                 p.si = stable[local]
                 p.ru = ri / max(1, len(vis) - 1)

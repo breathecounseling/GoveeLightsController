@@ -32,7 +32,7 @@ import random
 from .. import geometry as geo
 from ..color import BLACK, hash01, lerp, noise2
 from ..effects import Param, frame_effect
-from ..sparkle import glint
+from ..sparkle import glint, glint_star
 from . import hexcanvas as hx
 
 TAU = 2 * math.pi
@@ -331,10 +331,13 @@ def starry_night(t, ctx, P, st):
         w = noise2(clock * rate * sp + ph, i * 1.618, seed + 11)
         w = _smooth(w * 1.25 - 0.1)
         b = base * (1.0 - depth + depth * w)
-        g = glint(i, clock, 0.025, 0.06, 0.45, seed + 3, 1)[0]      # a rare sharp glitter
-        b = min(1.0, b + g * 0.6) * slv
+        # a rare sharp glitter; now and then one blazes white and lingers (sparkle.glint_star)
+        g, _, hot = glint_star(i, clock, 0.025, 0.06, 0.45, seed + 3, 1)
+        b = min(1.0, b + g * (0.9 if hot else 0.6)) * slv
         ci = 0 if pick < 0.6 or nc == 1 else 1 + int((pick - 0.6) / 0.4 * (nc - 1)) % (nc - 1)
         c = cols[ci]
+        if hot and g > 0.05:
+            c = (c[0] + (1 - c[0]) * g, c[1] + (1 - c[1]) * g, c[2] + (1 - c[2]) * g)
         s = frame[i]
         k = 1.0 - min(1.0, b * 1.3)                                 # the star outshines the sky behind it
         frame[i] = (s[0] * k + c[0] * b, s[1] * k + c[1] * b, s[2] * k + c[2] * b)

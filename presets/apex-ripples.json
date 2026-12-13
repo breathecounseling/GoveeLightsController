@@ -5,33 +5,19 @@
   ],
   "layers": [
     {
-      "effect": "gradient",
-      "params": {
-        "length": 40,
-        "speed": 6
-      },
-      "palette": "Deep sea",
-      "target": [
-        "North wall",
-        "Front eave",
-        "South wall",
-        "Lower roofline"
-      ]
-    },
-    {
       "effect": "solid",
       "params": {
-        "color": "#0828a0"
-      },
-      "target": "Whole front gable"
+        "color": "#061c78"
+      }
     },
     {
       "effect": "ripple",
+      "target": "all",
       "params": {
-        "wavelength": 12,
-        "sharpness": 0.8,
-        "speed": 3,
-        "center_x": 0.47,
+        "wavelength": 7,
+        "sharpness": 1.6,
+        "speed": 4,
+        "center_x": 0.53,
         "center_y": 1,
         "colors": [
           "#e8ffff",
@@ -40,17 +26,7 @@
           "#00e0c0"
         ]
       },
-      "target": "Whole front gable",
-      "blend": "lighten",
-      "fx": [
-        {
-          "type": "glow",
-          "params": {
-            "radius": 1,
-            "amount": 0.5
-          }
-        }
-      ]
+      "blend": "lighten"
     }
   ]
 }
