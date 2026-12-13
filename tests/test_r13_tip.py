@@ -263,6 +263,8 @@ TIP_GOLDEN = {
     "tree-lighting-ceremony": "1b38620ed1d6b148", "twin-coasters": "60157576150ea074", "valentines-glow": "f8ee23465f1c6886",
     "valentines-hearts": "00fe0db6867c034b", "warm-white": "e253164cd9245bb6", "winter-elegance": "4255ee8d325042c5",
     "winter-sparkle": "4256ee9c4b9c1025",
+    # r16 house-relay
+    "fuse-on-warm-white": "939bd77c213ff618", "lit-fuse": "afc392967c508e5c", "peal-of-bells": "3da25d49b31b9016", "poured-christmas": "29bb92a77273bc35", "poured-colour": "153e524499dba06a",
 }
 TIP_SAME = {"apex-ripples", "candy-cane", "champagne-fizz", "christmas-twinkle", "comets",
     "falling-waves", "festive-glitter", "fill-the-peak", "glitter-ball", "golden-shimmer",
