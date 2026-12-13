@@ -1,12 +1,43 @@
 {
   "name": "Hail Mary",
-  "tags": ["Sports", "Game day"],
+  "tags": [
+    "Sports",
+    "Game day"
+  ],
   "layers": [
     {
       "effect": "falling_star",
-      "params": {"every": 2.5, "speed": 16, "tail": 10, "head": "#ffb020", "tail_color": "#ff6000",
-                 "burst_colors": ["#ff4a00", "#ffffff", "#1a40ff"], "burst": 1.4, "sparks": 1.5,
-                 "background": "#000530", "stars": 0.3, "seed": 21}
+      "params": {
+        "every": 2.5,
+        "speed": 16,
+        "tail": 10,
+        "head": "#ffb020",
+        "tail_color": "#ff6000",
+        "burst_colors": [
+          "#ff4a00",
+          "#ffffff",
+          "#2050ff"
+        ],
+        "burst": 1.4,
+        "sparks": 1.5,
+        "background": "#0018a0",
+        "stars": 0.5,
+        "seed": 21
+      }
+    },
+    {
+      "effect": "candy_cane",
+      "target": "Lower roofline",
+      "params": {
+        "colors": [
+          "#c03800",
+          "#1838c0"
+        ],
+        "width": 6,
+        "speed": 1.5,
+        "blend": 0,
+        "crisp": true
+      }
     }
   ]
 }

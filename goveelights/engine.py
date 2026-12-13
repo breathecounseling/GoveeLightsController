@@ -277,6 +277,20 @@ class Engine:
                 self._prev = None
             self.scene = scene
 
+    def frame_lead(self) -> float:
+        """Extra seconds to render the music ahead when the frame-rate governor has slowed
+        the frames down. A beat lands on average half a frame before the frame that shows
+        it, and the Sync offset (audio.OFFSET_MS) was set at the configured rate; at 15 or
+        12 fps that half frame is longer, so the beats would land late by the difference
+        (8 ms at 15 fps, 17 ms at 12 fps, from 20)."""
+        gov = getattr(self, "governor", None)
+        try:
+            cfg = max(1.0, float(self.fps))
+            now = gov.fps_for(cfg) if gov is not None else cfg
+        except Exception:  # noqa: BLE001 - pacing must never stop the lights
+            return 0.0
+        return max(0.0, 0.5 / max(1.0, now) - 0.5 / cfg)
+
     def render(self, t: float, wall: float | None = None) -> list[Color]:
         """The colours at show time t. wall: the wall-clock moment the frame is for (the
         render loop draws a frame a few ms before it goes out); now when not given."""
@@ -285,7 +299,7 @@ class Engine:
             fade_start, fade_s = self._fade_start, self._fade_s
         if wall is None:
             wall = self.wall()
-        audio = self.audio.snapshot(wall) if self.audio is not None else None
+        audio = self.audio.snapshot(wall + self.frame_lead()) if self.audio is not None else None
         if scene is None:
             # Only timed overlays (pad hits, visitor moments) play and expire over black;
             # persistent ones (weather) need a scene under them.

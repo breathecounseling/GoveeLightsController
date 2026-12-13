@@ -8,12 +8,23 @@
     {
       "effect": "music_rows",
       "params": {
-        "colors": ["#ff0060", "#ff7a00", "#ffd400", "#00ff7a", "#00b4ff", "#8a2cff"],
+        "colors": [
+          "#ff0060",
+          "#ff7a00",
+          "#ffd400",
+          "#00ff7a",
+          "#00b4ff",
+          "#8a2cff"
+        ],
         "height": 1.05,
         "decay": 0.3,
         "fall": 0.35,
         "floor": 0.08,
-        "rest": 0.75
+        "rest": 0.75,
+        "ripple": 0.8,
+        "accent": 0.55,
+        "drops": "on",
+        "phrase": 32
       },
       "fx": [
         {

@@ -13,30 +13,27 @@
     },
     {
       "effect": "bursts",
-      "target": ["North wall", "Front eave", "South wall", "Garage", "Garage peak"],
+      "target": [
+        "North wall",
+        "Front eave",
+        "South wall",
+        "Garage",
+        "Garage peak"
+      ],
       "blend": "lighten",
       "params": {
-        "colors": ["#ff0010", "#00ff30", "#1030ff", "#ff00c0", "#ffa000", "#00e0ff"],
+        "colors": [
+          "#ff0010",
+          "#00ff30",
+          "#1030ff",
+          "#ff00c0",
+          "#ffa000",
+          "#00e0ff"
+        ],
         "interval": 0.5,
         "life": 1.0,
         "burst_speed": 30,
         "ring": 7,
-        "seed": 9
-      }
-    },
-    {
-      "effect": "fireworks",
-      "target": "all",
-      "blend": "lighten",
-      "params": {
-        "colors": ["#ff0010", "#00ff30", "#1838ff", "#ff00c0", "#ffa000", "#00e0ff"],
-        "rate": 70,
-        "burst_size": 60,
-        "burst_speed": 34,
-        "trail": 0.08,
-        "crackle": 0.25,
-        "embers": 0.3,
-        "launch_zone": "Lower roofline",
         "seed": 9
       }
     },
@@ -48,6 +45,50 @@
       },
       "blend": "add",
       "opacity": 0.9
+    },
+    {
+      "effect": "house_hit",
+      "blend": "multiply",
+      "target": "all",
+      "params": {
+        "part": "blackout",
+        "cue": "fireworks finale"
+      }
+    },
+    {
+      "effect": "fireworks",
+      "target": "all",
+      "blend": "lighten",
+      "params": {
+        "colors": [
+          "#ff0010",
+          "#00ff30",
+          "#1838ff",
+          "#ff00c0",
+          "#ffa000",
+          "#00e0ff"
+        ],
+        "rate": 70,
+        "burst_size": 60,
+        "burst_speed": 34,
+        "trail": 0.08,
+        "crackle": 0.25,
+        "embers": 0.3,
+        "launch_zone": "Lower roofline",
+        "seed": 9,
+        "finale": 40,
+        "finale_shells": 22,
+        "hush": 1.5
+      }
+    },
+    {
+      "effect": "house_hit",
+      "blend": "add",
+      "target": "all",
+      "params": {
+        "part": "flash",
+        "cue": "fireworks finale"
+      }
     }
   ]
 }

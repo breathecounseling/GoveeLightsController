@@ -11,8 +11,8 @@
       "params": {
         "colors": [
           "#ffffff",
-          "#ff0010",
-          "#ffffff"
+          "#ffffff",
+          "#c8d4ff"
         ],
         "background": "#0a1a90",
         "density": 0.22,
@@ -43,11 +43,13 @@
         "colors": [
           "#ff0010",
           "#ffffff",
-          "#0a2cff"
+          "#0a2cff",
+          "#ffffff"
         ],
         "width": 4,
-        "blend": 0.25,
-        "speed": 0.5
+        "blend": 0,
+        "speed": 0.5,
+        "crisp": true
       }
     },
     {
@@ -61,11 +63,22 @@
         "colors": [
           "#ff0010",
           "#ffffff",
-          "#0a2cff"
+          "#0a2cff",
+          "#ffffff"
         ],
         "width": 4,
-        "blend": 0.25,
-        "speed": 0.5
+        "blend": 0,
+        "speed": 0.5,
+        "crisp": true
+      }
+    },
+    {
+      "effect": "house_hit",
+      "blend": "multiply",
+      "target": "all",
+      "params": {
+        "part": "blackout",
+        "cue": "fireworks finale"
       }
     },
     {
@@ -78,16 +91,28 @@
           "#ffffff",
           "#1838ff",
           "#ff0010",
-          "#4060ff"
+          "#ffffff",
+          "#1838ff"
         ],
         "rate": 40,
-        "burst_size": 60, "burst_speed": 32,
+        "burst_size": 60,
+        "burst_speed": 32,
         "crackle": 0.5,
         "embers": 0.15,
-        "finale": 75,
-        "finale_shells": 18,
+        "finale": 45,
+        "finale_shells": 22,
         "launch_zone": "Porch",
-        "seed": 1776
+        "seed": 1776,
+        "hush": 1.5
+      }
+    },
+    {
+      "effect": "house_hit",
+      "blend": "add",
+      "target": "all",
+      "params": {
+        "part": "flash",
+        "cue": "fireworks finale"
       }
     }
   ]

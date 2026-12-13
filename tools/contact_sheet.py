@@ -4,7 +4,7 @@
     python3 tools/contact_sheet.py --show "Thanksgiving tonight" --out /tmp/thanksgiving
         [--layout layouts/examples/gable-house.json] [--extra-run 100] [--fps 20] [--cols 2]
         [--tip 12] [--tip-flip] [--tip-rows 7,4,1]
-        [--focus Peak --zoom-only --honeycomb --street-aspect] [--labels "a,b,c"]
+        [--focus Peak --zoom-only --honeycomb --street-aspect] [--labels "a,b,c"] [--audio 120]
 
 Each preset is rendered at the real frame rate from t = 0 (effects with memory evolve as
 they would live) and snapshotted at --times seconds. --show renders every cue's preset at
@@ -40,14 +40,18 @@ def with_extra_run(L: Layout, count: int) -> Layout:
     return Layout(runs, L.zone_specs, L.aliases)
 
 
-def frames(what: str, L: Layout, times: list[float], fps: float):
+def frames(what: str, L: Layout, times: list[float], fps: float, audio_bpm: float = 0.0):
+    """Snapshots at `times`; audio_bpm > 0: a made-up song at that tempo plays (as --audio
+    in tools/preview.py: goveelights.audio.synthetic)."""
+    from goveelights.audio import synthetic
     scene = load_scene(what, [])
+    master = {"bpm": audio_bpm} if audio_bpm else None
     want = sorted(times)
     out, k = {}, 0
     total = int(max(want) * fps) + 1
     for f in range(total + 1):
         t = f / fps
-        cols = scene.render(t, L)
+        cols = scene.render(t, L, master, synthetic(t, audio_bpm) if audio_bpm else None)
         while k < len(want) and t >= want[k] - 1e-9:
             out[want[k]] = cols
             k += 1
@@ -139,6 +143,8 @@ def main(argv=None):
     ap.add_argument("--street-aspect", action="store_true",
                     help="draw the close-up with the Peak's true proportions (rows hexcanvas.aspect "
                          "bulb spacings apart, evenly: about 0.66 on this house), not stretched tall")
+    ap.add_argument("--audio", type=float, default=0.0,
+                    help="BPM: play a made-up song at this tempo, as if a phone were listening")
     ap.add_argument("--labels", default="", help="comma-separated captions, one per frame, instead of 'preset · t'")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
@@ -175,7 +181,7 @@ def main(argv=None):
     caps = [c for c in a.labels.split(",")] if a.labels else []
     cells = []
     for label, pid, ts in jobs:
-        for t, cols in frames(pid, L, ts, a.fps):
+        for t, cols in frames(pid, L, ts, a.fps, a.audio):
             zoom = svg(L, cols, box=box, r=4 if a.street_aspect else 7, pos=pos, yex=yz) if box else ""
             whole = "" if (a.zoom_only and box) else svg(L, cols, pos=pos)
             cap = caps[len(cells)] if len(cells) < len(caps) else f"{label} · t={t:g}s"

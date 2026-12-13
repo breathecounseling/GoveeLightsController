@@ -240,7 +240,7 @@ TIP_GOLDEN = {
     "christmas-twinkle": "c9e9b8b992164b14", "comets": "7323c7d1d313276e", "diamond-glitter": "d7d587adcdf79946",
     "dusk-demo": "67b9c39628124cbd", "dusk-to-night": "8d77cfd04e66bcd4", "easter-pastels": "9116479118315288",
     "ember-falls": "e1ec65843cc41dc0", "falling-waves": "51a5f0182aa98bc5", "festive-glitter": "45682c91800ecb0e",
-    "fill-the-peak": "294ecbe6f4b1e82c", "fireworks": "350c00e20ed3d0b6", "gift-wrap": "8001f342e8845cf7",
+    "fill-the-peak": "294ecbe6f4b1e82c", "fireworks": "c3deb6ad40cc6b1e", "gift-wrap": "8001f342e8845cf7",
     "glitter-ball": "655ef72718b2deb4", "golden-shimmer": "f10b106a30cce3c1", "golden-tree": "bcbcfa5fe9a97a4c",
     "grand-finale": "43c110aeebcdf19e", "halloween": "09ef40370370544a", "halloween-haunted": "24104ab0f0133726",
     "halloween-pumpkin": "c284e80289ebf78e", "heartbeat-from-the-apex": "e64381aa0982055b", "icicles": "1f28377035ddf9ab",

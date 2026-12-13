@@ -306,7 +306,7 @@ GOLDEN = {
     "christmas-twinkle": "be037db674f1bdc7", "comets": "7c80c71745c8cba2", "diamond-glitter": "def4c8ac75428c33",
     "dusk-demo": "8092ba8f36d0972a", "dusk-to-night": "71ac91fec4beeaf4", "easter-pastels": "05a26eb1f81312f8",
     "ember-falls": "f3986d59d17a3ebf", "falling-waves": "1f955cb3b44aaeba", "festive-glitter": "d4c0b3aba48408a7",
-    "fill-the-peak": "e39100c20bb25c8b", "fireworks": "83aa641b1b7982aa", "gift-wrap": "07fac9462cc89daa",
+    "fill-the-peak": "e39100c20bb25c8b", "fireworks": "397a9c03f5af5b68", "gift-wrap": "07fac9462cc89daa",
     "glitter-ball": "d1379fd3e4f61c4d", "golden-shimmer": "866c978f5f241539", "golden-tree": "6bd49f8a077a6291",
     "grand-finale": "fd8767520e2af06c", "halloween": "fe292f47285cd2fe", "halloween-haunted": "0686007427be41c5",
     "halloween-pumpkin": "055211255226b218", "heartbeat-from-the-apex": "b72b08c7b14826e6", "icicles": "6ddcd473c0f190ce",

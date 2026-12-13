@@ -56,6 +56,9 @@ class Effect:
     description: str = ""
     group: str = ""            # picker group, e.g. "Scenes", "Physics"
     frame: bool = False        # True: fn(t, ctx, P, state) -> whole frame (effects with memory)
+    # the blend a layer left on "normal" really uses, from its params (None: normal). For
+    # effects that only make sense added or multiplied over the layers below (house_hit).
+    normal_blend: Callable[[dict], str] | None = None
 
     def resolve(self, params: dict | None) -> dict:
         """Merge with defaults, coerce types, convert colours to floats."""
@@ -673,7 +676,8 @@ def glitter(t, p, P):
     base = palette(P["colors"], (s - travel(t, P)) / P["length"])
     z = street.depth(p)
     sw = swell(p.sx, t, P["seed"])               # slow swells of sparkle drift across the house
-    w = 1 - P["shimmer"] + P["shimmer"] * wobble(p.i, t, 0.7, P["seed"])
+    sh = P["shimmer"]
+    w = 1 - sh + sh * wobble(p.i, t, 0.7, P["seed"]) if sh else 1.0    # no shimmer: skip the noise
     # bulbs pointing down (the Accent) wash the porch: fewer, softer, longer glints
     g, star = glint_star_bloom(p, t, P["density"] * SWELL_MAX * (1 - 0.3 * z), P["attack"],
                                P["decay"] * (1 + 0.6 * z), P["seed"], P["bloom"], sw / SWELL_MAX)

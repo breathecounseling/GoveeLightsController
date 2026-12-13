@@ -348,7 +348,14 @@ what is below what). They are plug-ins in `goveelights/effects_ext/`:
   **Sparks & embers:** sparks pour off the apex, slide down the slopes, fall through the air
   and land glowing on the porch line.
 * **Porch fireworks:** shells rise from the porch, burst in the gable and fall with drag and
-  crackle. Includes a finale mode.
+  crackle. Includes a finale mode; with *Quiet before the finale* the sky clears, the house
+  goes black while the finale's first rockets climb, and every run flashes white on the
+  opening burst and the closing salvo (*Grand finale*, *Fireworks*, *Porch fireworks* and
+  *Fourth of July fireworks* do this).
+* **Whole-house hit (blackout and flash):** every run goes dark for a moment, then flashes
+  together. Two layers: *Blackout* above what should go dark, *Flash* on top (on the
+  Normal blend they multiply and add by themselves); cue them to a timer (the touchdown hit every 30 s in the game-day
+  presets), the fireworks' finales or the music's drops.
   **Snow that piles up:** flakes land on whatever is below them, so the porch and flat eaves
   slowly fill with snow (and melt if you want).
 * **Words on the Peak** (Play → *Words on the Peak*): type a phrase, choose **Single letter**
@@ -497,7 +504,10 @@ microphone hears the music and the house keeps time with it:
   so jitter doesn't reach the lights.
 * **Sync offset** (under Listen, saved): the lights run this far ahead of the music to make
   up for the microphone, a frame of rendering and the Govee controllers (default +70 ms).
-  If the house flashes after the kick, move it right; before the kick, left.
+  If the house flashes after the kick, move it right; before the kick, left. When a heavy
+  preset makes the app drop to 15 or 12 frames a second, it adds the longer half frame by
+  itself (8 or 17 ms), so the beat doesn't drift late. Every run gets the same frame at
+  the same moment, so a beat lands on the Eaves, the Peak, the Tip and the Accent together.
 * The detected tempo becomes the master tempo (the one *Tap tempo* sets; never saved, so
   your own tap tempo comes back after a restart), and every tempo-synced LFO glides onto
   the music's beat, whatever the master Speed.
@@ -508,9 +518,19 @@ microphone hears the music and the house keeps time with it:
   when the screen goes off or you switch apps (battery); tap Listen again to restart.
   Several phones can listen at once: the first one leads until it stops.
 * **Presets:** *Music pulse* (the gable zigzag is a bass meter: rows light from the bottom
-  up on every kick, flash and change colour on the beat, the apex flashes white) and
-  *Party beat* (dots that jump ahead on every beat and turn round every 8 beats). Both keep
-  time with the master tempo when no music is playing. *Plasma party* and *Glitter ball*
+  up on every kick, flash and change colour on the beat, a bright wave runs out along the
+  roofline and the porch on each beat, the whole house flashes white every fourth beat) and
+  *Party beat* (dots that jump ahead on every beat and turn round every 8 beats, while the
+  gaps between them pulse in the beat's colour on every run). Both keep time with the
+  master tempo when no music is playing.
+* **Drops:** both go dark when the music breaks down (the loudness suddenly falls to under
+  half of what it was and stays there for a second and a half) and hit every run with a
+  white flash on the kick that brings the song back to full loudness. Soft kicks inside
+  the breakdown and a song's slow swells don't count; a breakdown that ends without a kick
+  just fades back up. Without music they stage one every 32 beats: the rows climb and the
+  dots race for four beats, the house goes black for a beat, then the hit. *Drops* and
+  *Drop every (beats)* on the layer turn it on or off or change it (new Music rows and
+  Beat chase layers start with drops off). *Plasma party* and *Glitter ball*
   speed up with the loudness and pulse on the beat when music is heard (unchanged
   otherwise).
 * **Make anything dance:** in Create, the ∿ on any slider can follow **Loudness**, **Bass**

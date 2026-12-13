@@ -178,7 +178,8 @@ def _burst(st, P, rng, s):
         parts.append([EMBER, x, y, math.cos(ang) * sp, math.sin(ang) * sp, -0.25 * rng.random(),
                       2.6 + 2.2 * rng.random(), lerp(col, GOLD, 0.6), style, col2, rng.randrange(1 << 30),
                       0, 0, 0, 0, False])
-    parts.append([FLASH, x, y, 0, 0, 0.0, 0.3, lerp(col, (1, 1, 1), 0.35), "burst", None, 0, 0, 0, 0, 0, big])
+    # the glow on the roof keeps the shell's own colour (a whitened red reads pink from the street)
+    parts.append([FLASH, x, y, 0, 0, 0.0, 0.3, col, "burst", None, 0, 0, 0, 0, 0, big])
 
 
 def _finale_plan(rng, n_shells: int) -> list[float]:
@@ -190,6 +191,33 @@ def _finale_plan(rng, n_shells: int) -> list[float]:
         t += max(0.12, 0.55 * (1 - k / body)) * (0.6 + 0.8 * rng.random())
     out += [t + 0.35 + 0.08 * j for j in range(4)]
     return out
+
+
+FW_CUES = "fireworks-cues"           # ctx.cache key (read by music.house_hit)
+RISE_MAX = 1.5                       # s: the longest a shell climbs; the quiet starts with the sky clear
+
+
+def _publish_cues(ctx, st, clock, fin, hush):
+    """Tell the scene's Whole-house hit layers (cue: fireworks finale) about this layer's
+    finale: the quiet before it (from ``hush`` s before until its first burst) and the
+    times of its big bursts (the opening one and the closing salvo)."""
+    hits = st.setdefault("hits", [])
+    for big in st["burst_now"]:
+        if st.pop("fin_open", False) or big:
+            hits.append(clock)
+    del hits[:-6]
+    # the quiet lasts until the finale's opening burst, even when every shell of a short
+    # finale has launched before the first one bursts
+    opening = st.get("fin_open") and clock < st.get("fin_end", -1)
+    if st.get("pending") or opening:
+        start = st["fin_last"] - hush if opening else None   # opened: no quiet now
+        end = clock + 3.0
+    else:
+        start, end = st["fin_last"] + fin - hush, st["fin_last"] + fin + 3.0
+    cues = ctx.cache.setdefault(FW_CUES, {})
+    if len(cues) > 16:
+        cues.clear()
+    cues[id(st)] = {"hush": (start, end) if start is not None else None, "hits": list(hits)}
 
 
 def _substeps(dt) -> tuple[float, int]:
@@ -216,6 +244,7 @@ def _fw_step(st, P, rng, dt, g):
             s[2] = s[12] + (s[14] - s[12]) * e
             if u >= 1.0:
                 _burst(st, P, rng, s)
+                st.setdefault("burst_now", []).append(s[15])
                 continue
             alive.append(s)
             continue
@@ -264,6 +293,10 @@ def _fw_step(st, P, rng, dt, g):
           help="every N seconds a rapid volley of many shells ends in a big salvo; 0 = off"),
     Param("finale_shells", "int", 14, "Finale shells", 6, 40, 1,
           help="shells launched in each finale"),
+    Param("hush", "number", 0, "Quiet before the finale (s)", 0, 10, 0.5,
+          help="no shells burst for this long before each finale, which then opens with a three-shell volley; "
+               "a Whole-house hit layer (cue: fireworks finale) blacks the house out in the quiet "
+               "and flashes it on the opening burst and the closing salvo"),
     Param("launch_zone", "choice", "Porch", "Launch from", options=LAUNCH_ZONES,
           help="bulbs the shells launch from (falls back to the bottom of the target)"),
     Param("seed", "int", 7, "Seed", 0, 9999, 1),
@@ -287,6 +320,7 @@ def fireworks(t, ctx, P, st):
 
     # ---------------------------------------------------------- scheduling
     fin = max(0.0, P["finale"])
+    hush = P["hush"] if fin > 0 else 0.0
     pending = st.setdefault("pending", [])
     if "next" not in st or st["next"] > clock + 120 or st["next"] < clock - 5:
         st["next"] = clock + 0.25
@@ -297,8 +331,12 @@ def fireworks(t, ctx, P, st):
         st["fin_last"] = clock
     elif clock - last_fin >= fin and not pending:
         st["fin_last"] = clock
-        pending[:] = [clock + o for o in _finale_plan(rng, P["finale_shells"])]
+        plan = _finale_plan(rng, P["finale_shells"])
+        if hush > 0:                                 # open with a volley of three
+            plan = [0.0, 0.05, 0.1] + [o + 0.1 for o in plan[1:]]
+        pending[:] = [clock + o for o in plan]
         st["fin_end"] = pending[-1] + 2.2
+        st["fin_open"] = True                        # the next burst opens the finale
     if pending and pending[0] > clock + 60:          # clock jumped back: drop a stale plan
         pending.clear()
         st.pop("fin_end", None)
@@ -310,7 +348,7 @@ def fireworks(t, ctx, P, st):
         while pending and pending[0] <= clock:
             pending.pop(0)
             _launch(st, P, rng, big=len(pending) < 4 and last <= 4)
-    elif not in_finale and clock >= st["next"]:
+    elif not in_finale and clock >= st["next"] and not (hush > 0 and clock >= st["fin_last"] + fin - hush - RISE_MAX):
         _launch(st, P, rng)
         gap = 60.0 / max(0.1, P["rate"])
         st["next"] = clock + gap * (0.35 + 1.3 * rng.random())
@@ -319,8 +357,11 @@ def fireworks(t, ctx, P, st):
 
     # ---------------------------------------------------------- physics (substepped)
     g = P["gravity"]
+    st["burst_now"] = []
     for _ in range(steps):
         _fw_step(st, P, rng, dt, g)
+    if hush > 0:
+        _publish_cues(ctx, st, clock, fin, hush)
     # bound the particle count (keep the newest) so a huge finale can never run away
     if len(st["parts"]) > 900:
         st["parts"] = st["parts"][-900:]
