@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import addrun, calendar_builtin, calibrate, colororder
 from . import evolve as evo
-from . import live, livedata, shows, tonight
+from . import live, livedata, shows, streetmap, tonight
 from . import shows_builtin
 from . import schedule as sched
 from .audio import OFFSET_MS
@@ -1153,7 +1153,7 @@ class Controller:
             if self.map_state:
                 raise ValueError("Camera mapping is using the lights. Finish it first.")
             if self.bulbcheck.active:                  # its takeover owns the boxes (and would hide the colour)
-                raise ValueError("The bulb check is using the lights. Tap Done first.")
+                raise ValueError(f"{self.bulbcheck.what()} is using the lights. Tap Done first.")
             if self.colourtest.active:                 # the same: it owns the boxes
                 raise ValueError("The colour order test is using the lights. Tap Done first.")
             if st is None and (self.interrupt or {}).get("show"):
@@ -1783,12 +1783,15 @@ class Controller:
         measured = shows.fit_mapping(L, points, only, moved=moved)
         geo = shows.merged_geometry(L, measured)
         with self.cfg.lock:
-            for d in self.cfg.devices.values():       # undo steps back this apply only
-                d.pop("geometry_prev", None)
-                d.pop("rehung_prev", None)
+            Controller._undo_reset(self.cfg)                        # undo steps back this apply only
             marks = {m: json.dumps(d["rehung"]) for m, d in self.cfg.devices.items() if "rehung" in d}
             for mac, knots in geo.items():
                 d = self.cfg.devices[mac]
+                r = L.run(mac)
+                seen = streetmap.ranges_of(sorted(p.local for p in r.pixels if p.i in measured)) if r else []
+                d["camera_mapped_prev"] = d.get("camera_mapped")
+                was = streetmap.camera_ranges(d, r)
+                d["camera_mapped"] = streetmap.merge_ranges(was + seen)    # what the camera has seen, for Map from the street
                 d["geometry_prev"] = d.get("geometry", [])
                 d["geometry"] = knots
                 if d.pop("geometry_guess", None):          # measured now, not a placeholder
@@ -1802,7 +1805,20 @@ class Controller:
         self.build_engine()
         return {"mapped": len(measured), "runs": [self.cfg.devices[m].get("name") for m in geo]}
 
+    @staticmethod
+    def _undo_reset(cfg):
+        """Forget the previous map's undo (call with cfg.lock held): one Undo steps back
+        the last map, camera or street."""
+        for d in cfg.devices.values():
+            for k in ("geometry_prev", "rehung_prev", "aspect_prev", "camera_mapped_prev", "geometry_guess_prev"):
+                d.pop(k, None)
+        sm = cfg.data.get(streetmap.KEY)
+        if isinstance(sm, dict):
+            sm.pop("undo", None)
+
     def map_undo(self) -> int:
+        """Undo last (camera or street map): the shapes, re-hung marks, zigzag row gap,
+        camera record and zone edges the last map changed."""
         n = 0
         with self.cfg.lock:
             for d in self.cfg.devices.values():
@@ -1812,9 +1828,162 @@ class Controller:
                         d["geometry_guess"] = True
                 if "rehung_prev" in d:
                     d["rehung"] = d.pop("rehung_prev")
+                if "aspect_prev" in d:
+                    a = d.pop("aspect_prev")
+                    if a is None:
+                        d.pop("aspect", None)
+                    else:
+                        d["aspect"] = a
+                    n = n or 1
+                if "camera_mapped_prev" in d:
+                    c = d.pop("camera_mapped_prev")
+                    if c is None:
+                        d.pop("camera_mapped", None)
+                    else:
+                        d["camera_mapped"] = c
+            sm = self.cfg.data.get(streetmap.KEY)
+            u = sm.pop("undo", None) if isinstance(sm, dict) else None
+            if isinstance(u, dict):
+                if isinstance(u.get("zones"), list):
+                    self.cfg.data["zones"] = u["zones"]
+                if isinstance(u.get("applied"), dict):
+                    sm["applied"] = u["applied"]
+                n = n or 1
             self.cfg.save()
         self.build_engine()
         return n
+
+    # ------------------------------------------------- map from the street
+    def street_view(self) -> dict:
+        """More -> Map from the street: landmarks, marks, measurements, photos, how good the
+        map is and a before / after drawing (see streetmap.py)."""
+        L = self.engine.layout
+        with self.cfg.lock:
+            v = streetmap.view(self.cfg, L)
+        w = self.bulbcheck.view()
+        v["walk"] = w if w and w.get("purpose") == "street" else None
+        v["busy"] = (self.bulbcheck.what() if self.bulbcheck.active and not v["walk"] else
+                     "The colour order test" if self.colourtest.active else None)
+        return v
+
+    def _street_lit(self, mac: str) -> list[int]:
+        m = streetmap.state(self.cfg)["marks"].get(mac) or {}
+        return sorted(int(b) for b in m.values())
+
+    def street_walk(self, action: str, mac: str | None = None, at=None, by=None) -> dict | None:
+        """The marker: start on a run (at a bulb), step it, go to a bulb, stop."""
+        bc = self.bulbcheck
+        if action == "stop":
+            if bc.active and (bc.st or {}).get("purpose") == "street":
+                bc.stop("done")
+            return None
+        if action == "start":
+            if not mac:
+                raise ValueError("pick a run")
+            with self.cfg.lock:
+                lit = self._street_lit(mac)
+            return bc.start(str(mac), "find", at=at, purpose="street", lit=lit)
+        if not bc.active or (bc.st or {}).get("purpose") != "street":
+            raise ValueError("the marker isn't on (it goes off by itself after a few minutes without a tap)")
+        if action == "step":
+            return bc.act("step", by=int(by or 1))
+        if action == "goto":
+            return bc.act("goto", at=int(at or 0))
+        raise ValueError(f"unknown step {action!r}")
+
+    def street_mark(self, landmark: str, bulb=None, clear: bool = False) -> dict:
+        """Mark a landmark at a bulb (default: the bulb the marker is on), or clear it."""
+        L = self.engine.layout
+        st = self.bulbcheck.st if self.bulbcheck.active else None
+        if bulb is None and not clear:
+            v = self.bulbcheck.view()
+            if not v or v.get("purpose") != "street" or v.get("bulb") is None:
+                raise ValueError("light a bulb with the marker first, or type its number")
+            if str(landmark).split("#")[0] != v["mac"]:
+                raise ValueError("that landmark is on another run: walk that run")
+            bulb = v["bulb"]
+        with self.cfg.lock:
+            lm = streetmap.set_mark(self.cfg, L, str(landmark), None if clear else int(bulb))
+            if st is not None and st.get("purpose") == "street" and st.get("mac") == lm["mac"]:
+                st["lit"] = self._street_lit(lm["mac"])
+                st["touched"] = self.bulbcheck.clock()
+        return {"landmark": lm["id"], "name": lm["name"], "bulb": None if clear else int(bulb)}
+
+    def street_measures(self, values: dict) -> list[str]:
+        with self.cfg.lock:
+            return streetmap.set_measures(self.cfg, self.engine.layout, values)
+
+    def street_photo(self, pid: str, w: int, h: int, taps) -> dict | None:
+        with self.cfg.lock:
+            return streetmap.set_photo(self.cfg, pid, w, h, taps, self.engine.layout)
+
+    def street_reset(self, what: str = "marks") -> None:
+        """Clear the marks (and with "all" the tape and photos too); "drawing" starts the
+        landmarks over from the house's current shape."""
+        with self.cfg.lock:
+            sm = streetmap.state(self.cfg)
+            if what in ("marks", "all", "drawing"):
+                sm["marks"] = {}
+            if what == "all":
+                sm["measures"], sm["photos"] = {}, []
+            if what == "drawing":
+                sm["outline"], sm["applied"] = {}, {}
+            self.cfg.save()
+        st = self.bulbcheck.st
+        if st is not None and st.get("purpose") == "street":
+            st["lit"] = []
+
+    def street_apply(self, zones: bool = True) -> dict:
+        """'Use this map': write the fitted shapes (and the zigzag's row gap, and zone edges
+        that follow a moved landmark). Undo last steps back."""
+        L = self.engine.layout
+        with self.cfg.lock:
+            f = streetmap.fit(self.cfg, L)
+            if not any(f["used"][k] for k in ("marks", "measures", "taps")):
+                raise ValueError("mark a landmark, add a measurement or tap a photo first")
+            p = streetmap.plan(self.cfg, L, f)
+            Controller._undo_reset(self.cfg)
+            sm = streetmap.state(self.cfg)
+            undo = {}
+            for mac, knots in p["geometry"].items():
+                d = self.cfg.devices[mac]
+                r = L.run(mac)
+                cr = streetmap.camera_ranges(d, r)
+                if cr and "camera_mapped" not in d:             # keep the record: the shape gets sparse
+                    d["camera_mapped_prev"] = None
+                    d["camera_mapped"] = cr
+                d["geometry_prev"] = d.get("geometry", [])
+                d["geometry"] = knots
+                if d.pop("geometry_guess", None):
+                    d["geometry_guess_prev"] = True
+            a = p["aspect"]
+            if a and a["mac"] in self.cfg.devices and a["new"] != a["old"]:
+                d = self.cfg.devices[a["mac"]]
+                d["aspect_prev"] = d.get("aspect")
+                d["aspect"] = a["new"]
+            moved = []
+            if zones and p["zones"]:
+                undo["zones"] = json.loads(json.dumps(self.cfg.data.get("zones") or []))
+                for mv in p["zones"]:
+                    for z in self.cfg.data.get("zones") or []:
+                        if isinstance(z, dict) and z.get("name") == mv["zone"]:
+                            for pt in z.get("parts") or []:
+                                if isinstance(pt, dict) and pt.get("run") == mv["run"] and \
+                                        int(pt.get(mv["edge"], -1)) == mv["old"]:
+                                    pt[mv["edge"]] = mv["new"]
+                    if mv["zone"] not in moved:
+                        moved.append(mv["zone"])
+            undo["applied"] = dict(sm["applied"])
+            for mac, m in sm["marks"].items():
+                for lid in m:
+                    if lid in f["bulbs"]:
+                        sm["applied"][lid] = f["bulbs"][lid]
+            sm["undo"] = undo
+            self.cfg.save()
+        self.build_engine()
+        log.info("street map applied: %s", ", ".join(L.run(m).name for m in p["geometry"]) or "no shape changes")
+        return {"runs": [L.run(m).name for m in p["geometry"]], "zones": moved,
+                "aspect": a["new"] if a and a["new"] != a["old"] else None}
 
     # ------------------------------------------------------------ WLED
     def add_wled(self, address: str, name: str = "") -> dict:

@@ -424,5 +424,301 @@
     }
    ]
   }
- ]
+ ],
+ "landmarks": [
+  {
+   "run": "Eaves",
+   "bulb": 0,
+   "name": "Eaves: back end of the north wall (bulb 1)"
+  },
+  {
+   "run": "Eaves",
+   "bulb": 30,
+   "name": "Front gable: right (north) foot"
+  },
+  {
+   "run": "Eaves",
+   "bulb": 42,
+   "name": "Front gable: the top"
+  },
+  {
+   "run": "Eaves",
+   "bulb": 53,
+   "name": "Front gable: left (south) foot"
+  },
+  {
+   "run": "Eaves",
+   "bulb": 71,
+   "name": "Front eave: left (south) end, where the south gable starts"
+  },
+  {
+   "run": "Eaves",
+   "bulb": 81,
+   "name": "South gable: the top"
+  },
+  {
+   "run": "Eaves",
+   "bulb": 91,
+   "name": "South gable: back foot"
+  },
+  {
+   "run": "Eaves",
+   "bulb": 92,
+   "name": "Eaves: last lit bulb"
+  },
+  {
+   "run": "Peak",
+   "bulb": 0,
+   "name": "Zigzag bottom row: left (south) end, bulb 1"
+  },
+  {
+   "run": "Peak",
+   "bulb": 26,
+   "name": "Zigzag bottom row: right (north) end"
+  },
+  {
+   "run": "Peak",
+   "bulb": 27,
+   "name": "Zigzag row 2: right end"
+  },
+  {
+   "run": "Peak",
+   "bulb": 49,
+   "name": "Zigzag row 2: left end"
+  },
+  {
+   "run": "Peak",
+   "bulb": 50,
+   "name": "Zigzag row 3: left end"
+  },
+  {
+   "run": "Peak",
+   "bulb": 69,
+   "name": "Zigzag row 3: right end"
+  },
+  {
+   "run": "Peak",
+   "bulb": 70,
+   "name": "Zigzag row 4: right end"
+  },
+  {
+   "run": "Peak",
+   "bulb": 85,
+   "name": "Zigzag row 4: left end"
+  },
+  {
+   "run": "Peak",
+   "bulb": 86,
+   "name": "Zigzag row 5: left end"
+  },
+  {
+   "run": "Peak",
+   "bulb": 97,
+   "name": "Zigzag row 5: right end"
+  },
+  {
+   "run": "Peak",
+   "bulb": 98,
+   "name": "Zigzag top row: right end"
+  },
+  {
+   "run": "Peak",
+   "bulb": 107,
+   "name": "Zigzag top row: left end (last bulb)"
+  },
+  {
+   "run": "Accent",
+   "bulb": 0,
+   "name": "Porch: right (north) corner, bulb 1"
+  },
+  {
+   "run": "Accent",
+   "bulb": 23,
+   "name": "Porch: left (south) end"
+  },
+  {
+   "run": "Accent",
+   "bulb": 24,
+   "name": "Garage: right (north) edge"
+  },
+  {
+   "run": "Accent",
+   "bulb": 40,
+   "name": "Garage: left (south) edge, foot of the garage peak"
+  },
+  {
+   "run": "Accent",
+   "bulb": 49,
+   "name": "Garage peak: the top"
+  },
+  {
+   "run": "Accent",
+   "bulb": 58,
+   "name": "Garage peak: far foot (south-west corner)"
+  },
+  {
+   "run": "Accent",
+   "bulb": 59,
+   "name": "Accent: last lit bulb"
+  }
+ ],
+ "measures": [
+  {
+   "id": "north-wall",
+   "name": "North wall: back end to the front gable's right foot",
+   "kind": "dist",
+   "a": [
+    "Eaves",
+    0
+   ],
+   "b": [
+    "Eaves",
+    30
+   ]
+  },
+  {
+   "id": "gable-width",
+   "name": "Front gable: width, foot to foot",
+   "kind": "dx",
+   "a": [
+    "Eaves",
+    30
+   ],
+   "b": [
+    "Eaves",
+    53
+   ]
+  },
+  {
+   "id": "gable-height",
+   "name": "Front gable: height, feet to the top",
+   "kind": "dy",
+   "a": [
+    "Eaves",
+    30
+   ],
+   "b": [
+    "Eaves",
+    42
+   ]
+  },
+  {
+   "id": "front-eave",
+   "name": "Front eave: gable's left foot to the south end",
+   "kind": "dist",
+   "a": [
+    "Eaves",
+    53
+   ],
+   "b": [
+    "Eaves",
+    71
+   ]
+  },
+  {
+   "id": "south-gable-width",
+   "name": "South gable: width, foot to foot",
+   "kind": "dx",
+   "a": [
+    "Eaves",
+    71
+   ],
+   "b": [
+    "Eaves",
+    91
+   ]
+  },
+  {
+   "id": "south-gable-height",
+   "name": "South gable: height above its feet",
+   "kind": "dy",
+   "a": [
+    "Eaves",
+    71
+   ],
+   "b": [
+    "Eaves",
+    81
+   ]
+  },
+  {
+   "id": "zigzag-height",
+   "name": "Zigzag: bottom row to top row (height)",
+   "kind": "dy",
+   "a": [
+    "Peak",
+    0
+   ],
+   "b": [
+    "Peak",
+    98
+   ]
+  },
+  {
+   "id": "zigzag-width",
+   "name": "Zigzag: bottom row, end to end",
+   "kind": "dist",
+   "a": [
+    "Peak",
+    0
+   ],
+   "b": [
+    "Peak",
+    26
+   ]
+  },
+  {
+   "id": "porch",
+   "name": "Porch: length along the Accent lights",
+   "kind": "dist",
+   "a": [
+    "Accent",
+    0
+   ],
+   "b": [
+    "Accent",
+    23
+   ]
+  },
+  {
+   "id": "garage",
+   "name": "Garage: width",
+   "kind": "dist",
+   "a": [
+    "Accent",
+    24
+   ],
+   "b": [
+    "Accent",
+    40
+   ]
+  },
+  {
+   "id": "garage-peak-height",
+   "name": "Garage peak: height above its feet",
+   "kind": "dy",
+   "a": [
+    "Accent",
+    40
+   ],
+   "b": [
+    "Accent",
+    49
+   ]
+  },
+  {
+   "id": "spacing",
+   "name": "Bulb spacing on the Eaves (centre to centre)",
+   "kind": "pitch",
+   "a": [
+    "Eaves",
+    0
+   ],
+   "b": [
+    "Eaves",
+    0
+   ]
+  }
+ ],
+ "_street_map": "landmarks / measures: what More -> Map from the street asks for on this house (run, the drawing's bulb, 0 = next to the box). From the street the house's left is south."
 }

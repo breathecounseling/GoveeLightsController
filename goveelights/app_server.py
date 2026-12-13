@@ -426,6 +426,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 if path == "/api/colours":            # Match the runs -> Colours look wrong?
                     return self._json({"runs": ctl.colourtest.runs(), "test": ctl.colourtest.view(),
                                        "orders": list(colororder.ORDERS)})
+                if path == "/api/streetmap":          # More -> Map from the street
+                    return self._json(ctl.street_view())
                 if path == "/api/bulbs":              # More -> Bulb check: runs, marked bulbs, the walk
                     return self._json({"runs": ctl.bulbcheck.runs(), "check": ctl.bulbcheck.view(),
                                        "idle_s": ctl.bulbcheck.IDLE_S})
@@ -938,6 +940,23 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                                                     b.get("section") if isinstance(b.get("section"), dict) else None)}
             if a == "map/undo":
                 return {"ok": True, "restored": ctl.map_undo()}
+            if a == "streetmap/walk":                 # Map from the street: the marker (start / step / goto / stop)
+                return {"ok": True, "walk": ctl.street_walk(str(b.get("action", "")), b.get("mac"),
+                                                            b.get("at"), b.get("by"))}
+            if a == "streetmap/mark":                 # this bulb is on that landmark (or clear it)
+                return {"ok": True, **ctl.street_mark(str(b["landmark"]), b.get("bulb"), bool(b.get("clear")))}
+            if a == "streetmap/measures":             # tape readings {id: "24' 6\""}
+                vals = b.get("values") if isinstance(b.get("values"), dict) else {}
+                return {"ok": True, "unreadable": ctl.street_measures(vals)}
+            if a == "streetmap/photo":                # one photo's taps (none: remove it)
+                taps = b.get("taps") if isinstance(b.get("taps"), list) else []
+                return {"ok": True, "photo": ctl.street_photo(str(b.get("id", "photo")), int(b.get("w", 0)),
+                                                              int(b.get("h", 0)), taps)}
+            if a == "streetmap/apply":                # Use this map
+                return {"ok": True, **ctl.street_apply(bool(b.get("zones", True)))}
+            if a == "streetmap/reset":
+                ctl.street_reset(str(b.get("what", "marks")))
+                return {"ok": True}
             if a == "diag/exit":
                 ctl.exit_diag()
                 return {"ok": True}
