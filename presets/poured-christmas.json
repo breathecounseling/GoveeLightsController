@@ -1,0 +1,16 @@
+{
+  "name": "Poured Christmas colours",
+  "tags": ["Holiday", "Christmas"],
+  "layers": [
+    {
+      "effect": "pour",
+      "params": {
+        "colors": ["#ff0a0a", "#fff0e0", "#00c830", "#ffb020"],
+        "interval": 8,
+        "pours_per_cycle": 4,
+        "glint": 0.7
+      },
+      "target": "all"
+    }
+  ]
+}

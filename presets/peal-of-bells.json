@@ -1,0 +1,16 @@
+{
+  "name": "Peal of bells",
+  "tags": ["Holiday", "Christmas"],
+  "layers": [
+    {
+      "effect": "peal",
+      "params": {
+        "colors": ["#fff0c0", "#ffc040", "#ff9020", "#ff6a10", "#ff4a00", "#ff3000"],
+        "glow": 0.38,
+        "bells": "6",
+        "touch": "Short"
+      },
+      "target": "all"
+    }
+  ]
+}

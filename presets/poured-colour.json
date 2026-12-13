@@ -1,0 +1,16 @@
+{
+  "name": "Poured colour",
+  "tags": ["Party"],
+  "layers": [
+    {
+      "effect": "pour",
+      "params": {
+        "colors": ["#ff0090", "#ffa000", "#00d8ff", "#8a20ff"],
+        "interval": 8,
+        "pours_per_cycle": 4,
+        "glint": 0.8
+      },
+      "target": "all"
+    }
+  ]
+}
