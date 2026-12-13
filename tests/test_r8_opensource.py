@@ -363,6 +363,10 @@ GOLDEN = {
     "christmas-meet-at-the-star": "eead8120185ddfc0", "easter-rising-tide": "c58a8291c366cc74", "halloween-power-cut": "f80ff42dcda89774",
     "july-4th-salvo": "f465eb2ed63b558e", "new-years-salvo": "8ab91f3f1dc96233", "st-patricks-rising-tide": "1373bbd63e00f45a",
     "thanksgiving-lamplighter": "980ebc07c1dc15a9", "valentines-meet-at-the-apex": "4ce41ee6ad7ac275",
+    # r16 party-gameday
+    "broncos-call-and-response": "3e765ee45e2464e4", "broncos-stadium-wave": "cc0fabbe2ba51653",
+    "broncos-tug-of-war": "0701a4faf28df223", "build-and-drop": "39d78a3cfc51d09c",
+    "call-and-response": "8314d7a3b8cf657e", "new-years-build-and-drop": "8369ee0d67e7df26",
 }
 
 

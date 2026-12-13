@@ -1,0 +1,19 @@
+{
+  "name": "Broncos stadium wave",
+  "tags": [
+    "Sports",
+    "Game day"
+  ],
+  "layers": [
+    {
+      "effect": "stadium_wave",
+      "params": {
+        "color_a": "#fb4f14",
+        "color_b": "#1040ff",
+        "rest_color": "#1040ff",
+        "start": 3.0
+      },
+      "target": "all"
+    }
+  ]
+}

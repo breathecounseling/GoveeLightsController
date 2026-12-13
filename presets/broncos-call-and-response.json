@@ -1,0 +1,20 @@
+{
+  "name": "Broncos call and response",
+  "tags": [
+    "Sports",
+    "Game day"
+  ],
+  "layers": [
+    {
+      "effect": "call_response",
+      "params": {
+        "color_call": "#fb4f14",
+        "color_answer": "#1040ff",
+        "color_tutti": "#ffffff",
+        "start_bar": 4,
+        "seed": 7
+      },
+      "target": "all"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "name": "New Year's build and drop",
+  "tags": [
+    "Holiday",
+    "New Year",
+    "Party"
+  ],
+  "layers": [
+    {
+      "effect": "build_drop",
+      "params": {
+        "colors": [
+          "#ffb020",
+          "#ffffff",
+          "#ffd060",
+          "#fff0d0"
+        ],
+        "start_bar": 20,
+        "glitter": 0.8,
+        "seed": 31
+      },
+      "target": "all"
+    }
+  ]
+}
