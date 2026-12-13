@@ -20,7 +20,8 @@
           "#30f0a0"
         ],
         "length": 45,
-        "speed": 2
+        "speed": 2,
+        "mix": "straight"
       }
     },
     {
