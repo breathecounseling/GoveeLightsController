@@ -574,5 +574,236 @@ class Presets(unittest.TestCase):
             self.assertLess(ts[int(len(ts) * 0.95)], 0.008, pid)
 
 
+
+# ---------------------------------------------------------------- review fixes
+G = 2.8
+
+
+def out(c):
+    """What the bulb actually puts out (gamma 2.8)."""
+    return max(c) ** G
+
+
+def run_ids(L):
+    runs = {}
+    for p in L.pixels:
+        runs.setdefault("Tip" if getattr(p, "ext", False) else p.run, []).append(p.i)
+    return runs
+
+
+def preset_params(pid):
+    d = json.loads((ROOT / "presets" / f"{pid}.json").read_text(encoding="utf-8"))
+    return d["layers"][0]["effect"], d["layers"][0]["params"]
+
+
+class TimeAndEdits(unittest.TestCase):
+    """Any order of times (a seek, a scrub, the wall clock stepping back) and live edits of
+    the parameters give exactly the frames a fresh render would."""
+
+    def layouts(self):
+        out_ = [stranger()]
+        if HAS_OWNER:
+            out_.append(tipped())
+        return out_
+
+    def test_time_running_backwards(self):
+        for name in EFFECT_NAMES:
+            for L in self.layouts():
+                ts = [0.35 * k for k in range(371, -1, -9)]
+                st = {}
+                back = run(name, L, ts, state=st)
+                for t, f in list(zip(ts, back))[::5]:
+                    self.assertEqual(f, run(name, L, [t])[0], (name, t))
+
+    def test_live_edits_take_effect(self):
+        edits = {"meet_at_apex": [({"seed": 7}, {"seed": 8}), ({"speed": 1.0}, {"speed": 1.4})],
+                 "salvo": [({"cycle": 40}, {"cycle": 20}), ({"seed": 3}, {"seed": 99})],
+                 "power_cut": [({"seed": 13}, {"seed": 77}), ({"cycle": 45}, {"cycle": 60})],
+                 "tide": [({"seed": 5}, {"seed": 6})],
+                 "lamplighter": [({"seed": 11}, {"seed": 5}), ({"pace": 0.7}, {"pace": 0.4})]}
+        for L in self.layouts():
+            for name, pairs in edits.items():
+                for a, b in pairs:
+                    st = {}
+                    run(name, L, [5.0], state=st, **a)
+                    ts = [5.05 + k / 4 for k in range(60)]
+                    warm = run(name, L, ts, state=st, **b)
+                    for t, f in zip(ts, warm):
+                        self.assertEqual(f, run(name, L, [t], **b)[0], (name, a, b, t))
+
+
+@unittest.skipUnless(HAS_OWNER, "the owner's layout is not in this copy")
+class TideFixes(unittest.TestCase):
+    def cycle(self, pid):
+        L = tipped()
+        eff, prm = preset_params(pid)
+        prm = dict(prm, start_at=0)
+        st = {}
+        run(eff, L, [0.0], state=st, **prm)
+        P = EFFECTS[eff].resolve(prm)
+        C = hm._td_cycle(P, st["y_lo"], st["y_hi"], 0)
+        ts = [k * 0.5 for k in range(int(C["length"] * 2))]
+        return L, st, C, ts, run(eff, L, ts, state=st, **prm)
+
+    def test_the_main_roofline_is_lit_most_of_the_cycle(self):
+        for pid in ("st-patricks-rising-tide", "easter-rising-tide"):
+            L, st, C, ts, fr = self.cycle(pid)
+            ee = run_ids(L)["Eaves"]
+            lit = sum(1 for f in fr if sum(1 for i in ee if out(f[i]) > 0.05) >= len(ee) // 4)
+            self.assertGreaterEqual(lit / len(fr), 0.6, pid)
+            # and never the whole house dark for more than a few seconds
+            dark = [all(out(c) < 0.01 for c in f) for f in fr]
+            longest = cur = 0
+            for d in dark:
+                cur = cur + 1 if d else 0
+                longest = max(longest, cur)
+            self.assertLessEqual(longest * 0.5, 8.0, pid)
+
+    def test_the_full_tank_is_the_brightest(self):
+        for pid in ("st-patricks-rising-tide", "easter-rising-tide"):
+            L, st, C, ts, fr = self.cycle(pid)
+            H = hm.house(L, list(range(L.n)))
+            flat = [i for i in H["top"].order if abs(L.pixels[i].y) < 1e-6]
+            k_flip = next(k for k, f in enumerate(fr) if all(out(f[i]) > 0.05 for i in flat))
+            mean = [sum(out(c) for c in f) / len(f) for f in fr]
+            hold = [mean[k] for k, t in enumerate(ts) if C["covered"] + 0.5 <= t <= C["rise_end"] + hm.TD_HOLD]
+            self.assertTrue(hold, pid)
+            self.assertGreaterEqual(min(hold), mean[k_flip], pid)
+            # the Accent (the porch wash) is not near-dark under water
+            acc = run_ids(L)["Accent"]
+            under = [sum(out(fr[k][i]) for i in acc) / len(acc) for k, t in enumerate(ts)
+                     if C["covered"] + 0.5 <= t <= C["rise_end"] + hm.TD_HOLD]
+            self.assertGreater(min(under), 0.18, pid)
+
+    def test_covering_the_apex_flashes_the_house(self):
+        L, st, C, ts, fr = self.cycle("st-patricks-rising-tide")
+        eff, prm = preset_params("st-patricks-rising-tide")
+        ff = run(eff, L, [C["covered"] + k / 12 for k in range(3)], **dict(prm, start_at=0))
+        self.assertTrue(any(sum(1 for c in f if out(c) > 0.6) > L.n * 0.8 for f in ff))
+
+
+@unittest.skipUnless(HAS_OWNER, "the owner's layout is not in this copy")
+class SalvoFixes(unittest.TestCase):
+    P = dict(colors=["#ff0010", "#ffffff", "#0830ff"], start_at=0)
+
+    def test_glitter_sparkles_rather_than_pulses(self):
+        L = tipped()
+        S = hm.sv_schedule(EFFECTS["salvo"].resolve(self.P), 0, 0)
+        ts = frames(S["glitter"], S["dark"] - 0.05)
+        fr = run("salvo", L, ts, **self.P)
+        peak = max(out(c) for f in fr for c in f)
+        self.assertGreater(peak, 0.8)
+        late = [f for t, f in zip(ts, fr) if t > S["glitter"] + 1.0]
+        self.assertTrue(any(out(c) > 0.5 for f in late for c in f))
+        for a, b in zip(fr, fr[1:]):
+            rising = sum(1 for x, y in zip(a, b) if out(y) - out(x) > 0.2)
+            self.assertLess(rising, L.n * 0.2)
+        # the white-out holds at least a tenth of a second (seen at 12 fps)
+        self.assertGreaterEqual(S["glitter"] - S["white"], 0.1)
+
+    def test_clock_finale_before_midnight_with_an_odd_cycle(self):
+        L = owner()
+        P = dict(self.P, clock_finale=True, finale_at="00:00", cycle=70)
+        midnight = time.mktime((2026, 12, 31, 23, 59, 59, 0, 0, -1)) + 1
+        old = hm._now
+        try:
+            whites = []
+            for k in range(-150, 3):
+                hm._now = lambda k=k: midnight + k * 0.5 + 0.01
+                f = run("salvo", L, [1.0], **P)[0]
+                whites.append(all(c == (1.0, 1.0, 1.0) for c in f))
+            first = [k for k in range(1, len(whites)) if whites[k] and not whites[k - 1]]
+            self.assertEqual([(k - 150) * 0.5 for k in first], [-70.0, 0.0])
+        finally:
+            hm._now = old
+
+    def test_lowest_roofline_comets_move_at_one_speed(self):
+        L = owner()
+        idx = list(range(L.n))
+        H = hm.house(L, idx)
+        plan = hm._sv_plan(L, H, idx)
+        p = H["low"]
+        rates = []
+        for k in range(len(p.order) - 1):
+            ds = p.s[k + 1] - p.s[k]
+            dt = abs(plan["arr"][p.order[k + 1]] - plan["arr"][p.order[k]])
+            if ds > 0 and dt > 0:
+                rates.append(ds / dt)
+        self.assertLess(max(rates) / min(rates), 1.05)
+
+
+@unittest.skipUnless(HAS_OWNER, "the owner's layout is not in this copy")
+class ShortEventsAtLowFrameRates(unittest.TestCase):
+    """The frame governor can drop to 12 fps: one-off flashes last at least a tenth of a second."""
+
+    def test_inrush_and_apex_burst_are_seen_at_twelve_fps(self):
+        L = owner()
+        idx = list(range(L.n))
+        H = hm.house(L, idx)
+        zones = hm._pc_zones(L, H, idx)
+        TL = hm.pc_timeline(len(zones), 45.0)
+        warm = (1.0, 0.85, 0.62)
+        for ph in (0.0, 0.021, 0.047, 0.07):
+            fr = run("power_cut", L, frames(TL["relight"] + ph, TL["done"], 12), presence=False, start_at=0)
+            for z in zones:
+                self.assertTrue(any(f[z[0]] == warm for f in fr), ph)
+        P = dict(color_north="#ff0000", color_south="#0000ff", base="#000000", start_at=0)
+        plan = hm._ma_plan(H, idx, EFFECTS["meet_at_apex"].resolve(P))
+        S = hm.ma_schedule(plan["D"][1], plan["D"][-1], plan["far"], EFFECTS["meet_at_apex"].resolve(P))
+        a = S["arrivals"][0]
+        for ph in (0.0, 0.03, 0.06, 0.08):
+            fr = run("meet_at_apex", L, frames(a - 0.3 + ph, a + 0.3, 12), **P)
+            self.assertTrue(any(f[H["crown"][0]] == (1.0, 1.0, 1.0) for f in fr), ph)
+
+
+@unittest.skipUnless(HAS_OWNER, "the owner's layout is not in this copy")
+class LooksOnTheHouse(unittest.TestCase):
+    def test_two_sides_two_colours_after_gamma(self):
+        for pid in ("valentines-meet-at-the-apex", "christmas-meet-at-the-star"):
+            eff, prm = preset_params(pid)
+            P = EFFECTS[eff].resolve(prm)
+            a = [v ** G for v in P["color_north"]]
+            b = [v ** G for v in P["color_south"]]
+            self.assertGreater(max(abs(x - y) for x, y in zip(a, b)), 0.4, pid)
+            self.assertFalse(P["alternate"], pid)
+
+    def test_violet_reads_violet(self):
+        for pid, key in (("halloween-power-cut", None), ("easter-rising-tide", "color_below")):
+            eff, prm = preset_params(pid)
+            P = EFFECTS[eff].resolve(prm)
+            c = P["colors"][1] if key is None else P[key]
+            self.assertGreater(c[0] ** G, 0.2, pid)
+
+    def test_power_cut_gable_and_tip_read(self):
+        L = tipped()
+        runs = run_ids(L)
+        f = run("power_cut", L, [3.0], presence=False, start_at=0)[0]
+        peak = [i for i in runs["Peak"]]
+        self.assertGreater(sum(out(f[i]) for i in peak) / len(peak), 0.2)
+        self.assertGreater(min(out(f[i]) for i in runs["Tip"]), 0.15)
+
+    def test_meet_keeps_the_porch_glowing(self):
+        L = tipped()
+        eff, prm = preset_params("christmas-meet-at-the-star")
+        fr = run(eff, L, [k * 0.5 for k in range(200)], **prm)
+        acc = run_ids(L)["Accent"]
+        lit = sum(1 for f in fr if sum(out(f[i]) for i in acc) / len(acc) > 0.04)
+        self.assertGreater(lit / len(fr), 0.8)
+
+    def test_lamplighter_is_bright(self):
+        L = tipped()
+        f = run("lamplighter", L, [60.0])[0]
+        lit = [out(c) for c in f if out(c) > 0.05]
+        lit.sort()
+        self.assertGreater(lit[len(lit) // 2], 0.45)
+        # the catch: a full white-gold flash as a bulb takes
+        f0 = run("lamplighter", L, [0.05], first_lap=True)[0]
+        self.assertGreater(max(min(c) for c in f0), 0.55)
+
+    def test_names_match_the_tags(self):
+        d = json.loads((ROOT / "presets" / "st-patricks-rising-tide.json").read_text(encoding="utf-8"))
+        self.assertTrue(d["name"].startswith("St. Patrick's"))
+
+
 if __name__ == "__main__":
     unittest.main()

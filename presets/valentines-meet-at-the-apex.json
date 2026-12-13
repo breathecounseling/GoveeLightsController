@@ -9,9 +9,11 @@
       "effect": "meet_at_apex",
       "params": {
         "color_north": "#ff0010",
-        "color_south": "#ff0878",
+        "color_south": "#ff00c8",
         "collision_color": "#ffc0d8",
-        "base": "#180006"
+        "base": "#180006",
+        "alternate": false,
+        "low_glow": "#702038"
       },
       "target": "all"
     }

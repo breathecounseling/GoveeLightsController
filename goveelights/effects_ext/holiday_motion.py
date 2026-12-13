@@ -5,10 +5,11 @@ timing, darkness, saturated colour and white flashes) instead of pictures on the
                   together, race in along the rooflines, climb both sides of the gable
                   (the outline and the ends of the zigzag's rows) and collide at the apex:
                   a white burst, then a shockwave runs back down every route to both ends
-                  with a sparkling wake. The longer route launches earlier, so both pulses
-                  always arrive on the same frame. Launches come faster and faster
-                  (every 6 s easing to every 1.5 s), then six pairs in two seconds, then
-                  four seconds of darkness and it starts again.
+                  with a sparkling wake (the lowest roofline keeps its afterglow, and can
+                  hold a steady glow to wash the porch). The longer route launches
+                  earlier, so both pulses always arrive on the same frame. Launches come
+                  faster and faster (every 6 s easing to every 1.5 s), then six pairs in
+                  two seconds, then four seconds of darkness and it starts again.
     salvo         Synchronised salvo. A choreographed pyro front, not simulated shells:
                   each salvo flashes the zigzag outward from the apex in hexagonal rings,
                   fires the gable outline down from the apex and chases the top roofline
@@ -16,8 +17,9 @@ timing, darkness, saturated colour and white flashes) instead of pictures on the
                   ends and its highest point (the garage peak) flashes last. Salvos come
                   in sets (1, then 2, then 3...) with true darkness between, then the
                   finale: eight salvos a quarter second apart (alternating parts, so no
-                  bulb flashes faster than 3 Hz), a white-out, glitter cooling to gold,
-                  and two seconds of dark. Optionally the white-out lands on a set local
+                  bulb flashes faster than 3 Hz), a white-out, glitter cooling to gold
+                  (every bulb on its own phase, so it sparkles instead of pulsing), and
+                  two seconds of dark. Optionally the white-out lands on a set local
                   time (midnight).
     power_cut     Power cut. Halloween colours (acid green roofline, violet below, embers
                   on the gable, a red Tip) while something unseen wanders the house: the
@@ -27,13 +29,16 @@ timing, darkness, saturated colour and white flashes) instead of pictures on the
                   reverse with an inrush flash and relay clicks.
     tide          Rising tide. The whole house is one tank: a level rises over about
                   three minutes in pours (each pour sloshes the surface and churns the
-                  lowest roofline white) until the apex is covered, holds, drains, and
-                  starts again in the next colours. Bulbs below the surface show the
-                  water colour (darker deeper), a foam line rides the surface, and above
-                  it is dark. The flat eaves flip all at once; the gable and the garage
-                  peak read as gauges.
+                  lowest roofline white) until the apex goes under with a whole-house
+                  flash, holds shimmering, drains, and starts again in the next colours.
+                  Bulbs below the surface show the water colour (a little darker deeper,
+                  evenly bright once the tank is full), a foam line rides the surface, and
+                  above it is dark. The level climbs through bulb heights, not wall: bare
+                  bands between rooflines are closed up, so the main roofline is lit for
+                  most of each tide. The flat eaves flip all at once; the gable and the
+                  garage peak read as gauges.
     lamplighter   Lamplighter (Scenes). An unhurried lamplighter walks the house lighting
-                  each bulb to candlelight with a small white-gold catch, along the
+                  each bulb to bright candlelight with a white-gold catch, along the
                   lower roofline, up the house, both sides of the gable, the north wall,
                   then the zigzag row by row and the apex last. Every bulb burns for a
                   while, gutters (three dips) and goes out, so a lit stretch travels round
@@ -50,8 +55,11 @@ and leftovers are reached by straight-line distance.
 
 All five are @frame_effect generators but pure functions of the layer clock (no state
 needed beyond caches), so any frame can be rendered for any time and the same times give
-the same frames. Colours are pre-gamma (output gamma 2.8): darkness is used on purpose,
-glows sit at 0.3-0.45 and flashes are saturated colour or pure white.
+the same frames, whatever order the times come in (a seek, a scrub, the clock stepping
+back); the caches are keyed by the parameters they depend on, so a live edit takes effect
+at once. Colours are pre-gamma (output gamma 2.8): darkness is used on purpose, standing
+colours sit at 0.6 or more so they read after gamma, flashes are saturated colour or pure
+white, and one-off flashes last at least 0.1 s so they survive the governor's 12 fps.
 """
 from __future__ import annotations
 
@@ -293,6 +301,8 @@ def _route_distances(layout, chains, top, k0, ax, ay):
 MA_TAIL = 9.0
 MA_GLOW = 40.0               # the route keeps a fading afterglow of the pulse this far back
 MA_ROWS = 11.0               # the collision pours down the zigzag at this many rows a second
+MA_BURST = 0.1               # the white burst at the apex (a frame even at 12 fps)
+MA_LOW_AFTER = 2.0           # seconds the lowest roofline glows after the shockwave passes
 
 
 def _ma_plan(H, idx, P) -> dict:
@@ -330,8 +340,12 @@ def _ma_plan(H, idx, P) -> dict:
     # on the zigzag the shockwave pours down row by row from the top
     nrow = len(H["rows"])
     zshock = sorted((float(nrow - 1 - r), i) for r, row in enumerate(H["rows"]) for i in row if i in set(idx))
+    lowset = set(H["low"].order) if H["low"] is not None else set()
+    lowshock = [e for e in shock if e[1] in lowset]
     return {"side": px_side, "sd": {s: [e[0] for e in px_side[s]] for s in px_side}, "D": D,
             "shock": shock, "shock_d": [e[0] for e in shock], "zshock": zshock,
+            "low": [i for i in idx if i in lowset], "lowshock": lowshock,
+            "lowshock_d": [e[0] for e in lowshock],
             "far": max([d[i] for i in idx] or [1.0])}
 
 
@@ -360,11 +374,13 @@ def ma_schedule(D_north: float, D_south: float, far: float, P) -> dict:
 @frame_effect("meet_at_apex", "Meet at the apex", [
     Param("color_north", "color", "#ff1020", "North colour", help="the pulses that come in from the north end"),
     Param("color_south", "color", "#10ff30", "South colour", help="the pulses that come in from the south end"),
-    Param("alternate", "bool", True, "Swap sides every other pair",
-          help="every other pair the two colours trade sides"),
+    Param("alternate", "bool", False, "Swap sides every other pair",
+          help="every other pair the two colours trade sides (off: each colour keeps its end)"),
     Param("collision_color", "color", "#000000", "Collision colour",
           help="the shockwave sent back from the apex; black = the two colours mixed and brightened toward white"),
     Param("base", "color", "#0c0204", "Background", help="what the house shows between pulses (dark reads best)"),
+    Param("low_glow", "color", "#000000", "Lowest roofline glow",
+          help="a steady glow on the lowest roofline (it washes the porch below); black = the background"),
     Param("speed", "number", 1.0, "Speed", 0.3, 3.0, 0.05, help="1 = about 22 bulbs a second"),
     Param("build", "number", 90, "Build-up (s)", 10, 600, 5,
           help="how long the launches take to speed up from every 6 s to every 1.5 s before the finale"),
@@ -397,9 +413,13 @@ def meet_at_apex(t, ctx, P, st):
         coll = lerp(lerp(cn, cs, 0.5), WHITE, 0.35)
         m = max(coll) or 1.0
         coll = _sc(coll, 1.0 / m)
-    base = P["base"] if tau < S["dark_from"] else BLACK
+    lit = tau < S["dark_from"]
+    base = P["base"] if lit else BLACK
     for i in idx:
         frame[i] = base
+    if lit and max(P["low_glow"]) > 0:
+        for i in plan["low"]:
+            frame[i] = _mx(frame[i], P["low_glow"])
     v, vs = S["v"], S["vs"]
     seed = P["seed"]
     crown = H["crown"]
@@ -435,7 +455,7 @@ def meet_at_apex(t, ctx, P, st):
                 else:
                     frame[i] = _mx(frame[i], coll, w)
         # the collision: a white burst at the apex, then the shockwave back out
-        if age < 0.1:
+        if age < MA_BURST:
             for i in crown:
                 frame[i] = WHITE
         r = vs * age - 1.0
@@ -457,17 +477,26 @@ def meet_at_apex(t, ctx, P, st):
                         continue
             if w > 0.01:
                 frame[i] = _mx(frame[i], coll, w)
+        # the lowest roofline keeps an afterglow of the shockwave for a second or two
+        ldl, ls = plan["lowshock_d"], plan["lowshock"]
+        for e in range(bisect.bisect_left(ldl, r - vs * MA_LOW_AFTER), bisect.bisect_left(ldl, r - 2.0)):
+            dd, i = ls[e]
+            w = 0.6 * math.exp(-((r - dd) / vs) / 0.8)
+            if w > 0.01:
+                frame[i] = _mx(frame[i], coll, w)
     return _finish(frame, idx)
 
 
 # ====================================================================== salvo
 SV_DECAY = 0.35
-SV_CORE = 0.05
+SV_CORE = 0.1                # each bulb's white core (seen even at 12 fps)
 SV_RINGS = 25.0              # zigzag rings per second
 SV_TOP = 40.0                # top roofline: bulbs per second outward
 SV_LOW_T = 1.0               # lowest roofline: both ends to its peak in this time
 SV_FIN_GAP = 0.25
-SV_GLINT = 0.4               # glitter slot: one glint per bulb per slot at most
+SV_GLINT = 0.4               # glitter slot: one glint per bulb per slot at most (2.5 Hz)
+SV_GLINT_DECAY = 0.13
+SV_HOLD = 0.3                # the white-to-gold glow holds this long before it fades
 
 
 def _sv_plan(L, H, idx) -> dict:
@@ -490,10 +519,10 @@ def _sv_plan(L, H, idx) -> dict:
             if ks in (0, len(p.order) - 1) or p.y[ks] - min(p.y) < 0.5:
                 ks = min(range(len(p.order)), key=lambda k: abs(p.s[k] - p.length / 2))
             sh = p.s[ks]
+            # one speed for both comets: the end nearer the peak fires later, both arrive together
+            v = max(sh, p.length - sh, 1e-6) / SV_LOW_T
             for k, i in enumerate(p.order):
-                s = p.s[k]
-                f = s / max(1e-6, sh) if s <= sh else (p.length - s) / max(1e-6, p.length - sh)
-                part[i], arr[i] = 2, SV_LOW_T * f
+                part[i], arr[i] = 2, SV_LOW_T - abs(sh - p.s[k]) / v
             continue
         if p is top and k0 is not None:
             s0 = p.s[k0]
@@ -557,13 +586,14 @@ def salvo(t, ctx, P, st):
     if not idx:
         return frame
     H = house(L, idx)
-    sig = showpieces._sig(ctx)
-    if st.get("key") != sig:
-        st["key"] = sig
-        st["plan"] = _sv_plan(L, H, idx)
+    cyc = max(16.0, P["cycle"])
+    key = (showpieces._sig(ctx), cyc, P["seed"])
+    if st.get("key") != key:
+        if st.get("sig") != key[0]:
+            st["plan"] = _sv_plan(L, H, idx)
+        st["key"], st["sig"] = key, key[0]
         st["sched"] = {}
     plan = st["plan"]
-    cyc = max(16.0, P["cycle"])
     clock = ctx.clock + P["start_at"]
     if P["clock_finale"]:
         try:
@@ -572,16 +602,17 @@ def salvo(t, ctx, P, st):
             hh, mm = 0, 0
         lt = _time.localtime(_now())
         sod = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec + (_now() % 1.0)
-        clock = (sod - (hh * 3600 + mm * 60)) + (cyc - 4.55)
+        diff = (sod - (hh * 3600 + mm * 60) + 43200.0) % 86400.0 - 43200.0   # nearest occurrence
+        clock = diff + (cyc - 4.55)
     cn = int(clock // cyc)
     tau = clock - cn * cyc
     sched = st["sched"]
-    if cn not in sched:
-        if len(sched) > 4:
-            sched.clear()
-        sched[cn] = sv_schedule(P, plan["span"], cn)
-        sched[cn - 1] = sched.get(cn - 1) or sv_schedule(P, plan["span"], cn - 1)
-    S = sched[cn]
+    for c in (cn, cn - 1):
+        if c not in sched:
+            if len(sched) > 6:
+                sched.clear()
+            sched[c] = sv_schedule(P, plan["span"], c)
+    S, S_prev = sched[cn], sched[cn - 1]
     cols = P["colors"] or [WHITE]
     K = len(cols)
     gain = P["intensity"]
@@ -593,23 +624,31 @@ def salvo(t, ctx, P, st):
                 frame[i] = _sc(WHITE, gain)
             return frame
         if tau < S["dark"]:
+            # glitter cooling from white to gold: a held glow that fades, and full-brightness
+            # glints, each bulb on its own phase (no more than one per bulb per SV_GLINT)
             age = tau - S["glitter"]
             cool = age / 2.0
             gold = (1.0, 0.62, 0.16)
             basec = lerp(WHITE, gold, min(1.0, cool * 1.6))
-            fade = math.exp(-age / 0.45) * 0.55
-            slot = int((age + 0.2) / SV_GLINT)
-            in_slot = (age + 0.2) - slot * SV_GLINT
-            g = math.exp(-in_slot / 0.09) if in_slot < 0.3 else 0.0
-            pg = 0.55 * (1 - cool)
+            fade = 0.7 if age < SV_HOLD else 0.7 * math.exp(-(age - SV_HOLD) / 0.5)
+            glint = lerp(WHITE, gold, min(1.0, cool * 1.3))
+            pg = 0.25 - 0.13 * cool
+            seed = P["seed"]
+            gl = age - SV_HOLD
+            c0 = _sc(basec, fade * gain)
             for i in idx:
-                c = _sc(basec, fade)
-                if slot >= 1 and hash01(i, slot, cn, P["seed"]) < pg:
-                    c = _mx(c, lerp(WHITE, gold, min(1.0, cool * 1.3)), g)
-                frame[i] = _sc(c, gain)
+                c = c0
+                if gl >= 0:
+                    u = gl - hash01(i, cn, seed, 77) * SV_GLINT
+                    if u >= 0:
+                        slot = int(u / SV_GLINT)
+                        in_slot = u - slot * SV_GLINT
+                        if in_slot < 0.3 and hash01(i, slot, cn, seed) < pg:
+                            c = _mx(c, glint, math.exp(-in_slot / SV_GLINT_DECAY) * gain)
+                frame[i] = c
             return frame
         return frame
-    for (pcn, ss) in ((cn, S), (cn - 1, sched[cn - 1])):
+    for (pcn, ss) in ((cn, S), (cn - 1, S_prev)):
         off = 0.0 if pcn == cn else cyc
         for (t0, m, parts) in ss["events"]:
             age0 = tau + off - t0
@@ -637,6 +676,8 @@ PC_DARK = 2.0
 PC_BEAT = 0.9
 PC_RELIGHT = 4.5
 PC_UNIT = 0.7                # one zone's death: dip, stutters, off
+PC_INRUSH = 0.1              # the warm-white inrush as a zone relights (a frame even at 12 fps)
+PC_CLICK = 0.1
 
 
 def pc_timeline(nz: int, cyc: float) -> dict:
@@ -770,7 +811,7 @@ def _pc_zone_level(z_t: float, rng_list, relight_t: float | None, tau: float) ->
     fluorescent stutters, then off; back on at relight_t with relay-click flicker."""
     if relight_t is not None and tau >= relight_t:
         a = tau - relight_t
-        if a < 0.05:
+        if a < PC_INRUSH:
             return -1.0                               # the inrush frame: warm white
         for c0, c1 in rng_list[1]:
             if c0 <= a < c1:
@@ -790,7 +831,7 @@ def _pc_zone_level(z_t: float, rng_list, relight_t: float | None, tau: float) ->
 
 
 @frame_effect("power_cut", "Power cut", [
-    Param("colors", "colors", ["#00ff29", "#5900ff", "#40ff10", "#ff0010"], "Colours",
+    Param("colors", "colors", ["#00ff29", "#a000ff", "#40ff10", "#ff0010"], "Colours",
           help="roofline, lower roofline and gable, embers, the very top"),
     Param("cycle", "number", 45, "Cycle (s)", 30, 300, 1, help="normal, the failure, darkness, the heartbeat, power back"),
     Param("presence", "bool", True, "Something in the house",
@@ -812,10 +853,11 @@ def power_cut(t, ctx, P, st):
     px = L.pixels
     H = house(L, idx)
     sig = showpieces._sig(ctx)
-    cols = list(P["colors"]) + [(0.0, 1.0, 0.16), (0.35, 0.0, 1.0), (0.25, 1.0, 0.06), (1.0, 0.0, 0.06)][len(P["colors"]):]
+    cols = list(P["colors"]) + [(0.0, 1.0, 0.16), (0.63, 0.0, 1.0), (0.25, 1.0, 0.06), (1.0, 0.0, 0.06)][len(P["colors"]):]
     green, violet, ember, red = cols[:4]
-    if st.get("key") != sig:
-        st["key"] = sig
+    pkey = (sig, P["seed"], P["cycle"])
+    if st.get("key") != pkey:
+        st["key"] = pkey
         zones = _pc_zones(L, H, idx)
         zone_of = {i: zi for zi, z in enumerate(zones) for i in z}
         route = _pc_route(L, H, idx)
@@ -863,8 +905,8 @@ def power_cut(t, ctx, P, st):
             stut = [(cuts[2 * j], cuts[2 * j + 1], rng.uniform(0.45, 1.0)) for j in range(k)]
             clicks = []
             for _ in range(rng.randint(1, 2)):
-                c0 = rng.uniform(0.1, 0.3)
-                clicks.append((c0, c0 + 0.05))
+                c0 = rng.uniform(0.15, 0.35)
+                clicks.append((c0, c0 + PC_CLICK))
             fl[zi] = (stut, clicks)
     # the normal look
     shimmer_t = clock * 2.3
@@ -923,11 +965,11 @@ def power_cut(t, ctx, P, st):
         elif rl == 2:
             e = hash01(i, seed, 17)
             if e < 0.1:
-                c = _sc(ember, 0.55 + 0.4 * math.sin(clock * (0.9 + e * 4) + i))
+                c = _sc(ember, 0.7 + 0.3 * math.sin(clock * (0.9 + e * 4) + i))
             else:
-                c = _sc(violet, 0.42)
+                c = _sc(violet, 0.6)
         else:
-            c = _sc(red, 0.4)
+            c = _sc(red, 0.6)
         lv = zl[zone_of.get(i, 0)]
         if lv < 0:
             frame[i] = inrush
@@ -951,9 +993,32 @@ def power_cut(t, ctx, P, st):
 
 # ====================================================================== rising tide
 TD_HOLD = 20.0
-TD_DRAIN = 60.0
+TD_DRAIN = 35.0
 TD_REST = 3.0
 TD_FOAM = 0.35
+TD_LOW = 0.6                 # the lowest roofline's heights count this much
+TD_GAP = 0.5                 # empty bands of the house (no bulbs) are closed up to this height
+TD_SHADE = 1.5               # depth over which the water darkens...
+TD_FLOOR = 0.7               # ...to this (then no darker)
+TD_FLASH = 0.15              # the house flashes as the apex goes under
+
+
+def _td_heights(ys: dict, low_top: float | None = None) -> dict:
+    """The heights the level climbs through: real heights with every empty band (a gap
+    between neighbouring bulb heights wider than TD_GAP) closed up to TD_GAP, so the level
+    spends its time where there are bulbs, not crossing the bare wall between the porch and
+    the eaves. Up to low_top (the top of the lowest roofline) heights count TD_LOW of their
+    size: the lower roofline is a short gauge, and the main roofline is what the street reads."""
+    hs = sorted(set(ys.values()))
+    mapped, acc = {}, 0.0
+    for k, h in enumerate(hs):
+        if k:
+            g = min(TD_GAP, h - hs[k - 1])
+            if low_top is not None and h <= low_top + 1e-9:
+                g *= TD_LOW
+            acc += g
+        mapped[h] = hs[0] + acc
+    return {i: mapped[y] for i, y in ys.items()}
 
 
 def _td_cycle(P, y_lo: float, y_hi: float, m: int) -> dict:
@@ -962,7 +1027,7 @@ def _td_cycle(P, y_lo: float, y_hi: float, m: int) -> dict:
     pours, t = [], rng.uniform(2.0, 6.0)
     while t < rise - 10.0:
         pours.append([t, rng.uniform(0.6, 1.4), rng.choice((-1, 1)) * rng.uniform(0.6, 1.0)])
-        t += rng.uniform(15.0, 40.0) * (rise / 180.0)
+        t += rng.uniform(10.0, 25.0) * (rise / 180.0)
     if not pours:
         pours.append([2.0, 1.0, 1.0])
     rise_end = rise
@@ -971,8 +1036,27 @@ def _td_cycle(P, y_lo: float, y_hi: float, m: int) -> dict:
     tot = (y_hi - y_lo) + drain * rise_end
     for p in pours:
         p[1] = tot * p[1] / W
-    return {"pours": pours, "rise_end": rise_end, "drain": drain,
-            "length": rise_end + TD_HOLD + TD_DRAIN + TD_REST}
+    C = {"pours": pours, "rise_end": rise_end, "drain": drain,
+         "length": rise_end + TD_HOLD + TD_DRAIN + TD_REST}
+    # the moment the apex goes under: the level first reaches full (it cannot before the last
+    # pour); at the latest the end of the rise
+    C["covered"] = _td_first(lambda tt: _td_level(C, P, y_lo, y_hi, tt)[0] >= y_hi - 0.05,
+                             pours[-1][0], rise_end) if pours else rise_end
+    return C
+
+
+def _td_first(ok, t0: float, t1: float) -> float:
+    """The first time in [t0, t1] (to 0.05 s) when ok(t) holds; t1 if it never does. A coarse
+    half-second scan, then the last half second walked forward."""
+    t = t0
+    while t < t1:
+        if ok(t):
+            u = max(t0, t - 0.5)
+            while u < t and not ok(u):
+                u += 0.05
+            return min(u, t)
+        t += 0.5
+    return t1
 
 
 def _td_level(C, P, y_lo, y_hi, tt: float) -> tuple[float, float]:
@@ -997,7 +1081,7 @@ def _td_level(C, P, y_lo, y_hi, tt: float) -> tuple[float, float]:
     hold_end = re + TD_HOLD
     if tt > hold_end:
         f = _smooth((tt - hold_end) / TD_DRAIN)
-        lvl = lvl + (y_lo - 0.4 - lvl) * f
+        lvl = lvl + (y_lo - lvl) * f
     return lvl, tilt
 
 
@@ -1015,10 +1099,10 @@ def _td_level(C, P, y_lo, y_hi, tt: float) -> tuple[float, float]:
           help="where in the cycle a fresh start begins; -1 = as the surface reaches the long flat eaves"),
     Param("seed", "int", 5, "Seed", 0, 9999, 1),
 ], "The whole house is one tank of liquid. The level rises over about three minutes in pours "
-   "(each one sloshes the surface and churns the lowest roofline white) until the apex is "
-   "covered, holds, drains, and rises again in the next colours. Below the surface: the water "
-   "colour, darker deeper; on it: a foam line with white glints; above it: dark. The flat eaves "
-   "flip all at once and the gable reads like a gauge.", group=GROUP)
+   "(each one sloshes the surface and churns the lowest roofline white) until the apex goes "
+   "under with a flash, holds shimmering, drains, and rises again in the next colours. Below "
+   "the surface: the water colour, a little darker deeper; on it: a foam line with white glints; "
+   "above it: dark. The flat eaves flip all at once and the gable reads like a gauge.", group=GROUP)
 def tide(t, ctx, P, st):
     L = ctx.layout
     n, idx = _idx(ctx)
@@ -1029,14 +1113,18 @@ def tide(t, ctx, P, st):
     H = house(L, idx)
     key = (showpieces._sig(ctx), P["tide_minutes"], P["seed"], P["slosh"], P["start_at"])
     if st.get("key") != key:
-        ys = {i: H["zy"].get(i, px[i].y) for i in idx}
+        raw = {i: H["zy"].get(i, px[i].y) for i in idx}
+        low_top = max((raw[i] for i in H["low"].order if i in raw), default=None) if H["low"] is not None else None
+        ys = _td_heights(raw, low_top)
         y_lo, y_hi = min(ys.values()) - 0.6, max(ys.values()) + 0.2
         top = H["top"]
         if top is not None:
             cnt = {}
-            for y in top.y:
-                cnt[round(y, 2)] = cnt.get(round(y, 2), 0) + 1
-            eaves = max(cnt, key=lambda y: (cnt[y], -y))
+            for i in top.order:
+                if i in ys:
+                    y = round(ys[i], 2)
+                    cnt[y] = cnt.get(y, 0) + 1
+            eaves = max(cnt, key=lambda y: (cnt[y], -y)) if cnt else (y_lo + y_hi) / 2
         else:
             eaves = (y_lo + y_hi) / 2
         st.update(key=key, ys=ys, y_lo=y_lo, y_hi=y_hi, cyc={},
@@ -1044,12 +1132,8 @@ def tide(t, ctx, P, st):
         start = P["start_at"]
         if start < 0:
             C = _td_cycle(P, y_lo, y_hi, 0)
-            tt, start = 0.0, 0.0
-            while tt < C["rise_end"]:
-                if _td_level(C, P, y_lo, y_hi, tt)[0] >= eaves - TD_FOAM:
-                    start = max(0.0, tt - 0.2)
-                    break
-                tt += 0.05
+            tt = _td_first(lambda u: _td_level(C, P, y_lo, y_hi, u)[0] >= eaves - TD_FOAM, 0.0, C["rise_end"])
+            start = max(0.0, tt - 0.2) if tt < C["rise_end"] else 0.0
         st["start"] = start
     ys, y_lo, y_hi = st["ys"], st["y_lo"], st["y_hi"]
     cycs = st["cyc"]
@@ -1074,14 +1158,25 @@ def tide(t, ctx, P, st):
         if 0 <= tt - tk < 1.0:
             churn = max(churn, 1 - (tt - tk))
     low = st["low"]
+    # the fuller the tank, the brighter the water: the climax is the brightest moment
+    fill = min(1.0, max(0.0, (lvl - y_lo) / max(1e-6, y_hi - y_lo)))
+    gain = 0.85 + 0.15 * fill
+    floor = TD_FLOOR + (1.0 - TD_FLOOR) * fill ** 3      # and evenly lit when full
+    cov = C["covered"]
+    flash = 0.0 <= tt - cov < TD_FLASH
+    shimmer = cov + TD_FLASH <= tt < C["rise_end"] + TD_HOLD
+    y_top = y_hi - 0.2
     for i in idx:
         y = ys[i]
         ysurf = lvl + tilt * (px[i].x - ax)
         dy = y - ysurf
         if dy < -TD_FOAM:
-            c = _sc(A, max(0.38, 1.0 + (dy + TD_FOAM) * 0.09))
+            depth = -(dy + TD_FOAM)
+            c = _sc(A, gain * (1.0 - (1.0 - floor) * min(1.0, depth / TD_SHADE)))
             if churn > 0 and i in low and hash01(i, slot, seed, 3) < 0.45 * churn:
                 c = _mx(c, WHITE, churn)
+            elif shimmer and y_top - y < TD_SHADE and hash01(i, slot, seed, 21) > 0.9:
+                c = F
         elif dy <= TD_FOAM:
             c = F
             if hash01(i, slot, seed, 9) > 0.86:
@@ -1089,13 +1184,20 @@ def tide(t, ctx, P, st):
         else:
             c = B
         frame[i] = c
+    if flash:
+        # the apex goes under: the whole house foams white for a moment
+        w = 1.0 - (tt - cov) / TD_FLASH
+        fc = lerp(F, WHITE, 0.6)
+        for i in idx:
+            frame[i] = lerp(fc, WHITE, w)
     return frame
 
 
 # ====================================================================== lamplighter
 LL_REST = 2.0
 LL_GUTTER = 8.0
-LL_FLARE = 0.5
+LL_FLARE = 0.6
+LL_CATCH = 0.1               # the catch: full white-gold for a frame or two
 
 
 def _ll_route(L, H, idx) -> list[list[int]]:
@@ -1194,7 +1296,7 @@ def ll_state(steps_n: int, P) -> dict:
     Param("first_lap", "bool", False, "Start in the dark",
           help="start with every bulb out (off: start part way round, the house already 60% lit)"),
     Param("seed", "int", 11, "Seed", 0, 9999, 1),
-], "An unhurried lamplighter walks the house lighting each bulb to candlelight, with a small "
+], "An unhurried lamplighter walks the house lighting each bulb to bright candlelight, with a "
    "white-gold catch as it takes: along the lower roofline, up both sides of the gable, round "
    "the top roofline, then the zigzag row by row and the apex last, and round again. Every bulb "
    "burns for a while, gutters with three dips and goes out, so the lit stretch slowly travels "
@@ -1206,7 +1308,7 @@ def lamplighter(t, ctx, P, st):
     if not idx:
         return frame
     H = house(L, idx)
-    sig = showpieces._sig(ctx)
+    sig = (showpieces._sig(ctx), P["seed"])
     if st.get("key") != sig:
         steps = _ll_route(L, H, idx)
         step_of, ordn = {}, {}
@@ -1226,7 +1328,7 @@ def lamplighter(t, ctx, P, st):
     seed = P["seed"]
     c1, c2 = P["color"], P["accent_color"]
     deep = (1.0, 0.42, 0.06)
-    flare = (1.0, 0.86, 0.58)
+    flare = (1.0, 0.9, 0.66)
     step_of, ordn, fl = st["step_of"], st["ordn"], st["fl"]
     head = ((T % lap) / pace) if T >= 0 else -1.0
     head_lap = math.floor(T / lap)
@@ -1242,10 +1344,11 @@ def lamplighter(t, ctx, P, st):
         a1, a2, p1, p2 = fl[i]
         w = 0.5 + 0.3 * math.sin(T * a1 + p1) + 0.2 * math.sin(T * a2 + p2)
         base = c2 if ordn[i] % 5 == 4 else c1
-        c = _sc(lerp(base, deep, 0.35 * w), 0.78 * (1 - 0.28 * w))
-        if age < LL_FLARE:
-            f = 1 - age / LL_FLARE
-            c = lerp(c, flare, f)
+        c = _sc(lerp(base, deep, 0.3 * w), 0.97 * (1 - 0.16 * w))
+        if age < LL_CATCH:
+            c = flare
+        elif age < LL_FLARE:
+            c = lerp(c, flare, 1 - (age - LL_CATCH) / (LL_FLARE - LL_CATCH))
         rem = life - age
         if rem < LL_GUTTER:
             g = rem / LL_GUTTER
@@ -1258,5 +1361,5 @@ def lamplighter(t, ctx, P, st):
         f = head - int(head)
         if nxt < len(st["steps"]):
             for i in st["steps"][nxt]:
-                frame[i] = _mx(frame[i], flare, 0.3 * f)
+                frame[i] = _mx(frame[i], flare, 0.6 * f)
     return _finish(frame, idx)
