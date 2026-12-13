@@ -9,7 +9,7 @@ import time
 
 from . import calibrate
 from .audio import AudioState
-from .color import Color
+from .color import Color, output_gamma
 from .layout import Layout
 from .output import Output
 from .scene import Scene, blend
@@ -410,10 +410,12 @@ class Engine:
         tk = self.takeover
         if tk is not None and self._tick_takeover(tk, t0, at):
             return
-        if at is None:
-            cols = self.render(self.now())
-        else:
-            cols = self.render(at - self.t0, self.wall() + (at - t0))
+        # effects that fade or mix "as light" follow the gamma the boxes get (color.GAMMA)
+        with output_gamma(self.gamma):
+            if at is None:
+                cols = self.render(self.now())
+            else:
+                cols = self.render(at - self.t0, self.wall() + (at - t0))
         if self.blackout:
             cols = [(0.0, 0.0, 0.0)] * len(cols)
         elif self.brightness * self.dim != 1.0:

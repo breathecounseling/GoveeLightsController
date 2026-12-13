@@ -27,6 +27,9 @@ location, device ids and login secrets.
   (then *Add by IP* 127.0.0.2 in setup) and `python tools/fake_wled.py`.
 * `python tools/preview.py <preset> --layout layouts/examples/gable-house.json` renders a
   preset to an HTML page so you can see it without lights.
+  `python tools/timestrip.py <preset> --seconds 10 --out /tmp/strip` draws its motion over
+  time as one PNG (a row per frame, drawn as the bulbs light up at gamma 2.8; `--raw` for
+  the effect values): smooth motion is a clean diagonal, stepping a staircase.
 * Keep changes backwards compatible with existing `govee_config.json` files: a new
   setting needs a default in `config.DEFAULTS`, and a changed default must not change an
   existing house (see `goveelights/legacy_defaults.py`).

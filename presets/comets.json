@@ -25,7 +25,14 @@
         "speed": 30,
         "axis": "run"
       },
-      "blend": "lighten"
+      "blend": "lighten",
+      "mod": {
+        "speed": {
+          "shape": "random",
+          "rate": 0.02,
+          "depth": 0.075
+        }
+      }
     },
     {
       "effect": "comet",
@@ -38,7 +45,14 @@
         "speed": 20,
         "axis": "x"
       },
-      "blend": "lighten"
+      "blend": "lighten",
+      "mod": {
+        "speed": {
+          "shape": "random",
+          "rate": 0.015,
+          "depth": 0.05
+        }
+      }
     }
   ],
   "tags": [

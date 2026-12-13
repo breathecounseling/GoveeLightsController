@@ -645,6 +645,7 @@ presets/                    built-in presets (yours go in user_presets/, not in 
 goveelights/web/diag.html   phone page
 tools/fake_govee.py         device simulator (tools/fake_wled.py: a WLED one)
 tools/preview.py            render a preset on a layout to HTML/PNG
+tools/timestrip.py          a preset's motion as one PNG (time down, bulbs across), no browser
 goveelights/legacy_defaults.py  defaults older versions relied on (kept for existing configs)
 goveelights/firstrun.py     first-run setup (straight-line layout, city list)
 docs/                       running as a service, examples
