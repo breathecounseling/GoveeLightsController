@@ -269,7 +269,8 @@ def gate(frame, ctx, P, st):
 
 
 # ------------------------------------------------------------ brightness FX
-from .sparkle import glint, wobble  # noqa: E402
+from .color import hash01  # noqa: E402
+from .sparkle import SWELL_MAX, glint, glint_star, swell, wobble  # noqa: E402
 
 
 @fx("glitter", "Glitter", [
@@ -284,25 +285,39 @@ from .sparkle import glint, wobble  # noqa: E402
 ], "Turns any layer into glitter: dims it, then flashes random bulbs hot white in that bulb's own colour.")
 def glitter_fx(frame, ctx, P, st):
     nb = _neighbours(ctx)
+    px = ctx.layout.pixels
     out = list(frame)
     sp, wh, base, bl = P["sparkle"], P["whiteness"], P["base"], P["bloom"]
+    star_c = (sp[0] + (1 - sp[0]) * 0.7, sp[1] + (1 - sp[1]) * 0.7, sp[2] + (1 - sp[2]) * 0.7)
+    clock, seed = ctx.clock, P["seed"]
+    rate = P["density"] * SWELL_MAX
     own = {}
     for i in ctx.idx:
-        own[i] = glint(i, ctx.clock, P["density"], P["attack"], P["decay"], P["seed"])[0]
+        g, key, hot = glint_star(i, clock, rate, P["attack"], P["decay"], seed)
+        # slow swells of sparkle drift across the house: each glint stays or goes whole
+        if g > 0.0 and hash01(key, i, seed, 63) >= swell(px[i].sx, clock, seed) / SWELL_MAX:
+            g, hot = 0.0, False
+        own[i] = (g, hot)
     for i in ctx.idx:
-        g = own[i]
-        if bl > 0:
-            l, r = nb[i]
-            if l is not None and l in own:
-                g = max(g, own[l] * bl)
-            if r is not None and r in own:
-                g = max(g, own[r] * bl)
+        g, hot = own[i]
+        l, r = nb[i]
+        for j, near in ((l, True), (r, True), (nb[l][0] if l is not None else None, False),
+                        (nb[r][1] if r is not None else None, False)):
+            if j is None or j not in own:
+                continue
+            ng, nh = own[j]
+            if ng <= 0.0 or (not near and not nh):
+                continue
+            k = (max(bl, 0.5) if near else 0.22) if nh else bl
+            if ng * k > g:
+                g, hot = ng * k, nh
         c = frame[i]
         m = max(c) or 0.0
         full = (c[0] / m, c[1] / m, c[2] / m) if m > 0.02 else sp
-        k = wh * g
-        hot = (full[0] + (sp[0] - full[0]) * k, full[1] + (sp[1] - full[1]) * k, full[2] + (sp[2] - full[2]) * k)
-        out[i] = (c[0] * base + hot[0] * g, c[1] * base + hot[1] * g, c[2] * base + hot[2] * g)
+        spark = star_c if hot else sp
+        k = g if hot else wh * g
+        hc = (full[0] + (spark[0] - full[0]) * k, full[1] + (spark[1] - full[1]) * k, full[2] + (spark[2] - full[2]) * k)
+        out[i] = (c[0] * base + hc[0] * g, c[1] * base + hc[1] * g, c[2] * base + hc[2] * g)
     return out
 
 
@@ -346,7 +361,7 @@ LOOKS = {
     "pixelate": "Groups bulbs into chunky blocks of one colour, for a retro look.",
     "invert": "Swaps light and dark (and colours to their opposites). Mostly useful as a mask.",
     "gate": "Turns dim bulbs fully off, leaving only the brightest parts. Cleans up hazy effects.",
-    "glitter": "Dims this layer and makes random bulbs flash hot white in their own colour, like glitter.",
+    "glitter": "Dims this layer and makes random bulbs flash hot in their own colour, like glitter; a few flashes blaze white, and swells of sparkle drift across the house.",
     "shimmer": "Each bulb's brightness gently flickers on its own, like silk or water catching light. Optional bright sheen bands sweep across.",
 }
 for _n, _d in LOOKS.items():

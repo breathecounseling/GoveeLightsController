@@ -19,7 +19,8 @@
         "spacing": 60,
         "flicker": 0.3,
         "speed": 8,
-        "density": 6
+        "density": 6,
+        "axis": "x"
       }
     },
     {

@@ -21,8 +21,10 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .color import (BLACK, Color, clamp, fbm2, hash01, hex_to_rgb, hsv, lerp, palette, scale)
+from .color import (BLACK, Color, clamp, fbm2, hash01, hex_to_rgb, hsv, lerp, noise2, palette, scale)
 from .layout import Pixel
+from .sparkle import STAR_DECAY, envelope
+from . import street
 from . import bignum
 
 
@@ -142,9 +144,13 @@ def P_center():
 
 
 def dist_from_center(p: Pixel, P: dict) -> tuple[float, float, float]:
+    """Offset of a bulb from the effect's centre in the street field (street.py): true
+    proportions, so a ring is round on the house, and a run that points down (the Accent)
+    sits a little further back, so a ring reaches it a moment later."""
     dx = p.sx - P["center_x"] * p.spanx
-    dy = (p.sy - P["center_y"] * p.spany) * 2.0     # unrolled view squashes height
-    return dx, dy, math.hypot(dx, dy)
+    dy = p.sy - P["center_y"] * p.spany
+    z = street.depth(p) * street.DEPTH
+    return dx, dy, math.sqrt(dx * dx + dy * dy + z * z)
 
 
 def P_axis(default="strip"):
@@ -252,9 +258,13 @@ def twinkle(t, p, P):
     if hash01(p.i, k, P["seed"]) >= P["density"]:
         return P["background"]
     f = (t + ph) / dur - k
-    env = math.sin(math.pi * f) ** 2
+    # a quick rise and a long fade, the way a real bulb catches the light; smooth at both ends
+    env = math.sin(0.5 * math.pi * f / 0.3) ** 2 if f < 0.3 else math.cos(0.5 * math.pi * (f - 0.3) / 0.7) ** 2
     cols = P["colors"]
     c = cols[int(hash01(p.i, k, P["seed"], 3) * len(cols))]
+    if hash01(p.i, k, P["seed"], 61) < 0.08:       # now and then one peaks white-hot
+        w = 0.6 * env ** 3
+        c = (c[0] + (1 - c[0]) * w, c[1] + (1 - c[1]) * w, c[2] + (1 - c[2]) * w)
     return lerp(P["background"], c, env)
 
 
@@ -273,20 +283,38 @@ def sparkle(t, p, P):
     # the slots are shared by every bulb, so work out once per frame which bulb each
     # recent slot lit (O(look + n) per frame rather than O(look * n))
     slot = 1.0 / P["rate"]
-    look = max(1, int(P["decay"] * 4 / slot) + 1)
-    key = (t, P["rate"], P["decay"], P["seed"], p.n)
+    dec = P["decay"]
+    look = max(1, int(dec * STAR_DECAY * 4 / slot) + 1)
+    key = (t, P["rate"], dec, P["seed"], p.n)
     m = getattr(_sparkle_memo, "m", None)
     if m is None or m[0] != key:
         lit: dict = {}
         k0 = math.floor(t / slot)
+        att = min(0.03, dec * 0.3)                   # a flash snaps on, then fades
         for k in range(k0, k0 - look, -1):
             i = int(hash01(k, P["seed"]) * p.n)
-            v = math.exp(-(t - k * slot) / P["decay"])
-            if v > lit.get(i, 0.0):
-                lit[i] = v
+            star = hash01(k, P["seed"], 61) < 0.1    # one flash in ten is a white highlight
+            v = envelope(t - k * slot, att, dec * STAR_DECAY if star else dec)
+            if v > lit.get(i, (0.0, False))[0]:
+                lit[i] = (v, star)
         m = (key, lit)
         _sparkle_memo.m = m
-    return lerp(P["background"], P["color"], m[1].get(p.i, 0.0))
+    lit = m[1]
+    v, star = lit.get(p.i, (0.0, False))
+    seq, ri = p.seq, p.ri
+    for d in (-2, -1, 1, 2):                         # the flash blooms into its neighbours
+        q = ri + d
+        if 0 <= q < p.rn:
+            nv, ns = lit.get(seq[q], (0.0, False))
+            k = (0.5 if abs(d) == 1 else 0.2) if ns else (0.3 if abs(d) == 1 else 0.0)
+            if nv * k > v:
+                v, star = nv * k, ns
+    if v <= 0.0:
+        return P["background"]
+    c = P["color"]
+    if star:
+        c = (c[0] + (1 - c[0]) * 0.65, c[1] + (1 - c[1]) * 0.65, c[2] + (1 - c[2]) * 0.65)
+    return lerp(P["background"], c, min(1.0, v))
 
 
 @effect("candy_cane", "Candy-cane stripes", [
@@ -425,7 +453,10 @@ def ripple(t, p, P):
     f = (d - travel(t, P)) / P["wavelength"]
     c = palette(P["colors"], f)
     if P["sharpness"] > 0:
-        c = scale(c, (0.5 + 0.5 * math.cos(2 * math.pi * f)) ** P["sharpness"])
+        crest = (0.5 + 0.5 * math.cos(2 * math.pi * f)) ** P["sharpness"]
+        c = scale(c, crest)
+        hot = crest ** 6 * 0.3                       # the very crest of each ring runs white-hot
+        c = (c[0] + (1 - c[0]) * hot, c[1] + (1 - c[1]) * hot, c[2] + (1 - c[2]) * hot)
     return c
 
 
@@ -444,26 +475,69 @@ def sweep(t, p, P):
     Param("colors", "colors", ["#ff0080", "#ff8000", "#00c0ff", "#8000ff"]),
     Param("scale", "number", 12, "Blob size (bulbs)", 2, 80, 0.5),
     P_speed(3, -20, 20, "Flow"),
+    Param("contrast", "number", 0.5, "Dark seams", 0, 1, 0.05,
+          help="0 = colour everywhere; higher draws dark seams between the blobs so each stands out"),
 ], "Swirling colour blobs across the whole house.")
 def plasma(t, p, P):
-    x, y, sc = p.sx / P["scale"], p.sy * 2 / P["scale"], travel(t, P) * 0.1
-    v = (math.sin(x + sc) + math.sin(y * 1.3 - sc * 0.7) + math.sin((x + y) * 0.7 + sc * 0.5)
-         + math.sin(math.hypot(x - 3, y - 1) - sc * 1.1))
-    return palette(P["colors"], v / 8 + 0.5)
+    sc = P["scale"]
+    x, y, tr = p.sx / sc, p.sy / sc, travel(t, P) * 0.1     # true proportions: round blobs
+    z = street.depth(p) * street.DEPTH / sc                  # the Accent sits a little behind
+    v = (math.sin(x + tr) + math.sin(y * 1.3 - tr * 0.7 + z) + math.sin((x + y) * 0.7 + tr * 0.5)
+         + math.sin(math.hypot(x - 3, y - 1) - tr * 1.1 + z))
+    # the colours wander through the whole palette over a few minutes
+    c = palette(P["colors"], v / 6 + 0.5 + t / 240.0)
+    k = P["contrast"]
+    if k > 0:
+        seam = (0.5 + 0.5 * math.cos(v * 2.4)) ** 4
+        c = scale(c, 1 - k * seam)
+    return c
+
+
+_surge_memo = threading.local()
+
+
+def _surge(t: float) -> float:
+    """The aurora's flare-ups: 0 most of the time, up to 1 for a minute or so, a few times
+    an hour (one value per frame, shared by every bulb)."""
+    m = getattr(_surge_memo, "m", None)
+    if m is None or m[0] != t:
+        m = _surge_memo.m = (t, clamp((noise2(t / 50.0, 3.3, 29) - 0.55) * 3.0))
+    return m[1]
 
 
 @effect("aurora", "Aurora", [
-    Param("colors", "colors", ["#00ff80", "#00a0ff", "#8000ff", "#00ff40"]),
+    Param("colors", "colors", ["#00ff80", "#00a0ff", "#8000ff", "#00ff40"],
+          help="low to high: the first colour along the curtain's lower edge, the later ones above"),
     Param("scale", "number", 15, "Curtain size (bulbs)", 2, 80, 0.5),
     Param("contrast", "number", 1.5, "Contrast", 0.5, 4, 0.1),
     P_speed(4, -20, 20, "Drift"),
 ], "Slow drifting curtains of colour.")
 def aurora(t, p, P):
+    sc = P["scale"]
     tr = travel(t, P) * 0.05
-    n = fbm2(p.sx / P["scale"] + tr, p.sy / P["scale"] * 2 + t * 0.03, 3, 11)
-    v = clamp((n - 0.5) * P["contrast"] + 0.5)
-    c = palette(P["colors"], fbm2(p.sx / (P["scale"] * 3) - tr * 0.5, 0.0, 2, 5) * 2)
-    return scale(c, v * v)
+    x = p.sx
+    h = p.sy / p.spany if p.spany > 0 else 0.5             # 0 at the porch .. 1 at the apex
+    # a few times an hour the sky flares: brighter, sharper, faster rays
+    surge = _surge(t)
+    # curtains: bright folds drifting along the house, fine vertical rays inside them
+    fold = fbm2(x / sc + tr, t * 0.04, 3, 11)
+    ray = noise2(x / (sc * 0.16) + tr * 2.5, t * (0.3 + 0.5 * surge), 13)
+    n = 0.72 * fold + 0.28 * ray
+    v = clamp((n - 0.5) * P["contrast"] * (1 + 0.6 * surge) + 0.5 + 0.12 * surge)
+    # each curtain is brightest at its rippling lower edge and fades upward
+    u = x / sc - tr * 0.7
+    edge = 0.275 + 0.11 * math.sin(u * 0.83 + t * 0.07) + 0.065 * math.sin(u * 2.1 - t * 0.11 + 1.3)
+    rise = h - edge
+    vert = 0.5 + 0.5 * math.exp(-rise * rise * 4.0) if rise > 0 else 0.65 + 0.35 * math.exp(-rise * rise * 30.0)
+    cols = P["colors"]
+    w = x / sc - tr * 0.5
+    tone = clamp(0.75 * h + 0.2 * math.sin(w * 0.37 + t * 0.013) + 0.12 * math.sin(w * 0.9 - t * 0.021 + 2.0)
+                 + 0.15 * surge)
+    c = palette(cols[:-1] if len(cols) > 3 else cols, tone, cyclic=False)
+    k = min(1.0, v * 1.3) ** 1.6 * vert
+    if street.depth(p):                                     # the Accent washes the porch below
+        k = 0.15 + 0.7 * k
+    return scale(c, k)
 
 
 @effect("bursts", "Bursts", [
@@ -478,24 +552,34 @@ def bursts(t, p, P):
     iv, life = P["interval"], P["life"]
     k0 = math.floor(t / iv)
     best = BLACK
+    z = street.depth(p) * street.DEPTH
     for k in range(k0, k0 - min(8, int(life / iv) + 2), -1):
         age = t - k * iv
         if age < 0 or age > life:
             continue
         cx = hash01(k, P["seed"], 1) * p.spanx
-        cy = hash01(k, P["seed"], 2) * p.spany
-        d = math.hypot(p.sx - cx, (p.sy - cy) * 2)
-        r = age * P["burst_speed"]
-        v = max(0.0, 1 - abs(d - r) / P["ring"]) * (1 - age / life) ** 1.5
-        if v > 0:
-            cols = P["colors"]
-            c = scale(cols[int(hash01(k, P["seed"], 3) * len(cols))], v)
-            best = (max(best[0], c[0]), max(best[1], c[1]), max(best[2], c[2]))
+        cy = (0.35 + 0.65 * hash01(k, P["seed"], 2)) * p.spany     # bursts high, in the sky
+        dx, dy = p.sx - cx, p.sy - cy                              # true proportions: round rings
+        d = math.sqrt(dx * dx + dy * dy + z * z)
+        r = age * P["burst_speed"] * (1.0 - 0.35 * age / life)    # the shell slows as it spreads
+        fade = (1 - age / life) ** 1.5
+        v = max(0.0, 1 - abs(d - r) / P["ring"]) * fade
+        flash = math.exp(-d * d / 6.0) * max(0.0, 1 - age / 0.18) if age < 0.18 else 0.0
+        if v <= 0 and flash <= 0:
+            continue
+        if age > life * 0.55 and v > 0:                  # the dying ring crackles
+            v *= 0.25 + 0.75 * (hash01(p.i, k, int(t * 12), P["seed"]) < 0.45)
+        cols = P["colors"]
+        c = cols[int(hash01(k, P["seed"], 3) * len(cols))]
+        w = max(0.0, 1 - age / (life * 0.3)) * 0.8       # born white-hot, cooling into its colour
+        c = (c[0] + (1 - c[0]) * w, c[1] + (1 - c[1]) * w, c[2] + (1 - c[2]) * w)
+        c = (min(1.0, c[0] * v + flash), min(1.0, c[1] * v + flash), min(1.0, c[2] * v + flash))
+        best = (max(best[0], c[0]), max(best[1], c[1]), max(best[2], c[2]))
     return best
 
 
 # ------------------------------------------------------------ sparkle family
-from .sparkle import envelope, glint, glint_bloom, wobble  # noqa: E402
+from .sparkle import SWELL_MAX, glint, glint_star, glint_star_bloom, swell, wobble  # noqa: E402
 
 
 def P_glint(density=0.5, attack=0.03, decay=0.25):
@@ -527,11 +611,21 @@ def glint_color(base: Color, spark: Color, whiteness: float, g: float) -> Color:
 def glitter(t, p, P):
     s = float(p.i)
     base = palette(P["colors"], (s - travel(t, P)) / P["length"])
+    z = street.depth(p)
+    sw = swell(p.sx, t, P["seed"])               # slow swells of sparkle drift across the house
     w = 1 - P["shimmer"] + P["shimmer"] * wobble(p.i, t, 0.7, P["seed"])
-    g, _ = glint_bloom(p, t, P["density"], P["attack"], P["decay"], P["seed"], P["bloom"])
-    b = scale(base, P["level"] * w)
-    hot = glint_color(base, P["sparkle"], P["whiteness"], g)
+    # bulbs pointing down (the Accent) wash the porch: fewer, softer, longer glints
+    g, star = glint_star_bloom(p, t, P["density"] * SWELL_MAX * (1 - 0.3 * z), P["attack"],
+                               P["decay"] * (1 + 0.6 * z), P["seed"], P["bloom"], sw / SWELL_MAX)
+    b = scale(base, P["level"] * w * (0.8 + 0.2 * sw))
+    hot = glint_color(base, highlight(P["sparkle"]) if star else P["sparkle"],
+                      1.0 if star else P["whiteness"], g)
     return (b[0] + hot[0], b[1] + hot[1], b[2] + hot[2])
+
+
+def highlight(spark: Color) -> Color:
+    """A highlight's colour: the sparkle colour pushed most of the way to white."""
+    return (spark[0] + (1 - spark[0]) * 0.7, spark[1] + (1 - spark[1]) * 0.7, spark[2] + (1 - spark[2]) * 0.7)
 
 
 @effect("shimmer", "Shimmer", [
@@ -549,13 +643,20 @@ def glitter(t, p, P):
 def shimmer(t, p, P):
     s, _ = coord(p, P["axis"])
     sp = P["spacing"]
-    x = ((s - travel(t, P)) / sp) % 1.0
+    xb = (s - travel(t, P)) / sp
+    band = math.floor(xb)
+    x = xb - band
     u = (x - 0.5) * sp / P["width"]
-    sheen = math.exp(-u * u * 2.5)
+    # no two passes alike: each sheen has its own strength, and about one in five is a
+    # bright, broad pass, so a long shimmer keeps changing
+    big = hash01(band, P["seed"], 8) < 0.2
+    if big:
+        u *= 0.75
+    sheen = math.exp(-u * u * 2.5) * (1.0 if big else 0.62 + 0.3 * hash01(band, P["seed"], 7))
     fl = 1 - P["flicker"] + P["flicker"] * wobble(p.i, t, P["flicker_rate"], P["seed"])
     base = palette(P["colors"], p.i / 37.0)
     v = P["level"] + (1 - P["level"]) * sheen * fl
-    g, _ = glint(p.i, t, P["density"] * sheen, 0.01, P["decay"], P["seed"]) if sheen > 0.05 else (0.0, 0)
+    g = glint_star(p.i, t, P["density"] * sheen, 0.01, P["decay"], P["seed"])[0] if sheen > 0.05 else 0.0
     c = scale(base, v)
     return (c[0] + g, c[1] + g, c[2] + g)
 
@@ -875,16 +976,16 @@ LOOKS = {
     "alternate": "Bulbs alternate colours in groups; every few seconds the colours swap places, with a fade.",
     "gradient": "A smooth blend through the palette, stretched along the house and drifting slowly.",
     "rainbow": "The full rainbow laid along the lights and scrolling.",
-    "ripple": "Rings spreading outward from a point (the front gable's apex by default), like a stone dropped in a pond.",
+    "ripple": "Rings spreading outward from a point (the front gable's apex by default), like a stone dropped in a pond. The rings are round on the house and reach the porch a moment after the eaves.",
     "sweep": "A beam rotating around a point like a lighthouse or radar, so its light swings across the gable and eaves.",
-    "plasma": "Big soft blobs of colour that swirl and merge, like a lava lamp spread over the house.",
-    "aurora": "Slow drifting curtains of light that brighten and fade, like the northern lights.",
-    "bursts": "Fireworks: rings of colour bursting from random spots and fading out.",
-    "twinkle": "Random bulbs gently fade in and out, like stars.",
-    "sparkle": "Quick sharp flashes on random single bulbs. Best on top of another layer.",
+    "plasma": "Big soft blobs of colour that swirl and merge, like a lava lamp spread over the house. Dark seams keep each blob distinct; the colours wander through the palette over a few minutes.",
+    "aurora": "Curtains of light drifting along the house, brightest at their rippling lower edge, with fine rays inside; the first colour sits low, the later ones high, and now and then the sky flares up.",
+    "bursts": "Fireworks: a white flash, then a ring of colour spreads, slows, cools from white into its colour and crackles out.",
+    "twinkle": "Random bulbs light up quickly and fade slowly, like stars; now and then one peaks white.",
+    "sparkle": "Quick sharp flashes on random bulbs that bloom into their neighbours; one in ten is a white highlight. Best on top of another layer.",
     "fire": "Flickering orange flames. With axis 'y' on the peak, the flames rise up the zigzag.",
     "breathe": "The whole layer slowly fades up and down, like breathing.",
-    "glitter": "A dim shimmering base with hot white flashes that cool into the colour, like glitter catching light.",
+    "glitter": "A dim shimmering base with hot flashes that cool into the colour, like glitter catching light. Most flashes are small; a few blaze white and linger, and swells of sparkle drift across the house.",
     "shimmer": "Bright bands sweep across while bulbs inside them flicker and glint, like light passing over sequins.",
     "sequins": "A brush sweeps along flipping every bulb between two colours, each one flashing as it turns.",
     "fizz": "Tiny bright bubbles rising up the zigzag like champagne, twinkling along the flat eaves.",

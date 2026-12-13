@@ -25,7 +25,8 @@
         "width": 16,
         "spacing": 90,
         "speed": 14,
-        "density": 4
+        "density": 4,
+        "axis": "x"
       }
     }
   ]
