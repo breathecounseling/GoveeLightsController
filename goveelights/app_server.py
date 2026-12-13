@@ -302,8 +302,13 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             self._sec_headers()
             for k, v in (headers or {}).items():
                 self.send_header(k, v)
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.end_headers()
+                self.wfile.write(body)
+            except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+                # the browser went away before the answer (a reload, a closed tab, the phone
+                # locking): nothing to tell it, and nothing wrong here
+                self.close_connection = True
 
         def _https(self) -> bool:
             return (self.headers.get("X-Forwarded-Proto", "").lower() == "https"
