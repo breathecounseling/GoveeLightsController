@@ -325,6 +325,10 @@ GOLDEN = {
     "text-merry-christmas": "510a6d043224f7d1", "text-scoreboard": "f6f797b64ad363bf", "text-touchdown": "9be67f4dd801c038",
     "twin-coasters": "40681a32a8acca37", "valentines-glow": "b6c6d3c5da65ad2f", "valentines-hearts": "1c29a5ee5f000e5d",
     "warm-white": "e1ba6a0b3f40d0a7", "winter-elegance": "34c6cbd5c3efbb07", "winter-sparkle": "1f2989c4db1a7dd2",
+    # r16 holiday-motion
+    "christmas-meet-at-the-star": "87952b46999a7723", "easter-rising-tide": "b2e2ac3b76c5ce5b", "halloween-power-cut": "18fa4f1b56418991",
+    "july-4th-salvo": "bef30298c2ed01f9", "new-years-salvo": "7fa236133de15f7f", "st-patricks-rising-tide": "1ac072a086719e94",
+    "thanksgiving-lamplighter": "f5ce0ad1d915ab1c", "valentines-meet-at-the-apex": "c3b01841d94f39b6",
 }
 
 
