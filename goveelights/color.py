@@ -39,6 +39,57 @@ def luminance(c: Color) -> float:
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 
 
+GAMMA = 2.8                    # what the boxes apply (config "gamma"); used to mix light
+
+
+def mix_light(a: Color, b: Color, f: float, gamma: float = GAMMA) -> Color:
+    """Crossfade a -> b as the bulb's LIGHT mixes (in linear light, then back to the values
+    effects work in). A plain lerp of red and green at f = 0.5 is (0.5, 0.5, 0) which the
+    boxes' gamma 2.8 shows at 14 % brightness: a dim olive flash mid-fade. Mixed as light
+    it is (0.78, 0.78, 0): the fade keeps its brightness."""
+    if f <= 0:
+        return a
+    if f >= 1:
+        return b
+    g, ig, h = gamma, 1.0 / gamma, 1.0 - f
+    return ((h * a[0] ** g + f * b[0] ** g) ** ig, (h * a[1] ** g + f * b[1] ** g) ** ig,
+            (h * a[2] ** g + f * b[2] ** g) ** ig)
+
+
+def mix_vivid(a: Color, b: Color, f: float) -> Color:
+    """Blend a -> b along the colour wheel (the shorter way round) with saturation and
+    brightness eased in between, so the colours between two vivid ones stay vivid:
+    blue -> orange passes through magenta and red instead of a dull grey-purple.
+    A grey (or white or black) end takes the other end's hue, so a colour fading to
+    white or black keeps its own hue on the way."""
+    if f <= 0:
+        return a
+    if f >= 1:
+        return b
+    ha, sa, va = colorsys.rgb_to_hsv(*a)
+    hb, sb, vb = colorsys.rgb_to_hsv(*b)
+    if sa < 1e-3 or va < 1e-3:
+        ha = hb
+    if sb < 1e-3 or vb < 1e-3:
+        hb = ha
+    dh = (hb - ha + 0.5) % 1.0 - 0.5
+    return colorsys.hsv_to_rgb((ha + dh * f) % 1.0, sa + (sb - sa) * f, va + (vb - va) * f)
+
+
+def palette_vivid(colors: list[Color], f: float, cyclic: bool = True) -> Color:
+    """palette() with mix_vivid between neighbouring colours."""
+    n = len(colors)
+    if n == 1:
+        return colors[0]
+    if cyclic:
+        x = (f % 1.0) * n
+        i = int(x) % n
+        return mix_vivid(colors[i], colors[(i + 1) % n], x - int(x))
+    x = clamp(f) * (n - 1)
+    i = min(int(x), n - 2)
+    return mix_vivid(colors[i], colors[i + 1], x - i)
+
+
 def palette(colors: list[Color], f: float, cyclic: bool = True) -> Color:
     """Smoothly sample a list of colours at f (0..1)."""
     n = len(colors)
@@ -54,8 +105,24 @@ def palette(colors: list[Color], f: float, cyclic: bool = True) -> Color:
 
 
 # ---------------------------------------------------------------- noise
+_HASH_MEMO: dict = {}          # the same lattice points / bulb seeds come up every frame
+_HASH_MEMO_MAX = 60_000        # about 13 MB at most; cleared (not evicted) when full
+
+
 def hash01(*ints: int) -> float:
-    """Deterministic hash of integers to [0, 1)."""
+    """Deterministic hash of integers to [0, 1). Memoised: noise and glints ask for the
+    same few thousand values frame after frame (the value never depends on the memo)."""
+    r = _HASH_MEMO.get(ints)
+    if r is not None:
+        return r
+    r = _hash01(ints)
+    if len(_HASH_MEMO) >= _HASH_MEMO_MAX:
+        _HASH_MEMO.clear()
+    _HASH_MEMO[ints] = r
+    return r
+
+
+def _hash01(ints) -> float:
     h = 0x9E3779B9
     for v in ints:
         h ^= (int(v) * 0x85EBCA6B) & 0xFFFFFFFF
