@@ -72,7 +72,8 @@ class TestAppExposesFeatures(unittest.TestCase):
         m = re.search(r"const FEATURED = \[(.*?)\];", self.js, re.S)
         self.assertIsNotNone(m, "FEATURED list not found")
         ids = re.findall(r"'([\w-]+)'", m.group(1))
-        self.assertIn("christmas-tree", ids)
+        self.assertIn("sleigh-grand-tour", ids)
+        self.assertNotIn("christmas-tree", ids)      # the pictures retired in round 16
         have = {p.stem for p in (ROOT / "presets").glob("*.json")}
         self.assertFalse(sorted(set(ids) - have), "featured ids without a preset (the UI hides them, but check the names)")
         self.assertIn("featStrip", self.html)

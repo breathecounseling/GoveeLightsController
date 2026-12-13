@@ -503,9 +503,9 @@ class BuiltinShowTests(unittest.TestCase):
         self.assertTrue(8 * 60 <= secs <= 10 * 60, secs)
         self.assertEqual(xmas["end"], "resume")
         order = [c["preset"] for c in xmas["cues"]]
-        self.assertEqual(order[0], "tree-lighting-ceremony")
-        self.assertEqual(order[-1], "christmas-tree")
-        for p in ("snow-piling-up", "ember-falls", "porch-fireworks", "grand-finale", "text-merry-christmas"):
+        self.assertEqual(order[0], "fill-the-peak")              # the pictures retired in round 16
+        self.assertEqual(order[-1], "festive-glitter")           # bright across all four runs to close
+        for p in ("snow-piling-up", "candy-cane-chase", "porch-fireworks", "grand-finale", "text-merry-christmas"):
             self.assertIn(p, order)
         nye = B["New Year's Eve countdown"]["cues"]
         j = next(k for k, c in enumerate(nye) if c.get("countdown_to") == "00:00")
@@ -518,8 +518,10 @@ class BuiltinShowTests(unittest.TestCase):
         secs = sum(c["seconds"] for c in santa["cues"])
         self.assertTrue(5 * 60 <= secs <= 7 * 60, secs)
         order = [c["preset"] for c in santa["cues"]]
-        for p in ("starry-night", "advent-calendar", "starry-night-sleigh", "gift-wrap", "icicles", "christmas-tree"):
+        for p in ("starry-night", "candy-cane-chase", "festive-glitter", "icicles", "sleigh-grand-tour",
+                  "glitter-ball"):
             self.assertIn(p, order)
+        self.assertEqual(sum("sleigh" in p for p in order), 1)   # one sleigh in the loop, not two
 
     def test_listed_playable_copyable_not_overwritten(self):
         r = Rig(self, datetime(2026, 12, 24, 19, 0).astimezone())

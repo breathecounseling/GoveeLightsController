@@ -138,6 +138,34 @@ so tonight's show would look very slightly different: mark bulbs after Thanksgiv
   within ~0.1 ms (Wi-Fi adds its own delay on top). A box's status-check misses count
   for 10 minutes only, and "refuses our frames" clears as soon as frames go out again,
   so a red dot means something is wrong now. The dim floor tops out at 16 of 255.
+* Pictures retired (Dec 2026). Your words: "I don't think we have enough pixels on the
+  peak for the pictures or text. Leave the text, but instead of images, focus on making
+  the lights cool in other ways." So every preset that draws an object on the zigzag
+  (the trees, the Peak picture set, the pumpkin, the haunted house, the Fourth of July
+  flag, the hearts, the Easter eggs, the turkey, the gift wrap, the harvest sunset's sun,
+  the three candles of thanks and the advent calendar's doors: 24 in all) is out of the
+  built-in shows and the holiday calendar, and sits in a folded *Old pictures* section at
+  the bottom of Play. Nothing is deleted: they still play and edit, and your own
+  playlists, shows and schedule keep playing them. The words (MERRY CHRISTMAS, GIVE
+  THANKS, JOY, the ball drop, the scoreboard) stay; JOY's tag is now *Peak words*.
+  Two looks were changed rather than retired: *Christmas gradient + twinkle* no longer
+  paints the Peak as a green tree with a star (the moving candy stripes now run over the
+  gable too), and the *Sleigh grand tour* no longer draws a moon and a sleigh on the gable:
+  a curtain of white, red and gold light sweeps across the gable right under the sleigh as
+  it flies the roofline, and leaves a glittering wake.
+  **The looks in the pictures' old places are stand-ins**, existing presets put there
+  until the new coordinated whole-house effects are ready; they are not the new
+  direction. The slots to replace next: the closers of *Christmas Eve spectacular* and
+  *Christmas on the roofline* (glitter for now), the candy-cane chase in *Santa's coming*
+  and in the spectacular, the Thanksgiving show's opener (falling embers) and its golden
+  shimmer, Valentine's week (the heartbeat from the apex and the mirrored comets), Easter
+  week (the mirrored comets and the apex ripples), *Spring garden* in general (its green
+  Peak reads as a decorated tree; it is no longer in the calendar) and the Halloween
+  sequins. Slow looks are kept to one rotation each so the frame rate holds: the falling
+  embers play at Thanksgiving only, and the northern lights are out of the Winter rotation.
+  The show *Peak pictures* is kept (under *Old pictures* in Shows) so a showtime that
+  names it still plays. The Tonight card says "The holiday calendar has an update": tap it
+  to swap the pictures out of the calendar's rotations.
 * Open-source prep: neutral defaults for new installs with the one-time migration above,
   target aliases, first-run setup, example layout, docs and `tools/export_public.py`.
 

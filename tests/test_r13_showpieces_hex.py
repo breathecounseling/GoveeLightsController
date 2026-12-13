@@ -138,10 +138,14 @@ class HoneycombShowpieces(unittest.TestCase):
                 self.assertGreater(dark, len(hc.cells) // 2, "over black")
 
     def test_sleigh_flies_across_the_peak(self):
+        # the "moon and sleigh" style (sleigh-grand-tour itself plays the "glitter wake" since
+        # round 16: no picture on the gable; tests/test_r16_retire_pictures.py)
+        d = preset("sleigh-grand-tour")
+        d["layers"][0]["params"]["peak"] = "moon and sleigh"
         for tip in (False, True):
             L = owner(tip=tip)
             hc = hx.get(L, list(range(L.n)))
-            sc = Scene.from_dict(preset("sleigh-grand-tour"))
+            sc = Scene.from_dict(d)
             xs = []
             for k in range(0, 200, 2):
                 cols = sc.render(k / 20, L)

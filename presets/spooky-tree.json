@@ -1,5 +1,6 @@
 {
   "name": "Spooky tree",
+  "retired": true,
   "tags": ["Halloween"],
   "layers": [
     {"effect": "twinkle", "params": {"colors": ["#c060ff"], "background": "#8000ff", "density": 0.18, "duration": 3.0, "seed": 11}, "target": ["North wall", "Front eave", "South wall", "Garage", "Garage peak"], "blend": "normal", "opacity": 0.55},

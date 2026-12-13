@@ -17,6 +17,7 @@ import copy
 from datetime import date, datetime, timedelta
 
 from . import schedule as sched
+from . import shows_builtin
 
 TAG = "calendar"
 OFF_TAG = "calendar_off"                 # a user rule the calendar switched off
@@ -26,35 +27,39 @@ DEFAULT_PROGRAM = {"preset": "warm-white"}
 # Playlists the calendar brings along: name -> (minutes per item, crossfade s, [candidate lists]).
 # Each item is a list of preset ids; the first installed one is used, missing items are dropped.
 _PLAYLISTS = {
-    # the Peak pictures (wreath, snowman, ...) sit between the whole-house looks
-    "Holiday: Christmas": (8, 4, [["christmas-tree"], ["peak-wreath"], ["sleigh-grand-tour"], ["gift-wrap"],
-                                  ["peak-snowman"], ["starry-night-sleigh"], ["candy-cane-chase"], ["peak-ornament"],
-                                  ["snowy-evening"], ["falling-star"], ["peak-present"],
-                                  ["icy-tree", "golden-tree"], ["christmas-twinkle"]]),
-    "Holiday: Advent": (8, 4, [["christmas-tree"], ["advent-calendar"], ["peak-wreath"], ["sleigh-grand-tour"],
-                               ["gift-wrap"], ["peak-gingerbread"], ["starry-night-sleigh"], ["candy-cane-chase"],
-                               ["peak-snowman"], ["snowy-evening"], ["advent-calendar"], ["peak-star"],
-                               ["falling-star"], ["peak-rudolph"], ["icy-tree", "golden-tree"], ["peak-ornament"]]),
-    "Holiday: Thanksgiving": (8, 5, [["turkey-fan"], ["thanksgiving-harvest"], ["harvest-sunset"],
-                                     ["gratitude-candlelight"], ["text-give-thanks"]]),
-    "Holiday: Christmas Day": (8, 4, [["christmas-tree"], ["text-merry-christmas"], ["peak-present"], ["golden-tree"],
-                                      ["gift-wrap"], ["peak-snowman"], ["christmas-twinkle"], ["starry-night-sleigh"]]),
+    # Whole-house motion and colour only: the pictures drawn on the zigzag (trees, wreaths,
+    # a snowman ...) were retired from the rotations in Dec 2026 (shows_builtin.RETIRED_PICTURES)
+    # (the slower ember-falls plays in one rotation only: Thanksgiving)
+    "Holiday: Christmas": (8, 4, [["fill-the-peak"], ["candy-cane"], ["sleigh-grand-tour"], ["festive-glitter"],
+                                  ["snow-piling-up"], ["starry-night-sleigh"], ["candy-cane-chase"], ["glitter-ball"],
+                                  ["snowy-evening"], ["falling-star"], ["winter-sparkle"],
+                                  ["icicles", "golden-shimmer"], ["christmas-twinkle"]]),
+    "Holiday: Advent": (8, 4, [["fill-the-peak"], ["candy-cane-chase"], ["candy-cane"], ["sleigh-grand-tour"],
+                               ["festive-glitter"], ["glitter-ball"], ["starry-night-sleigh"], ["christmas-twinkle"],
+                               ["snowy-evening"], ["winter-sparkle"], ["falling-star"], ["santas-sleigh"],
+                               ["icicles", "golden-shimmer"], ["breathing-comets"]]),
+    "Holiday: Thanksgiving": (8, 5, [["ember-falls"], ["thanksgiving-harvest"], ["golden-shimmer"],
+                                     ["text-give-thanks"]]),
+    "Holiday: Christmas Day": (8, 4, [["sleigh-grand-tour"], ["text-merry-christmas"], ["festive-glitter"],
+                                      ["golden-shimmer"], ["candy-cane-chase"], ["snow-piling-up"], ["christmas-twinkle"],
+                                      ["starry-night-sleigh"]]),
     "Holiday: New Year": (6, 3, [["champagne-fizz"], ["golden-shimmer"], ["text-happy-new-year"],
                                  ["glitter-ball"], ["winter-sparkle"]]),
-    "Holiday: Winter": (10, 6, [["icicles"], ["snowy-evening"], ["snow-piling-up"], ["icy-tree"],
-                                ["winter-sparkle"], ["winter-elegance"], ["starry-night"]]),
-    "Holiday: Halloween": (8, 4, [["halloween*"], ["spooky-tree"], ["halloween"]]),
-    "Holiday: Valentine's": (8, 4, [["valentines-hearts"], ["valentines-glow"]]),
-    "Holiday: July 4th": (6, 3, [["july-4th-flag"], ["july-4th-fireworks"]]),
+    "Holiday: Winter": (10, 6, [["icicles"], ["snowy-evening"], ["snow-piling-up"], ["starry-night"],
+                                ["winter-sparkle"], ["winter-elegance"]]),
+    "Holiday: Valentine's": (6, 3, [["heartbeat-from-the-apex"], ["mirror-comets"]]),
+    "Holiday: Easter": (8, 4, [["mirror-comets"], ["apex-ripples"]]),
+    "Holiday: Halloween": (8, 4, [["halloween*"], ["peak-fire"], ["halloween"], ["sequin-wave"]]),
+    "Holiday: July 4th": (6, 3, [["july-4th-fireworks"], ["grand-finale"]]),
 }
 
 # The rules, in priority order (first match wins). program: {"preset"|"evolve": [candidates]}
 # or {"playlist": name from _PLAYLISTS}. min_items: fewest playlist items worth scheduling.
 _RULES = [
-    {"name": "Christmas Eve", "from": "12-24", "to": "12-24", "program": {"evolve": ["christmas-tree"]},
-     "about": "the glowing tree, then the Santa's coming show all evening"},
+    {"name": "Christmas Eve", "from": "12-24", "to": "12-24", "program": {"evolve": ["starry-night-sleigh", "starry-night"]},
+     "about": "a starry night with Santa's sleigh, then the Santa's coming show all evening"},
     {"name": "Christmas Day", "from": "12-25", "to": "12-25", "program": {"playlist": "Holiday: Christmas Day"},
-     "about": "tree, MERRY CHRISTMAS, a present opening, golden tree, gift wrap, a snowman"},
+     "about": "the sleigh's grand tour, MERRY CHRISTMAS, glitter, gold, candy canes and snow"},
     {"name": "New Year's Eve", "from": "12-31", "to": "12-31", "off_time": "00:30",
      "program": {"playlist": "Holiday: New Year"},
      "about": "champagne and gold, the midnight countdown show, on until 12:30 am"},
@@ -62,24 +67,27 @@ _RULES = [
      "about": "champagne, gold and HAPPY NEW YEAR"},
     {"name": "Thanksgiving", "from": "thanksgiving-2", "to": "thanksgiving",
      "program": {"playlist": "Holiday: Thanksgiving", "or": ["thanksgiving-harvest", "thanksgiving"]},
-     "about": "the turkey fan, harvest glow and sunset, candlelight and GIVE THANKS"},
+     "about": "falling embers, the harvest glow, gold shimmer and GIVE THANKS"},
     {"name": "Advent", "from": "12-01", "to": "12-23", "program": {"playlist": "Holiday: Advent"},
-     "about": "the Christmas rotation with the advent calendar and pictures on the Peak"},
+     "about": "the Christmas rotation: the gable filling with colour, candy-cane chases, the sleigh "
+              "tour, glitter, snow and stars"},
     {"name": "Christmas season", "from": "thanksgiving", "to": "12-30", "program": {"playlist": "Holiday: Christmas"},
-     "about": "tree, sleigh tour, gift wrap, candy-cane chase, snowy evening, a falling star "
-              "and pictures on the Peak (wreath, snowman, ornament, present)"},
+     "about": "the gable filling with colour, sleigh tour, candy-cane stripes and chase, "
+              "snow piling up, the glitter ball and a falling star"},
     {"name": "Winter", "from": "01-02", "to": "01-31", "program": {"playlist": "Holiday: Winter"},
      "about": "icicles, snow and winter sparkle"},
-    {"name": "Valentine's week", "from": "02-08", "to": "02-14", "program": {"playlist": "Holiday: Valentine's", "or": ["valentines-hearts", "valentines-glow", "valentines"]},
-     "about": "hearts and pinks"},
+    {"name": "Valentine's week", "from": "02-08", "to": "02-14",
+     "program": {"playlist": "Holiday: Valentine's", "or": ["heartbeat-from-the-apex", "valentines"]},
+     "about": "a red heartbeat pulsing out from the apex, and pink and violet comets mirrored about the gable"},
     {"name": "St Patrick's", "from": "03-14", "to": "03-17", "program": {"evolve": ["st-patricks"]},
      "about": "shamrock greens"},
-    {"name": "Easter week", "from": "easter-6", "to": "easter", "program": {"evolve": ["easter-pastels", "easter"]},
-     "about": "spring pastels"},
-    {"name": "July 4th week", "from": "06-28", "to": "07-04", "program": {"playlist": "Holiday: July 4th", "or": ["july-4th-flag", "july-4th-fireworks", "july-4th"]},
+    {"name": "Easter week", "from": "easter-6", "to": "easter",
+     "program": {"playlist": "Holiday: Easter", "or": ["mirror-comets", "apex-ripples"]},
+     "about": "pink and violet comets mirrored about the gable, and ripples of spring colour from the apex"},
+    {"name": "July 4th week", "from": "06-28", "to": "07-04", "program": {"playlist": "Holiday: July 4th", "or": ["july-4th-fireworks", "july-4th"]},
      "about": "red, white and blue"},
     {"name": "Halloween fortnight", "from": "10-18", "to": "10-31", "program": {"playlist": "Holiday: Halloween"},
-     "about": "pumpkins, ghouls and the spooky tree"},
+     "about": "orange and purple, sequins and fire on the peak"},
     {"team": True, "from": "labor-day+6", "to": "thanksgiving-1", "days": [6]},     # see _team_rule
 ]
 
@@ -195,7 +203,9 @@ def build(preset_ids, show_names, teams=(), today: date | None = None) -> dict:
     Rules and showtimes carry "about" (a one-line description) only in "notes".
     teams: the game settings' teams; the first NFL one gets its Sundays.
     today: for showtimes that follow a season (default: today)."""
-    ids, shows = set(preset_ids), set(show_names)
+    # retired pictures (and a retired show) are never scheduled, even when installed
+    ids = {i for i in preset_ids if not shows_builtin.retired(i)}
+    shows = {n for n in show_names if not (shows_builtin.BUILTIN_SHOWS.get(n) or {}).get("retired")}
     today = today or date.today()
     playlists: dict[str, dict] = {}
     rules, notes, skipped = [], {}, []

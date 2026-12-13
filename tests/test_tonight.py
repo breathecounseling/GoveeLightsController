@@ -98,13 +98,16 @@ class CalendarTests(_Denver, unittest.TestCase):
         self.assertEqual(sched.program_for(date(2027, 5, 5), sch)[0], {"preset": "warm-white"})
         hall = [i["preset"] for i in pls["Holiday: Halloween"]["items"]]
         self.assertEqual(hall[:2], ["halloween-ghosts", "halloween-pumpkins"])
-        self.assertIn("spooky-tree", hall)
+        self.assertIn("peak-fire", hall)                 # the spooky tree retired with the pictures
         advent = [i["preset"] for i in pls["Holiday: Advent"]["items"]]
         xmas = [i["preset"] for i in pls["Holiday: Christmas"]["items"]]
-        self.assertIn("advent-calendar", advent)
-        self.assertNotIn("advent-calendar", xmas)        # only in December
-        for pid in ("christmas-tree", "gift-wrap", "starry-night-sleigh", "snowy-evening"):
+        # the advent calendar's doors retired with the pictures; Advent stays its own rotation
+        self.assertNotIn("advent-calendar", advent + xmas)
+        self.assertIn("candy-cane-chase", advent)
+        self.assertNotIn("ember-falls", advent + xmas)    # the slower embers play at Thanksgiving only
+        for pid in ("fill-the-peak", "sleigh-grand-tour", "starry-night-sleigh", "snowy-evening"):
             self.assertIn(pid, xmas)
+        self.assertFalse(set(xmas + advent) & shows_builtin.RETIRED_PICTURES)
         # New Year's Eve stays on past midnight; the countdown show is scheduled for it
         on, off = sched.window(date(2027, 12, 31), sch)
         self.assertEqual((off.date(), off.hour, off.minute), (date(2028, 1, 1), 0, 30))
@@ -113,28 +116,33 @@ class CalendarTests(_Denver, unittest.TestCase):
         c = cal.build(ALL_IDS, SHOWS, TEAMS)
         self.assertEqual(c["skipped"], [])
         progs = {r["name"]: r["program"] for r in c["rules"]}
+        # the pictures (hearts, eggs, the turkey, the pumpkin, the haunted house) are retired
+        # from the calendar (round 16): each holiday gets its best look without one
         self.assertEqual(progs["Valentine's week"], {"playlist": "Holiday: Valentine's"})
         self.assertEqual(progs["July 4th week"], {"playlist": "Holiday: July 4th"})
         self.assertEqual(progs["Thanksgiving"], {"playlist": "Holiday: Thanksgiving"})
         tg = [i["preset"] for i in c["playlists"]["Holiday: Thanksgiving"]["items"]]
-        self.assertEqual(tg[:2], ["turkey-fan", "thanksgiving-harvest"])
-        self.assertEqual(progs["Easter week"]["evolve"], "easter-pastels")
+        self.assertEqual(tg[:2], ["ember-falls", "thanksgiving-harvest"])
+        self.assertEqual(progs["Easter week"], {"playlist": "Holiday: Easter"})
         self.assertEqual(progs["Broncos Sundays"]["evolve"], "broncos-game-day")
         hall = [i["preset"] for i in c["playlists"]["Holiday: Halloween"]["items"]]
-        self.assertIn("halloween-pumpkin", hall)
-        self.assertIn("halloween-haunted", hall)
-        # one Valentine's look alone still gets the week, as an evolving scene
-        one = cal.build(IDS + ["valentines-glow"], SHOWS, TEAMS)
-        self.assertIn({"evolve": "valentines-glow", "minutes": 4},
+        self.assertEqual(hall, ["peak-fire", "halloween", "sequin-wave"])
+        # with the heartbeat gone, a Valentine's look of the track still gets the week
+        one = cal.build([i for i in IDS if i != "heartbeat-from-the-apex"] + ["valentines", "valentines-glow"],
+                        SHOWS, TEAMS)
+        self.assertIn({"evolve": "valentines", "minutes": 4},
                       [r["program"] for r in one["rules"] if r["name"] == "Valentine's week"])
 
     def test_missing_presets_are_skipped_with_a_note(self):
         c = cal.build(IDS, SHOWS, TEAMS)
         names = {r["name"] for r in c["rules"]}
         skipped = {s["name"]: s["note"] for s in c["skipped"]}
-        for n in ("Valentine's week", "St Patrick's", "Easter week", "July 4th week", "Thanksgiving"):
+        for n in ("St Patrick's", "July 4th week"):
             self.assertNotIn(n, names)
             self.assertIn("not installed", skipped[n])
+        self.assertIn("Valentine's week", names)           # the heartbeat from the apex is a core look
+        self.assertIn("Easter week", names)                # so are the mirrored comets and apex ripples
+        self.assertIn("Thanksgiving", names)               # and the falling embers and golden shimmer
         self.assertIn("Christmas season", names)
         self.assertIn("Broncos Sundays", names)            # falls back to text-go-broncos
         for r in c["rules"]:
