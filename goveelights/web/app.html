@@ -304,6 +304,10 @@ h2 .sp{flex:1}
 #toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2c3542;padding:8px 14px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;z-index:60;font-size:14px}
 #toast.show{opacity:1}
 .banner{background:#3a2d0b;border:1px solid var(--warn);border-radius:12px;padding:10px;margin-bottom:12px;font-size:13.5px}
+/* the editor's questions: unsaved changes, Replace?, the house moved on (track A: trust) */
+.ask p{margin:0 0 6px;font-size:14.5px}.ask button{display:block;width:100%;min-height:48px;margin-top:8px}
+.svs .chip,.svs button{min-height:44px;min-width:44px}
+#staleBar .row{margin-top:8px}#staleBar button{min-height:44px}
 .item{display:grid;grid-template-columns:1fr 64px auto auto;gap:6px;margin-bottom:6px;align-items:center}
 .rule{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--p2);border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:8px}
 .rule .full{grid-column:1/-1}
@@ -458,7 +462,7 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
     <button class="pri" onclick="saveSheet()">Save</button>
   </div>
   <div id="layerList"></div>
-  <div class="row" style="margin:2px 0 6px"><button class="grow" onclick="addLayer()">+ Layer</button><button onclick="openSheet('Open a preset', loadPicker())">Open…</button><button onclick="newScene()">New</button></div>
+  <div class="row" style="margin:2px 0 6px"><button class="grow" onclick="addLayer()">+ Layer</button><button onclick="openSheet('Open a preset', loadPicker())">Open…</button><button onclick="newScene()">Start over</button></div>
   <div id="layerPanel"></div>
   <div id="paintPanel" style="display:none"></div>
 </section>
@@ -840,11 +844,13 @@ async function post(p, body={}){
 const store = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:v }catch(e){ return d } }, set(k,v){ try{ localStorage.setItem(k,v) }catch(e){} } };
 
 // ------------------------------------------------------------- nav + sheet
-function tabTo(t){
+function tabTo(t, fromEditor){
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.t === (t === 'holo' ? 'more' : t)));
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('on', s.id === 's-'+t));
   store.set('tab', t); window.scrollTo(0,0);
-  if (t === 'create' && !draft) draftLoading = editCurrent(true);
+  // Create shows what the house is playing, or asks when you have unsaved changes (houseCheck);
+  // the editor's own loads (editPreset, Edit) come here with fromEditor and skip the check
+  if (t === 'create' && !fromEditor) draftLoading = draft ? houseCheck() : editCurrent(true);
   if (t === 'shows') loadTonight();
   if (t === 'holo') loadHolo();
   if (t === 'more'){ loadFourth(); loadBulbs() }
@@ -1480,34 +1486,120 @@ async function toggleEvolve(){ const p = ST.playing; if (!p) return;
   if (p.kind === 'evolve') { await post('play', {preset: p.id}); toast('Evolve off') }
   else if (p.kind === 'preset') { await post('play', {evolve: p.id, minutes: 3}); toast('Evolving: a fresh variation every 3 minutes') }
   refresh() }
-async function playPreset(id){ const live = tapGoesLive(ST); await post('play', live ? {preset:id, live} : {preset:id}); draft = null; refresh() }
+async function playPreset(id){ const live = tapGoesLive(ST); await post('play', live ? {preset:id, live} : {preset:id}); refresh() }
 function playlistChips(){ $('playlistChips').innerHTML = Object.keys(PL).map(n => `<button class="chip" data-pl="${esc(n)}">▶ ${esc(n)}</button>`).join('') || '<p class="help">None yet. Make one in Shows.</p>';
   $('playlistChips').querySelectorAll('[data-pl]').forEach(b => b.onclick = () => { const live = tapGoesLive(ST); post('play', live ? {playlist:b.dataset.pl, live} : {playlist:b.dataset.pl}).then(refresh) }) }
 
 // ------------------------------------------------------------- editor: history
+/* Undo history: each entry is {s: the scene as JSON, id: its preset id, sel: the layer picked,
+   sv: what "saved" meant then}. Loading another scene (Start over, Open…, Edit, Randomize) pushes
+   the old one, so Undo brings it back with its preset id. isDirty(): changed since it was last
+   saved or opened; markSaved() after a save. (Other parts of the editor call these two.) */
 const snap = () => JSON.stringify(draft);
-function commit(){ const s = snap(); if (s === hist.last) return; if (hist.last) { hist.u.push(hist.last); if (hist.u.length > 80) hist.u.shift() } hist.r = []; hist.last = s; undoUI() }
+let savedSnap = null, loadSeq = 0;           // loadSeq: bumped whenever another scene comes in (a slow fetch can tell it lost the race)
+const histEntry = () => ({s: snap(), id: draftId, sel, sv: savedSnap});
+function isDirty(){ return !!draft && snap() !== savedSnap }
+function markSaved(){ if (!draft) return; commit(); savedSnap = snap();
+  [hist.last, ...hist.u, ...hist.r].forEach(e => { if (e && (e === hist.last || (draftId && e.id === draftId))) e.sv = savedSnap }); nameUI() }
+function nameUI(){ if (draft) $('nameBtn').textContent = (draft.name || 'Untitled') + (isDirty() ? ' • unsaved' : '') }
+function commit(){ const e = histEntry(), l = hist.last;
+  if (l && l.s === e.s && l.id === e.id) { l.sel = sel; return }
+  if (l) { hist.u.push(l); if (hist.u.length > 80) hist.u.shift() } hist.r = []; hist.last = e; undoUI() }
 const commitSoon = debounce(commit, 450);
-function resetHistory(){ hist.u = []; hist.r = []; hist.last = snap(); undoUI() }
-function undo(){ commit(); if (!hist.u.length) return; hist.r.push(snap()); draft = JSON.parse(hist.u.pop()); hist.last = snap(); sel = Math.min(sel, draft.layers.length-1); renderEditor(); push(); undoUI() }
-function redo(){ if (!hist.r.length) return; hist.u.push(snap()); draft = JSON.parse(hist.r.pop()); hist.last = snap(); sel = Math.min(sel, draft.layers.length-1); renderEditor(); push(); undoUI() }
+function resetHistory(){ hist.u = []; hist.r = []; hist.last = histEntry(); undoUI() }
+function restore(e, s){ loadSeq++; draft = JSON.parse(e.s); draftId = e.id; savedSnap = e.sv; hist.last = e;
+  sel = Math.max(0, Math.min(s ?? 0, draft.layers.length-1)); staleBar(null); renderEditor(); push(); undoUI() }
+// Undo shows the layer the undone change was on (or, back across a load, the layer you had picked then)
+function undo(){ commit(); if (!hist.u.length) return; const gone = hist.last, e = hist.u.pop(); hist.r.push(gone); restore(e, gone.id === e.id ? gone.sel : e.sel) }
+function redo(){ if (!hist.r.length) return; hist.u.push(hist.last); const e = hist.r.pop(); restore(e, e.sel) }
 function undoUI(){ $('undoB').disabled = !hist.u.length; $('redoB').disabled = !hist.r.length }
-const push = debounce(() => post('scene',{scene:draft, id:draftId}), 70);
-function changed(rerender){ push(); commitSoon(); if (rerender) renderEditor(); else renderLayers() }
+/* Live push: the house follows the finger. The first change goes at once; while changes keep
+   coming the newest goes every PUSH_GAP ms, one request at a time (a slow link never piles
+   up), and the last value always goes. Undo steps still come from commitSoon. */
+const PUSH_GAP = 70;
+let pushWant = false, pushBusy = false, pushTimer = null, pushAt = -1e9;
+function push(){ pushWant = true; pumpPush() }
+function pumpPush(){
+  if (!pushWant || pushBusy || pushTimer || !draft) return;
+  const wait = PUSH_GAP - (performance.now() - pushAt);
+  if (wait > 0){ pushTimer = setTimeout(() => { pushTimer = null; pumpPush() }, wait); return }
+  pushWant = false; pushBusy = true; pushAt = performance.now();
+  post('scene', {scene: draft, id: draftId}).catch(() => {}).finally(() => { pushBusy = false; pumpPush() });
+}
+function changed(rerender){ push(); commitSoon(); if (rerender) renderEditor(); else { renderLayers(); nameUI() } }
+
+/* Unsaved changes: ask before throwing them away (an in-page sheet, not confirm()).
+   Keep editing / Discard (Undo still brings them back) / Save first (then carries on). */
+function askUnsaved(question, go){
+  if (!isDirty()) return go();
+  const el = h(`<div class="ask"><p>Your changes to <b>${esc(draft.name || 'Untitled')}</b> aren't saved. ${esc(question)}</p>
+    <button class="pri" data-a="keep">Keep editing</button><button class="bad" data-a="discard">Discard</button><button data-a="save">Save first</button></div>`);
+  el.querySelector('[data-a=keep]').onclick = closeSheet;
+  el.querySelector('[data-a=discard]').onclick = () => { closeSheet(); go(); toast('Discarded. Undo ↶ brings it back.', 3000) };
+  el.querySelector('[data-a=save]').onclick = () => saveSheet(go);
+  openSheet('Unsaved changes', el);
+}
+/* Is the house playing this editor's scene? (nothing playing counts as yes: nothing to catch up on) */
+function housePlayingDraft(p){
+  if (!p || !draft) return true;
+  if (draftId && (p.id === draftId || p.item === draftId)) return true;
+  return p.kind === 'scene' && (p.name || '') === (draft.name || '') && (p.id || null) === (draftId || null);
+}
+/* Coming back to Create after the house moved on (Play, a playlist, the schedule, another phone):
+   with no unsaved changes the editor simply shows what's playing (Undo brings yours back);
+   with unsaved changes a bar asks, so the first nudge never puts the old scene back by surprise. */
+async function houseCheck(){
+  if (!draft || pushWant || pushBusy) return;
+  const seq = loadSeq, s0 = snap(), r = await get('scene').catch(() => null);
+  if (seq !== loadSeq || s0 !== snap()) return;                  // you changed or opened something meanwhile
+  if (!r || !r.scene || pushWant || pushBusy || housePlayingDraft(r.playing)) return staleBar(null);
+  if (!isDirty()) return fromHouse(r);
+  staleBar(r);
+}
+function fromHouse(r){ const p = r.playing || {};
+  // a preset id only when it is one (an evolve or a playlist is playing something made from it)
+  loadDraft(r.scene, p.kind === 'preset' || (p.kind === 'scene' && p.id) ? p.id || null : null) }
+function staleBar(r){
+  let bar = $('staleBar');
+  if (!r){ if (bar) bar.style.display = 'none'; return }
+  if (!bar){ bar = h('<div id="staleBar" class="banner" role="status"></div>'); $('s-create').prepend(bar) }
+  const nm = (r.playing && r.playing.name) || r.scene.name || 'something else';
+  bar.innerHTML = `The house is now playing <b>${esc(nm)}</b>. You have unsaved changes to <b>${esc(draft.name || 'Untitled')}</b>.
+    <div class="row"><button class="grow" data-a="that">Edit ${esc(nm)}</button><button class="grow pri" data-a="mine">Keep my scene</button></div>`;
+  bar.querySelector('[data-a=that]').onclick = () => fromHouse(r);
+  bar.querySelector('[data-a=mine]').onclick = () => { staleBar(null); push() };   // the house goes back to what you're editing
+  bar.style.display = '';
+}
 
 // ------------------------------------------------------------- editor: loading
 const blankLayer = (effect='gradient', extra={}) => ({effect, params:{}, blend:'normal', opacity:1, target:'all', enabled:true, mod:{}, fx:[], ...extra});
-async function editCurrent(quiet){
-  const r = await get('scene');
-  if (r.scene) { draft = r.scene; draftId = r.playing && r.playing.id || null }
-  else { draft = {name:'New scene', brightness:1, layers:[blankLayer()]}; draftId = null }   // sent on the first edit, not on opening the tab
-  norm(); sel = 0; resetHistory(); renderEditor(); if (!quiet) tabTo('create');
+const blankScene = () => ({name:'New scene', brightness:1, layers:[blankLayer()]});
+/* Put a scene in the editor. The one it replaces goes on the undo list. */
+function loadDraft(d, id, s=0){
+  const first = !draft; if (!first) commit();
+  loadSeq++; draft = d; draftId = id; norm(); sel = Math.max(0, Math.min(s, draft.layers.length-1)); staleBar(null);
+  if (first) resetHistory();
+  markSaved(); renderEditor();
 }
-async function editPreset(id){ draft = await get('preset?id='+encodeURIComponent(id)); draftId = id; norm(); sel=0;
-  // a word preset opens on its words (and the Single letter / Marquee switch), not the trim under them
-  const tx = (draft.layers || []).findIndex(L => L.effect === 'peak_text'); if (tx >= 0){ sel = tx; panel = 'source' }
-  resetHistory(); renderEditor(); push(); tabTo('create') }
-function newScene(){ draft = {name:'New scene', brightness:1, layers:[blankLayer()]}; draftId = null; sel = 0; resetHistory(); renderEditor(); push() }
+async function editCurrent(quiet){
+  const seq = loadSeq, r = await get('scene');
+  if (quiet && seq !== loadSeq) return;                           // something else was opened meanwhile  if (!quiet && draft && housePlayingDraft(r.playing)) return tabTo('create', true);   // it's already here
+  const go = () => { if (r.scene) fromHouse(r); else loadDraft(blankScene(), null);   // a blank is sent on the first edit, not on opening the tab
+    if (!quiet) tabTo('create', true) };
+  if (!quiet && draft) return askUnsaved(`Edit ${(r.playing && r.playing.name) || 'what is playing'} instead?`, go);
+  go();
+}
+async function editPreset(id){
+  const row = PRESETS.find(p => p.id === id);
+  return askUnsaved(`Open ${row ? row.name : id} instead?`, async () => {
+    const seq = loadSeq, d = await get('preset?id='+encodeURIComponent(id));
+    if (seq !== loadSeq && isDirty()) return;                     // you started editing something else meanwhile
+    // a word preset opens on its words (and the Single letter / Marquee switch), not the trim under them
+    const tx = (d.layers || []).findIndex(L => L.effect === 'peak_text'); if (tx >= 0) panel = 'source';
+    loadDraft(d, id, Math.max(tx, 0)); push(); tabTo('create', true) });
+}
+/* Start over: a blank scene. It goes to the house only when the house is showing what you edit. */
+function newScene(){ return askUnsaved('Start over with a blank scene?', () => { loadDraft(blankScene(), null); if (ST && ST.live) push() }) }
 function norm(){ draft.layers.forEach(L => { L.params ||= {}; L.mod ||= {}; L.fx ||= []; L.fx.forEach(u => { u.params ||= {}; u.mod ||= {} }); if (L.enabled === undefined) L.enabled = true }) }
 function loadPicker(){
   const b = p => `<button data-id="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc((p.tags||[]).join(' · '))}</span></button>`, old = oldPresets();
@@ -1527,8 +1619,7 @@ function swatch(L){ const g = EFX[L.effect]; let cols = [];
   return cols.length ? palCss(cols.slice(0,6)) : '#333' }
 function renderEditor(){
   if (!draft) return;
-  $('nameBtn').textContent = (draft.name || 'Untitled') + (draftId ? '' : ' *');
-  renderLayers(); renderPanel();
+  nameUI(); renderLayers(); renderPanel();
 }
 function renderLayers(){
   const box = $('layerList'); box.innerHTML = '';
@@ -1698,9 +1789,14 @@ function paramRow(obj, p, owner){
 }
 const BEATS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
 function modSheet(obj, p){
-  const had = !!obj.mod[p.name];
+  // opens Off: just looking changes nothing; the modulation is made on its first real change
+  let gone = false;
   const m = obj.mod[p.name] || {shape:'sine', rate:0.2, depth:0.5, sync:false, beats:4, phase:0};
-  if (!had) { obj.mod[p.name] = m; changed() }
+  const offUI = on => { const sb = $('sheetBody'), n = sb.querySelector('#modOff'), rm = sb.querySelector('#rm');
+    if (n) n.style.display = on ? 'none' : ''; if (rm) rm.style.display = on ? '' : 'none' };
+  const changed = r => { if (!gone && !obj.mod[p.name]) { obj.mod[p.name] = m; offUI(true) } window.changed(r) };
+  if (!obj.mod[p.name]) queueMicrotask(() => {      // once the sheet below is open: say it's off, hide Remove
+    $('sheetBody').prepend(h('<p class="help" id="modOff"><b>Off.</b> It turns on when you change something below; Done leaves it off.</p>')); offUI(false) });
   const el = h(`<div>
     <p class="help">Moves <b>${esc(p.label)}</b> automatically around its slider setting.</p>
     <div class="grp" style="margin-top:0">Follow</div>
@@ -1736,7 +1832,7 @@ function modSheet(obj, p){
   dp.oninput = () => { m.depth = +dp.value; dpo.textContent = Math.round(m.depth*100)+'%'; changed() };
   const ph = el.querySelector('#ph'), pho = ph.previousElementSibling.querySelector('output'); ph.value = m.phase||0; pho.textContent = Math.round((m.phase||0)*360)+'°';
   ph.oninput = () => { m.phase = +ph.value; pho.textContent = Math.round(m.phase*360)+'°'; changed() };
-  el.querySelector('#rm').onclick = () => { delete obj.mod[p.name]; closeSheet(); changed(true) };
+  el.querySelector('#rm').onclick = () => { gone = true; delete obj.mod[p.name]; closeSheet(); changed(true) };
   openSheet('Modulate: ' + p.label, el);
   const onClose = () => { renderPanel(); $('scrim').removeEventListener('click', onClose) }; $('scrim').addEventListener('click', onClose);
   $('sheet').querySelector('h3 button').addEventListener('click', onClose, {once:true});
@@ -1774,26 +1870,62 @@ function mutate(){
 }
 
 // ------------------------------------------------------------- save
-function saveSheet(){
+/* Save. One of yours: Save / Save as new / Delete. A built-in (came with the app): Save as my
+   version (yours replaces it in the lists) / Save as new, plus Restore the original once you have
+   your own version; never Delete. Save as new with a name you already use asks "Replace?".
+   after: what to do once it's saved (the unsaved-changes question's Save first). */
+function saveSheet(after){
+  if (typeof after !== 'function') after = null;
   const tags = new Set(PRESETS.flatMap(p => p.tags||[]).concat(['Holiday','Ambient','Party','Halloween']));
   const mine = new Set(draft.tags||[]);
-  const el = h(`<div><input type="text" id="snm" value="${esc(draft.name||'')}" placeholder="Name">
+  const row = draftId ? PRESETS.find(p => p.id === draftId) : null, builtin = !!(row && row.builtin), over = !!(row && row.overridden);
+  const acts = builtin
+    ? `<p class="help">${esc(row.name)} came with the app. <b>Save as my version</b> keeps your changes under its name${over ? '' : ' (you can restore the original later)'}; <b>Save as new</b> keeps both.</p>
+       <div class="row" style="margin-top:8px"><button class="pri grow" id="sv">Save as my version</button><button class="grow" id="sn">Save as new</button></div>
+       ${over ? '<button class="bad" style="width:100%;margin-top:8px" id="rs">Restore the original</button>' : ''}`
+    : `<div class="row" style="margin-top:12px">${draftId?'<button class="pri grow" id="sv">Save</button>':''}<button class="${draftId?'':'pri '}grow" id="sn">Save as new</button></div>
+       ${draftId?'<button class="bad" style="width:100%;margin-top:8px" id="sd">Delete preset</button>':''}`;
+  const el = h(`<div class="svs"><input type="text" id="snm" value="${esc(draft.name||'')}" placeholder="Name" aria-label="Name">
     <div class="grp">Tags</div><div class="tgt" id="stg"></div>
-    <div class="row" style="margin-top:6px"><input type="text" id="newtag" placeholder="New tag"><button class="sm" id="addtag">Add</button></div>
-    <div class="prm"><div class="top"><span class="lbl">Scene brightness</span><output>${Math.round((draft.brightness??1)*100)}%</output></div><input id="sbr" type="range" min="0" max="1" step="0.01" value="${draft.brightness??1}"></div>
-    <div class="row" style="margin-top:12px">${draftId?'<button class="pri grow" id="sv">Save</button>':''}<button class="${draftId?'':'pri '}grow" id="sn">Save as new</button></div>
-    ${draftId?'<button class="bad" style="width:100%;margin-top:8px" id="sd">Delete preset</button>':''}</div>`);
+    <div class="row" style="margin-top:6px"><input type="text" id="newtag" placeholder="New tag" aria-label="New tag"><button class="sm" id="addtag">Add</button></div>
+    <div class="prm"><div class="top"><span class="lbl">Scene brightness</span><output>${Math.round((draft.brightness??1)*100)}%</output></div><input id="sbr" type="range" min="0" max="1" step="0.01" value="${draft.brightness??1}" aria-label="Scene brightness"></div>
+    ${acts}</div>`);
   const tb = el.querySelector('#stg');
-  const drawT = () => { tb.innerHTML=''; [...tags].sort().forEach(t => { const b = h(`<button class="chip ${mine.has(t)?'on':''}">${esc(t)}</button>`); b.onclick = () => { mine.has(t)?mine.delete(t):mine.add(t); drawT() }; tb.appendChild(b) }) };
+  const drawT = () => { tb.innerHTML=''; [...tags].sort().forEach(t => { const b = h(`<button class="chip ${mine.has(t)?'on':''}" aria-pressed="${mine.has(t)}">${esc(t)}</button>`); b.onclick = () => { mine.has(t)?mine.delete(t):mine.add(t); drawT() }; tb.appendChild(b) }) };
   drawT();
   el.querySelector('#addtag').onclick = () => { const t = el.querySelector('#newtag').value.trim(); if (t){ tags.add(t); mine.add(t); el.querySelector('#newtag').value=''; drawT() } };
   const br = el.querySelector('#sbr'); br.oninput = () => { draft.brightness = +br.value; br.previousElementSibling.querySelector('output').textContent = Math.round(br.value*100)+'%'; changed() };
-  const doSave = async asNew => { draft.name = el.querySelector('#snm').value.trim() || 'Untitled'; draft.tags = [...mine];
-    const r = await post('preset/save', {scene:draft, id: asNew ? null : draftId}); if (r){ draftId = r.id; closeSheet(); toast('Saved "'+draft.name+'"'); renderEditor(); push(); loadPresets() } };
-  const sv = el.querySelector('#sv'); if (sv) sv.onclick = () => doSave(false);
-  el.querySelector('#sn').onclick = () => doSave(true);
-  const sd = el.querySelector('#sd'); if (sd) sd.onclick = async () => { if (!confirm('Delete "'+draft.name+'"?')) return; await post('preset/delete',{id:draftId}); draftId=null; closeSheet(); renderEditor(); loadPresets() };
-  openSheet('Save preset', el);
+  const take = () => { draft.name = el.querySelector('#snm').value.trim() || 'Untitled'; draft.tags = [...mine] };
+  const doSave = async id => { take();
+    const r = await post('preset/save', {scene:draft, id}); if (!r) return;
+    draftId = r.id; markSaved(); closeSheet(); toast(builtin && id === r.id ? `Saved your version of "${draft.name}"` : `Saved "${draft.name}"`); renderEditor(); push();
+    await loadPresets().catch(() => {}); if (after) after() };
+  const sv = el.querySelector('#sv'); if (sv) sv.onclick = () => doSave(draftId);
+  el.querySelector('#sn').onclick = () => { take();
+    const nm = draft.name.toLowerCase(), clash = PRESETS.filter(p => !p.builtin && String(p.name).trim().toLowerCase() === nm);
+    if (!clash.length) return doSave(null);
+    const old = clash.find(p => p.id !== draftId) || clash[0];
+    const ask = h(`<div class="ask"><p>You already have a preset called <b>${esc(old.name)}</b>. Replace it with this one?</p>
+      <button class="bad" data-a="rep">Replace it</button><button class="pri" data-a="both">Keep both</button><button data-a="back">Back</button></div>`);
+    ask.querySelector('[data-a=rep]').onclick = () => doSave(old.id);
+    ask.querySelector('[data-a=both]').onclick = () => doSave(null);
+    ask.querySelector('[data-a=back]').onclick = () => saveSheet(after);
+    openSheet(`Replace your "${old.name}"?`, ask) };
+  // Delete and Restore take a second tap (in the sheet, not a pop-up), and only act on success
+  const twice = (b, armed, act) => { const label = b.textContent;
+    b.onclick = async () => { if (!b._arm){ b._arm = setTimeout(() => { b._arm = 0; b.textContent = label }, 3000); b.textContent = armed; return }
+      clearTimeout(b._arm); b._arm = 0; b.disabled = true; await act(); b.disabled = false } };
+  const sd = el.querySelector('#sd'); if (sd) twice(sd, 'Tap again to delete it', async () => {
+    const r = await post('preset/delete', {id:draftId}); if (!r) return;
+    const nm = draft.name; draftId = null; savedSnap = null; closeSheet();   // still open here, saved nowhere: unsaved
+    renderEditor(); await loadPresets().catch(() => {});
+    toast(`Deleted "${nm}". It stays open here until you leave it.`, 3000) });
+  const rs = el.querySelector('#rs'); if (rs) twice(rs, 'Tap again to restore the original', async () => {
+    const id = draftId, r = await post('preset/delete', {id}); if (!r) return;
+    const d = await get('preset?id='+encodeURIComponent(id)).catch(() => null); closeSheet();
+    if (d){ loadDraft(d, id); push() }                     // your version goes on the undo list
+    await loadPresets().catch(() => {}); toast(`Back to the original "${(d && d.name) || id}". Undo ↶ brings yours back to edit.`, 3000) });
+  openSheet(builtin ? 'Save' : 'Save preset', el);
 }
 
 // ------------------------------------------------------------- playlists
