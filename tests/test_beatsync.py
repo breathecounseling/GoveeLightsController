@@ -638,7 +638,8 @@ class BeatEndpointTests(unittest.TestCase):
         ctl.set_master({"hue": 0.25, "palette": ""})
         saved = json.loads(Path(self.r.tmp, "cfg.json").read_text())["master"]
         self.assertEqual(saved["bpm"], 100.0)
-        self.assertEqual((saved["speed"], saved["hue"]), (1.5, 0.25))
+        self.assertEqual(saved["hue"], 0.25)
+        self.assertEqual(saved.get("speed", 1.0), 1.0)                # speed is each look's own now, never the config's
         ctl.set_master({"bpm": 90})                                   # tapping still saves
         self.assertEqual(json.loads(Path(self.r.tmp, "cfg.json").read_text())["master"]["bpm"], 90.0)
 

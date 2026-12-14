@@ -68,6 +68,8 @@ class PresetStore:
         self.user.mkdir(parents=True, exist_ok=True)
         self.broken: list[str] = []                # files list() couldn't read
         self._warned: set = set()
+        self._meta_lock = threading.RLock()        # favourites and look speeds share _meta.json
+        self.on_save = None                        # called (pid, scene) after a save: the controller's hook
 
     @property
     def split(self) -> bool:
@@ -129,9 +131,71 @@ class PresetStore:
         return sorted(out, key=lambda x: x["name"].lower())
 
     def _set_meta(self, pid: str, **kw):
-        meta = self._meta()
-        meta.setdefault(pid, {}).update(kw)
-        write_json(self.user / META, meta, indent=2)
+        with self._meta_lock:
+            meta = self._meta()
+            meta.setdefault(pid, {}).update(kw)
+            write_json(self.user / META, meta, indent=2)
+
+    # Each look's own speed (the Play tab's "Speed of this look"), kept in _meta.json next to
+    # the favourites, for built-ins and your own presets alike: never in a preset file.
+    SPEED_MAX = 3.0
+
+    @classmethod
+    def check_speed(cls, v) -> float:
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            f = float("nan")
+        if isinstance(v, bool) or not math.isfinite(f) or not 0.0 <= f <= cls.SPEED_MAX:
+            raise ValueError(f"speed must be a number from 0 to {cls.SPEED_MAX:g}")
+        return f
+
+    def speed(self, pid: str) -> float:
+        """The look's remembered speed; 1.0 if it has none (or a hand edit broke it)."""
+        m = self._meta().get(pid)
+        if isinstance(m, dict) and "speed" in m:
+            try:
+                return self.check_speed(m["speed"])
+            except ValueError:
+                pass
+        return 1.0
+
+    def speeds(self) -> dict[str, float]:
+        out = {}
+        for pid, m in self._meta().items():
+            if isinstance(m, dict) and "speed" in m:
+                try:
+                    out[pid] = self.check_speed(m["speed"])
+                except ValueError:
+                    pass
+        return out
+
+    def has_speed(self, pid: str) -> bool:
+        return pid in self.speeds()
+
+    def set_speed(self, pid: str, v) -> float:
+        """Remember a look's speed (1.0 forgets it: that is the default)."""
+        self._check(pid)
+        v = round(self.check_speed(v), 3)
+        if not self._path(pid).exists():
+            raise ValueError(f"no preset {pid!r}")
+        with self._meta_lock:
+            meta = self._meta()
+            m = meta.get(pid) if isinstance(meta.get(pid), dict) else {}
+            if v == 1.0:
+                if "speed" not in m:
+                    return v
+                m.pop("speed", None)
+            else:
+                if m.get("speed") == v:
+                    return v
+                m["speed"] = v
+            if m:
+                meta[pid] = m
+            else:
+                meta.pop(pid, None)
+            write_json(self.user / META, meta, indent=2)
+        return v
 
     def set_meta(self, pid: str, favorite=None, tags=None):
         d = self.get(pid)
@@ -162,6 +226,12 @@ class PresetStore:
                 k += 1
         self._check(pid)
         write_json(self.user / f"{pid}.json", scene, indent=2)   # a built-in: your copy replaces it
+        hook = self.on_save
+        if hook is not None:
+            try:
+                hook(pid, scene)
+            except Exception:  # noqa: BLE001 - the save itself has happened
+                log.exception("after-save hook failed for %s", pid)
         return pid
 
     def delete(self, pid: str):
@@ -170,6 +240,19 @@ class PresetStore:
         if self.builtin(pid) and not up.exists():
             raise ValueError("built-in presets can't be deleted")
         up.unlink(missing_ok=True)
+        if not self.builtin(pid) and self.has_speed(pid):
+            self.set_speed_forget(pid)                 # gone for good: a new one of that name starts at 1x
+
+    def set_speed_forget(self, pid: str):
+        with self._meta_lock:
+            meta = self._meta()
+            m = meta.get(pid)
+            if isinstance(m, dict) and m.pop("speed", None) is not None:
+                if m:
+                    meta[pid] = m
+                else:
+                    meta.pop(pid, None)
+                write_json(self.user / META, meta, indent=2)
 
 
 MIGRATED = ".migrated"
@@ -274,6 +357,10 @@ class Controller:
         self.engine: Engine | None = None
         self.scene_dict: dict | None = None        # what is playing (for the editor)
         self.playing: dict | None = None           # {"kind": preset|scene|playlist, "name", "id"}
+        # The look on the lights, for its own speed: {"key": "preset:<id>" | "draft" | "other",
+        # "id": preset id or None, "speed": its speed}. A preset's speed is remembered in the
+        # preset store; a draft's or a takeover's lives only as long as it plays.
+        self.look: dict | None = None
         self.playlist: dict | None = None          # {"name", "order", "idx", "next_at", "fade"}
         self.override_until: datetime | None = None
         self.diag_active = False
@@ -309,6 +396,8 @@ class Controller:
         self.version = _app_version()                 # More -> App shows it: which update is running
         self.bulbcheck = BulbCheck(self, lambda: time.time())   # More -> Bulb check (takes over the lights for a while)
         self.colourtest = colororder.ColourTest(self, lambda: time.time())   # "Colours look wrong?" (the same way)
+        self.presets.on_save = self._look_saved
+        self._forget_global_speed()
         self.build_engine()
         self.diag.scan()
         threading.Thread(target=self._tick_loop, name="controller", daemon=True).start()
@@ -353,7 +442,9 @@ class Controller:
                 old.stop(release=False)
             e = Engine(layout, out, fps=float(self.ecfg.get("fps", 20)), gamma=float(self.ecfg.get("gamma", 1.0)),
                        brightness=float(self.ecfg.get("brightness", 1.0)))
-            e.master.update(self.cfg.data.get("master", {}))
+            # the speed belongs to the look playing, not the config (see _forget_global_speed)
+            e.master.update({k: v for k, v in (self.cfg.data.get("master") or {}).items() if k != "speed"})
+            e.master["speed"] = float(old.master.get("speed", 1.0)) if old else 1.0
             e.dither = bool(self.ecfg.get("dither", True))
             e.governor.enabled = bool(self.ecfg.get("auto_fps", True))   # step down on a slow computer
             e.health = self.outhealth                # when each frame went out, for Output health
@@ -445,9 +536,16 @@ class Controller:
 
     def set_master(self, b: dict):
         m = self.engine.master
+        if "speed" in b:                          # older phones: the speed is now the look's own
+            v = float(b["speed"])
+            if not math.isfinite(v):
+                raise ValueError("speed must be a number")
+            v = max(0.0, min(PresetStore.SPEED_MAX, v))
+            if self.look is not None:
+                self.set_look_speed({"speed": v})
+            else:
+                m["speed"] = v
         with self.cfg.lock:
-            if "speed" in b:
-                m["speed"] = max(0.0, min(5.0, float(b["speed"])))
             if "hue" in b:
                 m["hue"] = float(b["hue"]) % 1.0
             if "palette" in b:
@@ -457,7 +555,7 @@ class Controller:
             # save only what was set here: the live master can hold the music's tempo
             # (Play -> Listen), which must not overwrite the owner's tap tempo in the config
             saved = self.cfg.data.setdefault("master", {})
-            for k in ("speed", "hue", "palette", "bpm"):
+            for k in ("hue", "palette", "bpm"):
                 if k in b:
                     saved[k] = m[k]
             self.cfg.save()
@@ -545,6 +643,133 @@ class Controller:
             ev = sched.evaluate(datetime.now().astimezone(), self.cfg.data["schedule"])
             self.override_until = datetime.fromisoformat(ev["next_change"])
 
+    # ----------------------------------------------- each look's own speed
+    # Speed belongs to the look on the lights, not to the app: every saved look (preset)
+    # remembers its own (PresetStore.speed, 1x unless set), and whatever starts it (a tap,
+    # a playlist step, a show cue, the schedule, Tonight, a visitor's pick) plays it at that
+    # speed. An evolve variation plays at its base preset's. An unsaved Create draft starts
+    # at 1x and keeps what you set while you edit it; saving it carries that to the new
+    # preset (_look_saved). A made-up takeover (countdown, scoreboard, celebration, the dusk
+    # sky) plays at 1x. When a takeover ends, the look it put back plays at its own speed.
+    @staticmethod
+    def _preset_look(pid: str) -> dict:
+        return {"key": f"preset:{pid}", "id": pid}
+
+    @staticmethod
+    def _other_look() -> dict:
+        return {"key": "other", "id": None, "speed": 1.0}
+
+    def _cue_look(self, cue: dict) -> dict:
+        pid = None if cue.get("countdown_to") else cue.get("preset")
+        return self._preset_look(str(pid)) if pid else self._other_look()
+
+    def _is_preset(self, pid) -> bool:
+        try:
+            return bool(pid) and self.presets._path(str(pid)).exists()
+        except ValueError:
+            return False
+
+    def _look_of(self, label: dict | None, continuous: bool = False) -> dict:
+        """The look a play label stands for."""
+        label = label or {}
+        kind, pid = label.get("kind"), label.get("id")
+        if kind in ("preset", "evolve") and pid:
+            return self._preset_look(str(pid))
+        if kind == "playlist" and label.get("item"):
+            return self._preset_look(str(label["item"]))
+        if kind == "scene":
+            if pid and self._is_preset(pid):           # Create editing a saved look: that look's speed
+                return self._preset_look(str(pid))
+            cur = self.look
+            if continuous and cur is not None and cur.get("key") == "draft":
+                return cur                             # the same draft, edited: it keeps its speed
+            return {"key": "draft", "id": None, "speed": 1.0}
+        return self._other_look()
+
+    def _back_look(self, look: dict | None, playing: dict | None = None) -> dict:
+        """The look a takeover puts back (a preset's speed is read again when it starts)."""
+        return look if look is not None else self._look_of(playing)
+
+    def _enter_look(self, look: dict) -> float:
+        """Make `look` the one on the lights and return its speed."""
+        if look.get("id"):
+            look = {**look, "speed": self.presets.speed(look["id"])}
+        self.look = look
+        return float(look.get("speed", 1.0))
+
+    def look_view(self) -> dict | None:
+        """For /api/status: the look on the lights and its speed."""
+        lk = self.look
+        if not lk:
+            return None
+        return {"key": lk.get("key"), "kind": str(lk.get("key") or "").split(":")[0], "id": lk.get("id"),
+                "speed": round(float(self.engine.master.get("speed", 1.0)), 3), "remembered": bool(lk.get("id"))}
+
+    def set_look_speed(self, b: dict) -> dict | None:
+        """{"speed": 0..3} or {"reset": true} for the look on the lights (a preset's is
+        remembered). "id": a given preset's instead, playing or not. "look": the look key
+        the phone was showing; if another look has started since, only a preset named by
+        it is changed, never the new look."""
+        v = 1.0 if b.get("reset") else PresetStore.check_speed(b.get("speed"))
+        pid, want = b.get("id"), b.get("look")
+        with self.lock:
+            cur = self.look
+            if pid:
+                v = self.presets.set_speed(str(pid), v)
+                if cur is not None and cur.get("id") == str(pid):
+                    cur["speed"] = self.engine.master["speed"] = v
+                return self.look_view()
+            if want is not None and (cur is None or want != cur.get("key")):
+                if str(want).startswith("preset:"):
+                    self.presets.set_speed(str(want)[len("preset:"):], v)
+                return self.look_view()
+            if cur is None:
+                raise ValueError("nothing is playing")
+            if cur.get("id") and self._is_preset(cur["id"]):    # (deleted while playing: this time only)
+                v = self.presets.set_speed(cur["id"], v)
+            cur["speed"] = self.engine.master["speed"] = v
+        return self.look_view()
+
+    def _look_saved(self, pid: str, scene: dict):
+        """PresetStore's after-save hook: saving the look on the lights under a new id (a
+        Create draft, or Save as new) carries its speed to the saved preset."""
+        with self.lock:
+            cur = self.look
+            if cur is None or cur.get("key") == f"preset:{pid}" or self.presets.has_speed(pid):
+                return
+            v = float(cur.get("speed", 1.0))
+            try:
+                same = Scene.from_dict(scene, self.user_palettes).to_dict().get("layers") == (self.scene_dict or {}).get("layers")
+            except (ValueError, TypeError, KeyError):
+                return
+            if not same:
+                return                                 # saved something other than what is playing
+            if v != 1.0:
+                self.presets.set_speed(pid, v)
+            if cur.get("key") == "draft":
+                self.look = {"key": f"preset:{pid}", "id": pid, "speed": v}
+
+    def _forget_global_speed(self):
+        """Upgrade: the old app had one Speed for everything, saved in the config. It is
+        not carried over to every look: it goes back to 1x (each look has its own now)."""
+        m = self.cfg.data.get("master")
+        if not isinstance(m, dict) or "speed" not in m:
+            return
+        raw = m["speed"]
+        try:
+            old = float(raw)
+        except (TypeError, ValueError):
+            old = None
+        if old == 1.0:
+            return
+        with self.cfg.lock:
+            m["speed"] = 1.0
+            try:
+                self.cfg.save()
+            except OSError as e:
+                log.warning("could not save the speed reset (%s)", e)
+        log.info("speed is per look now: the old app-wide speed (%r) is back to 1x", raw)
+
     def play_scene(self, d: dict, label: dict | None = None, fade: float = 0.0, manual: bool = True,
                    keep_playlist: bool = False, continuous: bool = False):
         scene = Scene.from_dict(d, self.user_palettes)
@@ -559,7 +784,8 @@ class Controller:
                 self.playlist = None
             self.scene_dict = scene.to_dict()
             self.playing = label or {"kind": "scene", "name": scene.name}
-            self.engine.set_scene(scene, fade, continuous=continuous)
+            look = self._look_of(self.playing, continuous)
+            self.engine.set_scene(scene, fade, continuous=continuous, speed=self._enter_look(look))
 
     def play_preset(self, pid: str, fade: float = 1.0, manual: bool = True, keep_playlist: bool = False):
         d = self.presets.get(pid)
@@ -589,7 +815,8 @@ class Controller:
             log.warning("evolve step failed: %s", e)
             return
         self.scene_dict = scene.to_dict()
-        self.engine.set_scene(scene, 8.0, continuous=True)   # keep snow piles, tree, etc.
+        look = self._preset_look(ev["id"])        # a variation plays at its base preset's speed
+        self.engine.set_scene(scene, 8.0, continuous=True, speed=self._enter_look(look))   # keep snow piles, tree, etc.
         self.playing = {"kind": "evolve", "id": ev["id"], "name": ev["base"].get("name", ev["id"])}
 
     def play_playlist(self, name: str, manual: bool = True, fade: float | None = None):
@@ -653,13 +880,17 @@ class Controller:
             self.interrupt = None                     # Stop really stops shows and celebrations too
             self.vqueue.clear()                       # the visitors who asked are long gone by next time
             self.engine.set_scene(None)
+            self.look = None
             self.engine.set_live(False, release=release)
 
     # ---------------------------------------------------- interruptions
     def start_interrupt(self, d: dict, seconds: float, label: str, force_live: bool = False,
-                        fade: float = 0.3, transition: str = "crossfade", resume_show: bool = False) -> bool:
+                        fade: float = 0.3, transition: str = "crossfade", resume_show: bool = False,
+                        look: str | None = None) -> bool:
         """Play a scene for a while (celebration, countdown), then put back what was playing.
-        resume_show: a running show is paused, not ended, and picks up again afterwards."""
+        resume_show: a running show is paused, not ended, and picks up again afterwards.
+        look: the preset id it plays (a show cue, a visitor's pick), which then plays at its
+        own speed; None: a made-up scene (countdown, scoreboard), which plays at 1x."""
         with self.lock:
             if self.diag_active or self.map_state:
                 return False
@@ -675,7 +906,8 @@ class Controller:
                 ms["took"] = ms["took"] and not force_live
                 self._end_match()
             if self.interrupt is None:
-                self.interrupt = {"scene": self.scene_dict, "playing": self.playing, "live": was_live}
+                self.interrupt = {"scene": self.scene_dict, "playing": self.playing, "live": was_live,
+                                  "look": self.look}
             it = self.interrupt
             if resume_show and it.get("show"):
                 it["resume"] = {"show": it["show"], "label": it.get("label"), "at": time.time()}
@@ -685,7 +917,8 @@ class Controller:
             self.interrupt["label"] = label
             for k in ("show", "visitor", "scoreboard", "event"):
                 self.interrupt.pop(k, None)
-            self.engine.set_scene(sc, fade, transition=transition)
+            self.engine.set_scene(sc, fade, transition=transition,
+                                  speed=self._enter_look(self._preset_look(look) if look else self._other_look()))
             self.playing = {"kind": "event", "name": label}
             if force_live:
                 self.set_live(True, manual=False)
@@ -699,7 +932,11 @@ class Controller:
                 return
             if st.get("resume") and self._resume_show(st):
                 return
-            self.engine.set_scene(Scene.from_dict(st["scene"], self.user_palettes) if st["scene"] else None, 1.5)
+            back = self._back_look(st.get("look"), st.get("playing")) if st["scene"] else None
+            self.engine.set_scene(Scene.from_dict(st["scene"], self.user_palettes) if st["scene"] else None, 1.5,
+                                  speed=self._enter_look(back) if back else None)
+            if back is None:
+                self.look = None
             self.playing = st["playing"]
             if not st["live"]:
                 if self._schedule_on_pending():
@@ -724,9 +961,10 @@ class Controller:
         except (OSError, ValueError, KeyError, TypeError):
             return False
         self.interrupt = {"scene": st["scene"], "playing": st["playing"], "live": st["live"],
-                          "label": rs.get("label") or f"Show: {show['name']}", "show": show}
+                          "label": rs.get("label") or f"Show: {show['name']}", "show": show, "look": st.get("look")}
         self.interrupt["until"] = self._show_until(show, cues)
-        self.engine.set_scene(sc, 1.5, transition=cue.get("transition", "crossfade"))
+        self.engine.set_scene(sc, 1.5, transition=cue.get("transition", "crossfade"),
+                              speed=self._enter_look(self._cue_look(cue)))
         self.playing = {"kind": "event", "name": self.interrupt["label"]}
         log.info("show %s resumes after the interruption", show["name"])
         return True
@@ -862,7 +1100,8 @@ class Controller:
             ok = self.start_interrupt(self._cue_scene(first, st, now), 10 ** 12, f"Show: {name}",
                                       force_live=manual if force_live is None else force_live,
                                       fade=float(first.get("fade", 1.5)),
-                                      transition=first.get("transition", "crossfade"))
+                                      transition=first.get("transition", "crossfade"),
+                                      look=self._cue_look(first).get("id"))
             if ok:
                 st["next_at"] = self._cue_end(st, cues, 0, now)
                 self.interrupt["show"] = st
@@ -898,8 +1137,9 @@ class Controller:
             st["anchor"] = None                       # the moment has passed; later loops are ordinary
         cue = cues[nxt]
         try:
-            self.engine.set_scene(Scene.from_dict(self._cue_scene(cue, st, now), self.user_palettes),
-                                  float(cue.get("fade", 1.5)), transition=cue.get("transition", "crossfade"))
+            sc = Scene.from_dict(self._cue_scene(cue, st, now), self.user_palettes)
+            self.engine.set_scene(sc, float(cue.get("fade", 1.5)), transition=cue.get("transition", "crossfade"),
+                                  speed=self._enter_look(self._cue_look(cue)))
         except (OSError, ValueError, KeyError, TypeError) as e:
             log.warning("show cue %s failed: %s", cue, e)
         st["next_at"] = self._cue_end(st, cues, nxt, now)
@@ -1430,7 +1670,7 @@ class Controller:
             return
         try:
             ok = self.start_interrupt(d, float(self.vcfg.get("seconds", 60)), f"Visitor pick: {d.get('name')}",
-                                      fade=1.5)
+                                      fade=1.5, look=req["id"])
         except (OSError, ValueError, KeyError, TypeError) as e:
             log.warning("visitor pick %s failed: %s", req.get("id"), e)
             self.vqueue.pop(0)                         # a preset that won't build: drop the request
@@ -1562,12 +1802,13 @@ class Controller:
                     self.interrupt["event"] = True     # pinned to a moment: lights-off time waits for it
             elif -2 < secs <= 0.5 and ("party",) + key not in self._events_done and float(ev.get("minutes", 0)) > 0:
                 self._events_done.add(("party",) + key)
+                cel = ev.get("celebrate", "fireworks")
                 try:
-                    d = self.presets.get(ev.get("celebrate", "fireworks"))
+                    d = self.presets.get(cel)
                 except (OSError, ValueError):
-                    d = shows.celebration("win", ["#ffd700", "#ffffff"])[0]
+                    d, cel = shows.celebration("win", ["#ffd700", "#ffffff"])[0], None
                 if self.start_interrupt(d, float(ev["minutes"]) * 60, ev.get("name", "Celebration"),
-                                        force_live=ev.get("lights_on", True)):
+                                        force_live=ev.get("lights_on", True), look=cel):
                     self.interrupt["event"] = True
             # "days to go" reminders while the lights are on
             days = (at.date() - now.date()).days
@@ -1757,8 +1998,9 @@ class Controller:
                 it, self.interrupt = self.interrupt, None
                 base = it or {"scene": self.scene_dict, "playing": self.playing, "live": lit}
                 self.map_state = {"scene": base["scene"], "playing": base["playing"], "live": base["live"],
-                                  "speed": self.engine.master.get("speed", 1.0), "blackout": self.engine.blackout}
+                                  "look": base.get("look") if it else self.look, "blackout": self.engine.blackout}
             self.engine.master["speed"] = 1.0
+            self.look = self._other_look()
             self.engine.blackout = False
             for k in [k for k in self.engine.overlays if k.startswith(("visit:", "pad:"))]:
                 self.engine.overlays.pop(k, None)      # nothing timed may spoil the capture
@@ -1775,7 +2017,10 @@ class Controller:
             st, self.map_state = self.map_state, None
             if not st:
                 return
-            self.engine.master["speed"] = st["speed"]
+            back = self._back_look(st.get("look"), st.get("playing")) if st["scene"] else None
+            self.engine.master["speed"] = self._enter_look(back) if back else 1.0
+            if back is None:
+                self.look = None
             self.engine.blackout = st["blackout"]
             self.engine.set_scene(Scene.from_dict(st["scene"], self.user_palettes) if st["scene"] else None)
             self.playing = st["playing"]
@@ -2386,17 +2631,18 @@ class Controller:
             return
         self.dusk_intro = None
         shown, playing, it = self.engine.scene, self.playing, self.interrupt
+        shown_look, shown_speed = self.look, float(self.engine.master.get("speed", 1.0))
         try:
             self.run_program(di["program"], manual=False, fade=fade, live=False)
         except (OSError, ValueError) as e:
             log.warning("program after the dusk intro failed: %s", e)
             return
         if it is not None:                        # something plays over the intro: it now returns to the program
-            it["scene"], it["playing"] = self.scene_dict, self.playing
-            self.playing = playing
-            self.engine.set_scene(shown, 0)
+            it["scene"], it["playing"], it["look"] = self.scene_dict, self.playing, self.look
+            self.playing, self.look = playing, shown_look
+            self.engine.set_scene(shown, 0, speed=shown_speed)
         elif swap_only:
-            self.engine.set_scene(shown, 0)
+            self.engine.set_scene(shown, 0, speed=shown_speed)   # the program's look is set up behind it
 
     def _dusk_tick(self, now: float):
         di = self.dusk_intro
@@ -2518,6 +2764,7 @@ class Controller:
             "governor": e.governor.state(e.fps),
             "audio_offset_ms": round(e.audio.offset * 1000),
             "master": e.master, "blackout": e.blackout, "dither": e.dither,
+            "look": self.look_view(),
             "evolve": ({"next_in": max(0, round(evs["next_at"] - time.time())), "step": evs["step"]} if evs else None),
             "interrupt": ({"label": it.get("label"), "left": max(0, round(it["until"] - time.time()))} if it else None),
             "mapping": bool(self.map_state), "weather": self.weather, "overlays": list(e.overlays),

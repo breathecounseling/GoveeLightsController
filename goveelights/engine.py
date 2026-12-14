@@ -220,6 +220,7 @@ class Engine:
         self.takeover_live = False
         self.scene: Scene | None = None
         self._prev: Scene | None = None
+        self._prev_speed: float | None = None     # the outgoing look's own speed while it fades out
         self._mixed: list[Color] | None = None     # last crossfade frame (before overlays)
         self._fade_start, self._fade_s = 0.0, 0.0
         # perf_counter: before 3.13, Windows' monotonic()/time() tick only every 15.6 ms,
@@ -254,9 +255,12 @@ class Engine:
     TRANSITIONS = ["cut", "crossfade", "wipe", "wipe-back", "rise", "iris", "flash", "black"]
 
     def set_scene(self, scene: Scene | None, fade_s: float = 0.0, continuous: bool = False,
-                  transition: str = "crossfade"):
+                  transition: str = "crossfade", speed: float | None = None):
         """continuous=True: an edited version of the playing scene (keeps motion state).
-        transition: how the old scene gives way to the new one over fade_s seconds."""
+        transition: how the old scene gives way to the new one over fade_s seconds.
+        speed: the incoming look's own speed (master["speed"] becomes it); during a
+        crossfade the outgoing look keeps the speed it had until it has faded out.
+        None: the speed is left as it is (and both share it)."""
         if transition == "cut":
             fade_s = 0.0
         self.transition = transition if transition in self.TRANSITIONS else "crossfade"
@@ -273,8 +277,13 @@ class Engine:
                 if mid and self._mixed is not None and len(self._mixed) == self.layout.n:
                     out = _Still(self._mixed)  # fade from what is on screen, not the incoming scene
                 self._prev, self._fade_start, self._fade_s = out, now, fade_s
+                self._prev_speed = None
+                if speed is not None and not isinstance(out, _Still):
+                    self._prev_speed = float(self.master.get("speed", 1.0))
             else:
                 self._prev = None
+            if speed is not None:
+                self.master["speed"] = float(speed)
             self.scene = scene
 
     def frame_lead(self) -> float:
@@ -297,6 +306,7 @@ class Engine:
         with self._lock:
             scene, prev = self.scene, self._prev
             fade_start, fade_s = self._fade_start, self._fade_s
+            prev_speed = self._prev_speed
         if wall is None:
             wall = self.wall()
         audio = self.audio.snapshot(wall + self.frame_lead()) if self.audio is not None else None
@@ -316,7 +326,8 @@ class Engine:
                     if self._prev is prev:
                         self._prev = None
             else:
-                old = prev.render(t, self.layout, self.master, audio)
+                pm = self.master if prev_speed is None else {**self.master, "speed": prev_speed}
+                old = prev.render(t, self.layout, pm, audio)
                 cols = self._transition(old, cols, f)
                 self._mixed = cols
         now = wall
