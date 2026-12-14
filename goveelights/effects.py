@@ -1204,8 +1204,11 @@ for _n, _d in LOOKS.items():
 
 
 # ------------------------------------------------------------ picker groups
-GROUP_ORDER = ["Scenes", "Physics", "Music", "Sparkle & glitter", "Along the lights", "Across the house (2D)",
-               "Text, pictures & numbers", "Weather", "Texture & time", "Utility"]
+# The effect picker's order: the calm, everyday looks first, the big whole-house scenes last
+# (they are also on Play as ready-made presets). "Utility" is never shown in the picker.
+# Every effect's group must be listed here (tests/test_effect_blurbs.py).
+GROUP_ORDER = ["Ambient", "Along the lights", "Sparkle & glitter", "Texture & time", "Weather",
+               "Across the house (2D)", "Physics", "Music", "Text, pictures & numbers", "Scenes", "Utility"]
 _GROUPS = {
     "Sparkle & glitter": ["glitter", "shimmer", "sequins", "fizz", "fireflies", "twinkle", "sparkle"],
     "Along the lights": ["solid", "chase", "comet", "scanner", "wipe", "wave", "candy_cane", "alternate",

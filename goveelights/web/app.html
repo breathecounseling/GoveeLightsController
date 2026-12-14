@@ -253,6 +253,7 @@ h2 .sp{flex:1}
 .sheet .grab{width:40px;height:5px;border-radius:99px;background:var(--line);margin:4px auto 10px}
 .sheet h3{margin:0 0 10px;font-size:16px;display:flex;align-items:center}
 .sheet h3 span{flex:1}
+.sheet h3 button{min-height:44px;min-width:56px}
 .pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .pick button{text-align:left;padding:10px}
 .pick button b{display:block;font-size:14px}
@@ -265,6 +266,41 @@ h2 .sp{flex:1}
 .blendc button span{display:block;font-size:11.5px;color:var(--dim);margin-top:2px}
 .blendc button.on{border-color:var(--blue);background:#132033}
 .info{background:none;border:none;padding:0 4px;color:var(--blue);font-size:14px;min-width:32px;min-height:32px}
+/* find, start, finish: the effect picker, the look grid (Open… and Create's first screen), card buttons, playlists */
+.sbox{position:sticky;top:-6px;z-index:2;background:var(--p1);padding:2px 0 8px;margin-bottom:2px}
+.sbox input{width:100%;min-height:44px;background:var(--p2);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:16px}
+.efx{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.efx>button{text-align:left;padding:5px 8px 6px;border-radius:12px;min-height:44px;position:relative;display:flex;flex-direction:column;justify-content:flex-start}  /* tops line up when a neighbour is taller */
+.efx>button canvas{display:block;width:100%;height:28px;border-radius:7px;background:#040608;margin-bottom:3px}
+.efx>button b{display:block;font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.efx>button span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.3;color:var(--dim);margin-top:1px}
+.efx>button.on{border-color:var(--blue);background:#132033}
+.efx>button.cur::after{content:'now';position:absolute;top:8px;right:11px;padding:1px 5px;border-radius:5px;background:rgba(4,6,8,.88);font-size:10.5px;font-weight:700;color:var(--acc);text-transform:uppercase;letter-spacing:.05em}
+.efx>button em{display:block;font-style:normal;font-size:11px;line-height:1.3;color:var(--warn);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.efx .grp{grid-column:1/-1;margin:10px 0 2px}
+.efx .none{grid-column:1/-1}
+.pvbar{position:sticky;bottom:-16px;z-index:2;background:var(--p2);border:1px solid var(--blue);border-radius:14px;padding:10px 12px;margin:10px 0 0;box-shadow:0 -10px 24px #000a}
+.pvbar b{font-size:15px}.pvbar p{margin:3px 0 8px;font-size:12.5px;color:var(--dim);max-height:5.4em;overflow:auto}
+.pvbar .row button{min-height:44px;flex:1}
+.lchips{margin:0 -14px 8px;padding-left:14px;padding-right:14px}
+#startPane .lchips{margin:0 -12px 8px;padding-left:12px;padding-right:12px}   /* main's 12 px, not the sheet's 14 */
+.lchips .chip,#filters .chip{min-height:44px;min-width:48px}
+.nowbtns>button{min-height:44px}
+.starts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.starts button{text-align:left;padding:10px 12px;min-height:64px}
+.starts button b{display:block;font-size:15px}.starts button span{display:block;font-size:12px;color:var(--dim);margin-top:2px}
+#startPane{display:none}
+#s-create.starting>#startPane{display:block}
+#s-create.starting>:not(#startPane){display:none!important}
+#startPane h2{margin:4px 0 2px}
+#startPane .sbox{position:static}
+.pc .st{width:44px;height:44px}
+.pc .ed{position:absolute;left:0;top:0;width:44px;height:44px;background:#0b0e13c0;border:none;border-radius:0 0 14px 0;padding:0;display:flex;align-items:center;justify-content:center;font-size:17px;color:#fff}
+.pc .mine{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--acc);margin-right:5px}
+.plpick{display:flex;flex-direction:column;gap:6px}
+.plpick button{text-align:left;min-height:48px}
+.plpick .row input{flex:1;min-height:44px;font-size:16px}
+.plpick .row button{min-height:44px}
 .phelp{font-size:12px;color:var(--dim);margin:2px 0 4px;display:none}
 .phelp.on{display:block}
 .stop{width:40px;height:40px;border-radius:10px;border:2px solid var(--line);padding:0;position:relative}
@@ -463,7 +499,7 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
   <div class="card">
     <div class="row"><div class="grow"><div class="dim" style="font-size:12px">Now playing</div>
       <div id="nowName" style="font-size:19px;font-weight:700">Nothing</div><div id="nowSub" class="dim" style="font-size:12.5px"></div></div>
-      <div class="row" style="gap:6px"><button class="sm" id="evoBtn" onclick="toggleEvolve()" title="Keep crossfading into fresh variations of this preset">✨ Evolve</button><button class="sm" id="csNowBtn" onclick="coloursNow()" title="Change the colours of what's playing">🎨 Colours</button><button class="sm" onclick="editCurrent()">Edit</button></div></div>
+      <div class="row nowbtns" style="gap:6px"><button class="sm" id="evoBtn" onclick="toggleEvolve()" title="Keep crossfading into fresh variations of this preset">✨ Evolve</button><button class="sm" id="csNowBtn" onclick="coloursNow()" title="Change the colours of what's playing">🎨 Colours</button><button class="sm" onclick="editCurrent()">Edit</button><button class="sm" id="aplBtn" style="display:none" onclick="addToPlaylist(ST.playing && ST.playing.id)" title="Add what's playing to a playlist">+ Playlist</button></div></div>
     <div style="margin-top:8px">
       <div class="knob"><label>Brightness</label><input id="kBri" type="range" min="0" max="1" step="0.01"><output id="oBri"></output></div>
       <div class="knob lks"><label for="kSpd">Speed of this look</label><input id="kSpd" type="range" min="0" max="3" step="0.05" aria-describedby="spdHelp"><output id="oSpd"></output></div>
@@ -515,6 +551,7 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
   <div class="row" style="margin:2px 0 6px"><button class="grow" onclick="addLayer()">+ Layer</button><button onclick="openSheet('Open a preset', loadPicker())">Open…</button><button onclick="newScene()">Start over</button></div>
   <div id="layerPanel"></div>
   <div id="paintPanel" style="display:none"></div>
+  <div id="startPane"></div>
 </section>
 
 <!-- SHOWS -->
@@ -915,7 +952,8 @@ document.querySelectorAll('#nav button').forEach(b => b.onclick = () => tabTo(b.
 function openSheet(title, body){ $('sheetTitle').textContent = title; const sb=$('sheetBody'); sb.innerHTML=''; if (typeof body === 'string') sb.innerHTML = body; else sb.appendChild(body); $('sheet').scrollTop=0; $('sheet').classList.add('on'); $('scrim').classList.add('on') }
 function closeSheet(){ $('sheet').classList.remove('on'); $('scrim').classList.remove('on') }
 // the sheet's own Done: on the bulb check it means "give the house back", not just "hide this"
-function sheetDone(){ if (document.getElementById('smWalk') && SM.walk) smStop(); else if (document.getElementById('bcWalk') && BC) bcStop(); else if (document.getElementById('ctWiz') && CT && CT.test) ctStop(); else closeSheet() }
+let sheetDoneHook = null;   // set while "Choose an effect" shows a preview: Done then keeps it
+function sheetDone(){ if (sheetDoneHook && document.querySelector('#sheetBody .efp')) sheetDoneHook(); else if (document.getElementById('smWalk') && SM.walk) smStop(); else if (document.getElementById('bcWalk') && BC) bcStop(); else if (document.getElementById('ctWiz') && CT && CT.test) ctStop(); else closeSheet() }
 function segTo(v){
   document.querySelectorAll('#showSeg button').forEach(x => x.classList.toggle('on', x.dataset.v===v));
   ['lists','shows','sched','live'].forEach(k => $('v-'+k).style.display = v===k ? '' : 'none');
@@ -990,17 +1028,20 @@ const thumbs = {
   async load(el){ const id = this.cards.get(el); if (!id || this.data[id]) return; this.data[id] = 'loading';
     try { this.data[id] = await get('thumb?id='+encodeURIComponent(id)) } catch(e) { delete this.data[id] } },
   resize(){ this.geom = null },
+  prune(){ for (const el of [...this.cards.keys()]) if (!el.isConnected){ this.cards.delete(el); if (this.io) this.io.unobserve(el) } },
   tick(){
     this.frame++;
     for (const [el, id] of this.cards){
       const d = this.data[id]; if (!d || d === 'loading' || !el.isConnected) continue;
       const c = el.querySelector('canvas'); if (!c) continue;
-      const r = c.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
+      if (!c.offsetParent) continue;           // a card on a hidden tab (Play's grid behind a sheet): nothing to draw
+      const r = c.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
       drawThumb(c, d.frames[this.frame % d.frames.length]);
     }
   }
 };
-setInterval(() => { if (document.visibilityState === 'visible' && $('s-play').classList.contains('on')) thumbs.tick() }, 125);
+// (Play's grid, and the same cards in Open… and on Create's first screen)
+setInterval(() => { if (document.visibilityState === 'visible' && ($('s-play').classList.contains('on') || $('sheet').classList.contains('on') || $('s-create').classList.contains('starting'))) thumbs.tick() }, 125);
 
 // ------------------------------------------------------------- status
 async function refresh(){
@@ -1013,6 +1054,7 @@ async function refresh(){
   $('nowSub').textContent = p ? (dusk ? `dusk intro · ${fmtS(dusk.left)} left, then ${progName(dusk.then)}` : p.kind==='playlist' ? `playlist · ${p.item_name||p.item} · next in ${fmtS(s.playlist?.next_in)}` :
     p.kind==='evolve' ? `evolving · next variation in ${fmtS(s.evolve?.next_in)}` : (s.live ? 'on the lights' : 'on this phone only (tap Go live to light the house)')) : '';
   $('evoBtn').classList.toggle('pri', !!p && p.kind === 'evolve'); $('evoBtn').style.display = p && (p.kind === 'preset' || p.kind === 'evolve') ? '' : 'none';
+  $('aplBtn').style.display = p && (p.kind === 'preset' || p.kind === 'evolve') && PRESETS.some(q => q.id === p.id) ? '' : 'none';
   setKnob('kBri','oBri', s.brightness, v => Math.round(v*100)+'%');
   lookSpeedUI(s);
   setKnob('kHue','oHue', s.master.hue, v => Math.round(v*360)+'°'); hueChip(s);
@@ -1523,15 +1565,20 @@ function presetOptions(cur, val = p => p.id, label = p => p.name){
   const o = p => opt(val(p), label(p), val(p) === cur), old = oldPresets();
   return miss + mainPresets().map(o).join('') + (old.length ? `<optgroup label="Old pictures">${old.map(o).join('')}</optgroup>` : '');
 }
+/* "Mine": the owner's own looks (one he saved, or his version of a built-in). The preset list
+   says so ("mine"); builtin/overridden flags, where the server sends them, mean the same. */
+const isMine = p => !!(p && (p.mine ?? (p.builtin === false || !!p.overridden)));
+const chipLabel = t => t === 'all' ? 'All' : t === '★' ? '★ Favourites' : t === '_mine' ? 'Mine' : esc(t);
+const lookFilter = (p, f) => f === 'all' || (f === '★' ? p.favorite : f === '_mine' ? isMine(p) : (p.tags||[]).includes(f));
 async function loadPresets(){
   PRESETS = await get('presets');
-  const main = mainPresets(), old = oldPresets();
+  const main = mainPresets(), old = oldPresets(), hasMine = main.some(isMine);
   const tags = [...new Set(main.flatMap(p => p.tags||[]))].sort();
-  if (filter !== 'all' && filter !== '★' && !tags.includes(filter)) filter = 'all';
-  $('filters').innerHTML = ['all','★',...tags].map(t => `<button class="chip ${filter===t?'on':''}" data-f="${esc(t)}">${t==='all'?'All':t==='★'?'★ Favourites':esc(t)}</button>`).join('');
+  if (filter !== 'all' && filter !== '★' && !(filter === '_mine' && hasMine) && !tags.includes(filter)) filter = 'all';
+  $('filters').innerHTML = ['all', ...(hasMine ? ['_mine'] : []), '★', ...tags].map(t => `<button class="chip ${filter===t?'on':''}" data-f="${esc(t)}" aria-pressed="${filter===t}">${chipLabel(t)}</button>`).join('');
   $('filters').querySelectorAll('.chip').forEach(b => b.onclick = () => { filter = b.dataset.f; loadPresets() });
-  const list = main.filter(p => filter==='all' || (filter==='★' ? p.favorite : (p.tags||[]).includes(filter)));
-  thumbs.cards.clear();
+  const list = main.filter(p => lookFilter(p, filter));
+  if (filter === '_mine') list.sort((a, b) => (b.mtime||0) - (a.mtime||0));      // the newest of yours first
   drawFeatured();
   $('presetGrid').innerHTML = '';
   list.forEach(p => { const el = presetCard(p); $('presetGrid').appendChild(el); thumbs.observe(el, p.id) });
@@ -1539,18 +1586,57 @@ async function loadPresets(){
   $('oldPics').style.display = old.length ? '' : 'none'; $('oldPicsN').textContent = old.length;
   $('oldGrid').innerHTML = '';
   old.forEach(p => { const el = presetCard(p); $('oldGrid').appendChild(el); thumbs.observe(el, p.id) });
+  thumbs.prune();          // forget the cards just replaced (the same cards open in a sheet keep animating)
   refresh();
 }
-/* One preset tile: animated thumbnail, tap to play, ★ to favourite, long-press to edit. */
-function presetCard(p, tagline){
-  const el = h(`<div class="pc" data-id="${esc(p.id)}" role="button" tabindex="0"><canvas></canvas><div class="nm">${esc(p.name)}<span class="tg">${esc(tagline ?? (p.tags||[]).join(' · '))}</span></div><button class="st ${p.favorite?'on':''}" aria-label="favourite">★</button></div>`);
-  el.onclick = () => playPreset(p.id);
-  el.onkeydown = e => { if (e.target !== el) return; if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); playPreset(p.id) } };
-  el.querySelector('.st').onclick = e => { e.stopPropagation(); post('preset/meta',{id:p.id, favorite:!p.favorite}).then(loadPresets) };
-  let pressT; el.addEventListener('pointerdown', () => pressT = setTimeout(() => { pressT = null; editPreset(p.id) }, 600));
-  ['pointerup','pointerleave','pointercancel'].forEach(ev => el.addEventListener(ev, () => clearTimeout(pressT)));
-  el.addEventListener('contextmenu', e => e.preventDefault());
-  if (typeof colourBtn === 'function') colourBtn(el, p);      // 🎨 Change colours (the colours sheet)
+/* One preset tile: animated thumbnail, tap to play, ✎ to edit (or a long press), ★ to favourite.
+   o.onTap replaces "play" (Open… opens it in the editor instead, so it has no ✎); o.onChange runs
+   after a favourite is toggled. */
+function presetCard(p, tagline, o = {}){
+  const edit = o.edit !== false, tap = o.onTap || (() => playPreset(p.id));
+  const el = h(`<div class="pc" data-id="${esc(p.id)}" role="button" tabindex="0" aria-label="${edit ? 'Play' : 'Open'} ${esc(p.name)}"><canvas></canvas><div class="nm">${esc(p.name)}<span class="tg">${isMine(p) ? '<b class="mine">Mine</b>' : ''}${esc(tagline ?? (p.tags||[]).join(' · '))}</span></div>${edit ? `<button class="ed" aria-label="Edit ${esc(p.name)}" title="Edit this look">✎</button>` : ''}<button class="st ${p.favorite?'on':''}" aria-label="favourite" aria-pressed="${!!p.favorite}">★</button></div>`);
+  el.onclick = tap;
+  el.onkeydown = e => { if (e.target !== el) return; if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); tap() } };
+  el.querySelector('.st').onclick = e => { e.stopPropagation(); post('preset/meta',{id:p.id, favorite:!p.favorite}).then(loadPresets).then(() => o.onChange && o.onChange()) };
+  if (edit){
+    el.querySelector('.ed').onclick = e => { e.stopPropagation(); editPreset(p.id) };
+    let pressT; el.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; pressT = setTimeout(() => { pressT = null; editPreset(p.id) }, 600) });
+    ['pointerup','pointerleave','pointercancel'].forEach(ev => el.addEventListener(ev, () => clearTimeout(pressT)));
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    if (typeof colourBtn === 'function') colourBtn(el, p);      // 🎨 Change colours (the colours sheet)
+  }
+  return el;
+}
+/* The same cards as a picker: Open… and Create's first screen. Chips (Mine first, and picked
+   for you once you have saved a look; ★; All; the occasion tags) and a search over every look,
+   old pictures included. onPick(id) runs on a tap. */
+let lookF = null;                          // the chip last picked here (for this visit)
+function lookGrid(onPick){
+  const el = h(`<div class="looks"><div class="sbox"><input type="search" placeholder="Search looks: warm, Broncos, snow…" aria-label="Search looks" enterkeyhint="search" autocomplete="off"></div>
+    <div class="chips lchips" role="group" aria-label="Show"></div><div class="grid"></div></div>`);
+  const chips = el.querySelector('.chips'), grid = el.querySelector('.grid'), inp = el.querySelector('input');
+  let q = '';
+  const card = p => { const c = presetCard(p, undefined, {edit:false, onTap: () => onPick(p.id), onChange: draw}); thumbs.observe(c, p.id); return c };
+  function draw(){
+    const main = mainPresets(), old = oldPresets(), hasMine = main.some(isMine);
+    const tags = [...new Set(main.flatMap(p => p.tags||[]))].sort();
+    let f = lookF;
+    if (!(f === 'all' || f === '★' || (f === '_mine' && hasMine) || tags.includes(f))) f = hasMine ? '_mine' : 'all';
+    chips.innerHTML = ['all', ...(hasMine ? ['_mine'] : []), '★', ...tags].map(t => { const on = !q && f === t;
+      return `<button class="chip ${on?'on':''}" data-f="${esc(t)}" aria-pressed="${on}">${chipLabel(t)}</button>` }).join('');
+    chips.querySelectorAll('.chip').forEach(b => b.onclick = () => { lookF = b.dataset.f; q = ''; inp.value = ''; draw() });
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = p => words.every(w => (p.name + ' ' + (p.tags||[]).join(' ')).toLowerCase().includes(w));
+    let list = words.length ? [...main, ...old].filter(hit) : main.filter(p => lookFilter(p, f));
+    if (!words.length && f === '_mine') list.sort((a, b) => (b.mtime||0) - (a.mtime||0));   // what you just saved comes first
+    grid.innerHTML = '';
+    list.forEach(p => grid.appendChild(card(p)));
+    if (!words.length && f === 'all' && old.length){ grid.appendChild(h('<div class="grp" style="grid-column:1/-1">Old pictures</div>')); old.forEach(p => grid.appendChild(card(p))) }
+    if (!grid.children.length) grid.innerHTML = `<p class="help" style="grid-column:1/-1">${words.length ? 'No look matches “' + esc(q) + '”.' : 'Nothing here yet.'}</p>`;
+    if (el.isConnected) thumbs.prune();
+  }
+  let t; inp.oninput = () => { clearTimeout(t); t = setTimeout(() => { q = inp.value.trim(); draw() }, 120) };
+  draw();
   return el;
 }
 /* The big house scenes, up front: these ids (when installed) plus anything tagged "Featured".
@@ -1691,7 +1777,7 @@ async function editCurrent(quiet){
   const seq = loadSeq, r = await get('scene');
   if (quiet && seq !== loadSeq) return;                           // something else was opened meanwhile
   if (!quiet && draft && housePlayingDraft(r.playing)) return tabTo('create', true);   // it's already here
-  const go = () => { if (r.scene) fromHouse(r); else loadDraft(blankScene(), null);   // a blank is sent on the first edit, not on opening the tab
+  const go = () => { if (r.scene) fromHouse(r); else { loadDraft(blankScene(), null); startSheet() }   // a blank is sent on the first edit, not on opening the tab
     if (!quiet) tabTo('create', true) };
   if (!quiet && draft) return askUnsaved(`Edit ${(r.playing && r.playing.name) || 'what is playing'} instead?`, go);
   go();
@@ -1709,11 +1795,32 @@ async function editPreset(id){
    only when the house is live (showing what you edit). */
 function newScene(){ return askUnsaved('Start over with a blank scene?', () => { loadDraft(blankScene(), null); push() }) }
 function norm(){ draft.layers.forEach(L => { L.params ||= {}; L.mod ||= {}; L.fx ||= []; L.fx.forEach(u => { u.params ||= {}; u.mod ||= {} }); if (L.enabled === undefined) L.enabled = true }) }
+/* Open…: the look grid, with Surprise me and Blank on top. A tap opens that look in the editor. */
 function loadPicker(){
-  const b = p => `<button data-id="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc((p.tags||[]).join(' · '))}</span></button>`, old = oldPresets();
-  const el = h(`<div class="pick">${mainPresets().map(b).join('')}${old.length ? `<div class="grp">Old pictures</div>${old.map(b).join('')}` : ''}</div>`);
-  el.querySelectorAll('button').forEach(b => b.onclick = () => { closeSheet(); editPreset(b.dataset.id) }); return el;
+  const el = h(`<div><div class="starts"><button data-a="surprise"><b>🎲 Surprise me</b><span>A random look to start from</span></button><button data-a="blank"><b>Blank</b><span>Start with one effect</span></button></div></div>`);
+  el.querySelector('[data-a="surprise"]').onclick = () => { closeSheet(); randomize() };
+  el.querySelector('[data-a="blank"]').onclick = () => { closeSheet(); newScene();
+    if (!$('sheet').classList.contains('on') && draft) effectPicker(draft.layers[sel]) };   // (unless New asked something first)
+  el.appendChild(lookGrid(id => { closeSheet(); editPreset(id) }));
+  return el;
 }
+/* Create's first screen, when nothing is playing: start from a look, a surprise, or blank.
+   It stands in for the untouched new scene (startFor); anything that replaces the draft (a look
+   opened, Surprise me, Undo, Play's ✎) puts the editor back, and so does Blank. */
+let startFor = null;
+function startSheet(){
+  startFor = draft;
+  const box = $('startPane'); box.innerHTML = '';
+  const top = h(`<div><h2>Make your own look</h2><p class="help" style="margin-top:0">Start from a look that's close and change it, or from scratch. Nothing changes on the house until you do.</p>
+    <div class="starts"><button data-a="surprise"><b>🎲 Surprise me</b><span>A random look to start from</span></button><button data-a="blank"><b>Blank</b><span>Start with one effect</span></button></div>
+    <div class="grp">Start from a look</div></div>`);
+  top.querySelector('[data-a="surprise"]').onclick = () => randomize();
+  top.querySelector('[data-a="blank"]').onclick = startBlank;
+  box.appendChild(top);
+  box.appendChild(lookGrid(id => editPreset(id)));
+  $('s-create').classList.add('starting');
+}
+function startBlank(){ startFor = null; renderEditor(); effectPicker(draft.layers[sel]) }
 
 // ------------------------------------------------------------- editor: render
 const val = (obj, p) => (obj.params[p.name] ?? p.default);
@@ -1727,6 +1834,7 @@ function swatch(L){ const g = EFX[L.effect]; let cols = [];
   return cols.length ? palCss(cols.slice(0,6)) : '#333' }
 function renderEditor(){
   if (!draft) return;
+  $('s-create').classList.toggle('starting', draft === startFor);       // Create's first screen (startSheet)
   nameUI(); renderLayers(); renderPanel();
 }
 function renderLayers(){
@@ -1807,20 +1915,81 @@ function toneReset(L, p, row){
   row.appendChild(b); show();
 }
 function swatchOwn(L){ const g = EFX[L.effect]; let cols=[]; g.params.forEach(p => { if (p.kind==='colors') cols = cols.concat(val(L,p)); else if (p.kind==='color' && p.name!=='background') cols.push(val(L,p)) }); return cols.length ? palCss(cols) : '#333' }
+/* Change effect: search, "Start here", "Recently used" (this phone), then every group. A tap
+   previews the effect on the layer (on the house only when it is live); "Use this" or a second
+   tap keeps it, closing the sheet any other way puts the old one back. */
+const recentFx = () => { try { const a = JSON.parse(store.get('fxRecent', '[]')); return Array.isArray(a) ? a.filter(n => EFX[n] && EFX[n].group !== 'Utility') : [] } catch(e){ return [] } };
+function noteRecent(n){ store.set('fxRecent', JSON.stringify([n, ...recentFx().filter(x => x !== n)].slice(0, 6))) }
 function effectPicker(L){
-  const groups = {};
-  Object.values(EFX).filter(e => e.group !== 'Utility').forEach(e => (groups[e.group || 'Other'] ||= []).push(e.name));
-  const order = [...(GROUP_ORDER || []), ...Object.keys(groups)].filter((g, i, a) => groups[g] && a.indexOf(g) === i);
-  const el = h('<div></div>');
-  order.map(g => [g, groups[g]]).forEach(([gname, names]) => {
-    el.appendChild(h(`<div class="grp">${gname}</div>`));
-    const grid = h('<div class="pick"></div>');
-    names.filter(n => EFX[n]).forEach(n => { const e = EFX[n]; const b = h(`<button class="${n===L.effect?'on':''}"><canvas></canvas><b>${esc(e.label)}</b><span>${esc(e.description||'')}</span></button>`);
-      mini.add(b.querySelector('canvas'), {layers:[{effect:n, params:{}, palette: L.palette || ''}]});
-      b.onclick = () => { if (n !== L.effect){ L.effect = n; L.params = {}; L.mod = {} } closeSheet(); changed(true) }; grid.appendChild(b) });
-    el.appendChild(grid);
-  });
-  openSheet('Choose a source', el);
+  const orig = {effect: L.effect, params: L.params, mod: L.mod}, oname = EFX[orig.effect]?.label || orig.effect;
+  const part = !(L.target === 'all' || !L.target), all = Object.values(EFX).filter(e => e.group !== 'Utility');
+  let pick = L.effect, used = false, over = false, q = '';
+  const el = h(`<div class="efp"><div class="sbox"><input type="search" placeholder="Search: warm, snow, sparkle, Christmas…" aria-label="Search effects" enterkeyhint="search" autocomplete="off"></div>
+    <div class="efx"></div>
+    <div class="pvbar" hidden><b></b><p></p><div class="row"><button class="pri" data-a="use">Use this</button><button data-a="keep">Keep ${esc(oname)}</button></div></div></div>`);
+  const grid = el.querySelector('.efx'), bar = el.querySelector('.pvbar'), inp = el.querySelector('input');
+  const tile = n => { const e = EFX[n];
+    const b = h(`<button data-n="${esc(n)}" class="${[n === pick ? 'on' : '', n === orig.effect ? 'cur' : ''].join(' ').trim()}" aria-pressed="${n === pick}"><canvas></canvas><b>${esc(e.label)}</b><span>${esc(e.blurb || e.description || '')}</span>${part && e.whole_house ? '<em title="Made for the whole house: on one part you see only its slice">shows a slice here</em>' : ''}</button>`);
+    mini.add(b.querySelector('canvas'), {layers:[{effect:n, params:{}, palette: L.palette || ''}]});
+    b.onclick = () => (n === pick && n !== orig.effect) ? use() : preview(n);
+    return b };
+  const head = t => grid.appendChild(h(`<div class="grp">${esc(t)}</div>`));
+  const groupRank = e => { const i = (GROUP_ORDER || []).indexOf(e.group); return i < 0 ? 99 : i };
+  function render(){
+    grid.innerHTML = '';
+    // (American spellings find the same: "color" is "colour" here)
+    const words = q.toLowerCase().replace(/\bcolor/g, 'colour').replace(/\bgray\b/g, 'grey').split(/\s+/).filter(Boolean);
+    if (words.length){
+      // the name first, then the one-line description, then the long one
+      const has = t => words.every(w => String(t || '').toLowerCase().includes(w));
+      const tier = e => has(e.label + ' ' + e.name) ? 0 : has(e.blurb + ' ' + (e.words || '')) ? 1 : has(e.group) ? 2 : has(e.about || e.description) ? 3 : -1;
+      const hits = all.map(e => [tier(e), e]).filter(([k]) => k >= 0)
+        .sort(([a, x], [b, y]) => a - b || (x.start ?? 99) - (y.start ?? 99) || groupRank(x) - groupRank(y));
+      head(hits.length ? hits.length + (hits.length === 1 ? ' match' : ' matches') : 'No matches');
+      if (!hits.length) grid.appendChild(h(`<p class="help none">Nothing matches “${esc(q)}”. Try a mood or a word like snow, fire or sparkle. Colours are picked after the effect, in Colours. For a ready-made look, use Open… on Create.</p>`));
+      hits.forEach(([, e]) => grid.appendChild(tile(e.name)));
+      return;
+    }
+    // what the layer has now, first, when Start here doesn't already show it
+    const now = EFX[orig.effect];
+    if (now && now.group !== 'Utility' && now.start == null){ head('On this layer now'); grid.appendChild(tile(orig.effect)) }
+    const start = all.filter(e => e.start != null).sort((a, b) => a.start - b.start);
+    if (start.length){ head('Start here'); start.forEach(e => grid.appendChild(tile(e.name))) }
+    const rec = recentFx(); if (rec.length){ head('Recently used'); rec.forEach(n => grid.appendChild(tile(n))) }
+    // the groups hold everything else (what is in Start here isn't repeated: the list stays short)
+    const groups = {}; all.filter(e => e.start == null).forEach(e => (groups[e.group || 'Other'] ||= []).push(e.name));
+    const order = [...(GROUP_ORDER || []), ...Object.keys(groups)].filter((g, i, a) => groups[g] && a.indexOf(g) === i);
+    order.forEach(g => { head(g); groups[g].forEach(n => grid.appendChild(tile(n))) });
+  }
+  function preview(n){
+    pick = n; L.effect = n;
+    if (n === orig.effect){ L.params = orig.params; L.mod = orig.mod } else { L.params = {}; L.mod = {} }
+    push();
+    grid.querySelectorAll('button[data-n]').forEach(b => { const on = b.dataset.n === n; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) });
+    bar.hidden = n === orig.effect;
+    sheetDoneHook = bar.hidden ? null : use;         // while he's trying one, the sheet's Done keeps it
+    if (!bar.hidden){ const e = EFX[n]; bar.querySelector('b').textContent = 'Trying ' + e.label; bar.querySelector('p').textContent = e.about || e.description || '' }
+  }
+  // a preview is never an undo step: if the 450 ms settle timer saved one meanwhile, take it back
+  function forgetPreview(){ const s = snap(); if (hist.u.length && hist.u[hist.u.length-1] === s) hist.u.pop(); hist.last = s; undoUI() }
+  function use(){
+    used = true; const n = pick;
+    L.effect = orig.effect; L.params = orig.params; L.mod = orig.mod;
+    closeSheet(); forgetPreview();
+    if (n !== orig.effect){ L.effect = n; L.params = {}; L.mod = {}; noteRecent(n); changed(true) }
+  }
+  function finish(){                       // the sheet closed or moved on: put the old effect back unless kept
+    if (over) return; over = true; mo.disconnect(); if (sheetDoneHook === use) sheetDoneHook = null;
+    if (!used && L.effect !== orig.effect){ L.effect = orig.effect; L.params = orig.params; L.mod = orig.mod; forgetPreview(); push() }
+  }
+  const mo = new MutationObserver(() => { if (!$('sheet').classList.contains('on') || !el.isConnected) finish() });
+  bar.querySelector('[data-a="use"]').onclick = use;
+  bar.querySelector('[data-a="keep"]').onclick = () => closeSheet();
+  let t; inp.oninput = () => { clearTimeout(t); t = setTimeout(() => { q = inp.value.trim(); render() }, 120) };
+  commit();                                // a change still settling is its own undo step, before any preview
+  render();
+  openSheet('Choose an effect', el);
+  mo.observe($('sheet'), {attributes: true, attributeFilter: ['class']}); mo.observe($('sheetBody'), {childList: true});
 }
 function fxPanel(L, card){
   if (!L.fx.length) card.appendChild(h('<p class="help">FX process this layer after its source, top to bottom: trails, glow, mirror, strobe…</p>'));
@@ -2022,6 +2191,7 @@ function saveSheet(after){
     <div class="grp">Tags</div><div class="tgt" id="stg"></div>
     <div class="row" style="margin-top:6px"><input type="text" id="newtag" placeholder="New tag" aria-label="New tag"><button class="sm" id="addtag">Add</button></div>
     <div class="prm"><div class="top"><span class="lbl">Scene brightness</span><output>${Math.round((draft.brightness??1)*100)}%</output></div><input id="sbr" type="range" min="0" max="1" step="0.01" value="${draft.brightness??1}" aria-label="Scene brightness"></div>
+    ${draftId?'<button style="width:100%;margin-top:8px;min-height:44px" id="sapl">Add to playlist…</button>':''}
     ${acts}</div>`);
   const tb = el.querySelector('#stg');
   const drawT = () => { tb.innerHTML=''; [...tags].sort().forEach(t => { const b = h(`<button class="chip ${mine.has(t)?'on':''}" aria-pressed="${mine.has(t)}">${esc(t)}</button>`); b.onclick = () => { mine.has(t)?mine.delete(t):mine.add(t); drawT() }; tb.appendChild(b) }) };
@@ -2034,6 +2204,7 @@ function saveSheet(after){
     draftId = r.id; markSaved(); closeSheet(); toast(builtin && id === r.id ? `Saved your version of "${draft.name}"` : `Saved "${draft.name}"`); renderEditor(); push();
     await loadPresets().catch(() => {}); if (after) after() };
   const sv = el.querySelector('#sv'); if (sv) sv.onclick = () => doSave(draftId);
+  const sapl = el.querySelector('#sapl'); if (sapl) sapl.onclick = () => addToPlaylist(draftId);
   el.querySelector('#sn').onclick = () => { take();
     const nm = draft.name.toLowerCase(), clash = PRESETS.filter(p => !p.builtin && String(p.name).trim().toLowerCase() === nm);
     if (!clash.length) return doSave(null);
@@ -2069,7 +2240,36 @@ const optsWithMissing = (items, cur) => (cur && !items.some(([v]) => v === cur) 
 function plSelect(){ const names = Object.keys(PL); if (!plCur || !PL[plCur]) plCur = names[0] || null;
   $('plSel').innerHTML = names.map(n => opt(n,n,n===plCur)).join('') || '<option value="">No playlists</option>'; plEditor(); playlistChips() }
 function plPick(n){ plCur = n; plEditor() }
-function plNew(){ const n = prompt('Playlist name'); if (!n) return; if (PL[n]) return toast('That name exists'); PL[n] = {items:[], fade:2, shuffle:false}; plCur = n; plSelect() }
+/* A new playlist, named in the app (no browser pop-up). */
+function plNew(){ addToPlaylist(null) }
+/* "Add to playlist…": pick one of your playlists, or name a new one, and the look goes on the
+   end of it (5 minutes). With no look (Shows -> New) it only makes the playlist. */
+function addToPlaylist(id){
+  const p = id && PRESETS.find(x => x.id === id), names = Object.keys(PL);
+  const el = h(`<div class="plpick">${p ? `<p class="help" style="margin-top:0">Adds <b>${esc(p.name)}</b> to the end, for 5 minutes. Change times in Shows.</p>` : ''}
+    ${p ? names.map(n => `<button data-pl="${esc(n)}">${esc(n)} <span class="dim">· ${(PL[n].items || []).length} looks</span></button>`).join('') : ''}
+    <div class="grp">${p ? 'Or a new playlist' : 'Name it'}</div>
+    <div class="row"><input type="text" id="aplName" placeholder="e.g. Christmas Eve" aria-label="New playlist name" autocomplete="off" maxlength="60"><button class="pri" id="aplMake">${p ? 'Make it and add' : 'Make it'}</button></div></div>`);
+  // only this change is saved: the controller's playlists plus this one, never other edits
+  // still unsaved in Shows; a playlist the controller refused isn't left behind
+  const add = async n => {
+    const saved = await get('playlists').catch(() => null); if (!saved || typeof saved !== 'object') return toast('Could not reach the controller');
+    const pl = saved[n] ? JSON.parse(JSON.stringify(saved[n])) : {items: [], fade: 2, shuffle: false};
+    pl.items = pl.items || [];
+    if (p && pl.items.some(it => it.preset === p.id)){ closeSheet(); return toast(`${p.name} is already in ${n}`) }
+    if (p) pl.items.push({preset: p.id, minutes: 5});
+    if (!await post('playlists', {playlists: {...saved, [n]: pl}})) return;
+    PL[n] = pl; closeSheet(); plCur = n; plSelect(); schedForm();
+    toast(p ? `Added ${p.name} to ${n}` : `Made the playlist ${n}`);
+  };
+  el.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => add(b.dataset.pl));
+  const make = () => { const n = el.querySelector('#aplName').value.trim().replace(/\s+/g, ' ');
+    if (!n) return toast('Type a name first'); if (PL[n]) return toast('You already have a playlist called ' + n); add(n) };
+  el.querySelector('#aplMake').onclick = make;
+  el.querySelector('#aplName').onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); make() } };
+  openSheet(p ? 'Add to a playlist' : 'New playlist', el);
+  if (!p || !names.length) setTimeout(() => el.querySelector('#aplName').focus(), 250);
+}
 function plEditor(){
   const box = $('plEd'); if (!plCur){ box.innerHTML = '<p class="help">Playlists rotate presets on a timer with crossfades.</p>'; return }
   const pl = PL[plCur];

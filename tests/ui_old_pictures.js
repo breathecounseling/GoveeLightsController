@@ -101,8 +101,11 @@ const { chromium } = require('playwright');
     out.showGroups = await page.evaluate(() => [...document.querySelectorAll('#shSel optgroup')].map(g => [g.label, [...g.querySelectorAll('option')].map(o => o.value)]));
     await page.click('#showSeg button[data-v="lists"]');
     await page.waitForTimeout(200);
-    await page.click('#v-lists button:has-text("New")');
-    await page.waitForTimeout(300);
+    await page.click('#v-lists button:has-text("New")');       // named in the app's own sheet (no browser pop-up)
+    await page.waitForSelector('#sheet.on #aplName');
+    await page.fill('#aplName', 'Old pictures test');
+    await page.click('#aplMake');
+    await page.waitForTimeout(400);
     await page.click('#plAdd');
     await page.waitForTimeout(200);
     out.plFirst = await page.evaluate(() => document.querySelector('#plItems select').value);

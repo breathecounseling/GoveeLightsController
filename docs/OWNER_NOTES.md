@@ -155,6 +155,45 @@ The effect creator audit found ways to lose work in Create; they are fixed:
   silently). Your own copy of a built-in is *Save as my version*; *Restore the original*
   removes it. Your presets live in `user_presets/`; the built-ins in `presets/` are never
   written.
+## Make your own look in 5 steps
+
+Everything here is on your phone, in **Create**. Tap **Go live** (top right) first if you want
+to watch it on the house from the street; until then only the drawing on the phone changes.
+
+1. **Start.** Open **Create**. With nothing playing it opens on **Make your own look**: tap a
+   look that's close to what you want (the search box finds "Broncos", "snow", "warm"…), or
+   **🎲 Surprise me**, or **Blank**. When something is already playing, Create opens on it;
+   **Open…** shows the same cards (your own under **Mine**, newest first).
+2. **Pick the effect.** On the layer, tap **Change ›**. **Start here** holds the plain ones
+   (Solid colour, Candlelight, Gradient drift, Twinkle, Glitter…), or type in the search box
+   (a mood, "snow", "Christmas", "Broncos"…). The one the layer has now is marked *now*.
+   A tap *tries* an effect; **Use this** or **Done** keeps it. **Keep …**, or tapping outside
+   the sheet, puts back what you had. Trying effects never fills up Undo: only the one you keep
+   is a step.
+3. **Colours.** Under **Palette** tap a set (Warm white, Gold, …) or **Own colours** and set
+   each colour yourself.
+4. **Add a second layer** with **+ Layer** for something on top, then **Change ›** to pick it.
+   On **Mix**, **Where** puts it on one part of the house (Peak, Eaves, Accent…).
+5. **Save.** Tap the name at the top (or **Save**), name it, **Save as new**. It is now on
+   Play under **Mine**. **Add to playlist…** in the same sheet (or **+ Playlist** on Play
+   while it plays) puts it in a playlist, or a new one you name there.
+
+Three looks to try:
+
+* **Warm white with gold glints:** Blank → **Solid colour** → **Use this** → palette **Warm white**. **+ Layer**
+  → **Glitter** → **Use this** → palette **Gold** → on **Mix** set the blend to **Add** so the glints sit on top.
+* **Broncos colours with a different Peak:** start from **Broncos game day** (search "broncos"),
+  or Blank → **Gradient drift** → **Use this** with orange and navy as Own colours. **+ Layer** → **Twinkle** → **Use this** in
+  orange → on **Mix**, **Where: Peak** and blend **Normal** so the Peak shows only that layer.
+* **Tweak a built-in:** ✎ on any card on Play (or a long press) opens it here. Change what you
+  like and **Save as new**, so the original stays as it was.
+
+The effect list says "shows a slice here" on the big scenes (fireworks, the sleigh tour…) when
+the layer plays on one part only: they are made for the whole house, so they still run, but
+you see just the slice that falls on that part.
+
+Adding a look to a playlist saves only that: other changes you have made in Shows and not
+saved stay unsaved. A look that is already in the playlist isn't added twice.
 
 ## Project diary
 

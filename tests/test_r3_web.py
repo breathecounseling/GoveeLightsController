@@ -113,14 +113,16 @@ console.log(JSON.stringify([sel(miss), /missing: Christmas/.test(miss), sel(ok),
 
     def test_opening_create_with_nothing_playing_does_not_push(self):
         harness = """
-let draft = null, draftId = null, sel = 0, pushed = 0, tab = null, loadSeq = 0, savedSnap = null;
+let draft = null, draftId = null, sel = 0, pushed = 0, tab = null, loadSeq = 0, savedSnap = null, started = 0;
 const hist = {u: [], r: [], last: null};
 const get = async () => ({scene: null}), push = () => pushed++, blankLayer = () => ({effect:'gradient'});
 const norm = () => {}, renderEditor = () => {}, tabTo = t => tab = t, staleBar = () => {}, undoUI = () => {}, nameUI = () => {};
+const startSheet = () => started++;
 """ + self.defs("snap", "histEntry", "isDirty", "markSaved", "commit", "resetHistory", "blankScene", "housePlayingDraft",
                 "fromHouse", "loadDraft", "askUnsaved", "editCurrent") + """
-(async () => { await editCurrent(true); await editCurrent(false); console.log(JSON.stringify([pushed, draft.name, tab])) })();"""
-        self.assertEqual(run_node(harness), [0, "New scene", "create"])
+(async () => { await editCurrent(true); await editCurrent(false); console.log(JSON.stringify([pushed, draft.name, tab, started])) })();"""
+        # nothing playing: Create opens on its first screen ("Make your own look"), still without pushing
+        self.assertEqual(run_node(harness), [0, "New scene", "create", 1])
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")

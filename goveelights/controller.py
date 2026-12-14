@@ -134,6 +134,8 @@ class PresetStore:
             builtin = self.builtin(pid)
             out.append({"id": pid, "name": d.get("name", pid), "tags": d.get("tags", []),
                         "favorite": bool(d.get("favorite")), "retired": d.get("retired") is True,
+                        # "mine": the owner's own file (a look he saved, or his version of a built-in)
+                        "mine": self.split and f.parent == self.user,
                         "mtime": f.stat().st_mtime, "builtin": builtin,
                         "overridden": builtin and f.parent == self.user,
                         # the Colours sheet's name for the same thing (Save as my version)
