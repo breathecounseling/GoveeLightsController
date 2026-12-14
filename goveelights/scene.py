@@ -80,9 +80,10 @@ PALETTE_KEEP = {"background", "detail"}
 def apply_palette(fx: Effect, P: dict, pal: list[Color]):
     """Restyle an effect's colour params from a palette (backgrounds and details, e.g.
     ghost eyes, stay)."""
-    singles = [p for p in fx.params if p.kind == "color" and p.name not in PALETTE_KEEP]
+    singles = [p for p in fx.params if p.kind == "color" and p.name not in PALETTE_KEEP
+               and not getattr(p, "keeps_under_palette", False)]
     for p in fx.params:
-        if p.kind == "colors":
+        if p.kind == "colors" and not getattr(p, "keeps_under_palette", False):
             P[p.name] = pal
     for k, p in enumerate(singles):
         P[p.name] = pal[k % len(pal)]

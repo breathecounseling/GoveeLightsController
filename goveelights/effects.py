@@ -47,6 +47,32 @@ class Param:
         return d
 
 
+class Tone(Param):
+    """A colour an effect used to draw built in (a flash's white, a spark's gold edge, an
+    ember's glow) made into a setting. Its default is exactly the colour drawn before: when
+    the hex default cannot say it exactly (0.7 is not a whole step of 255) `exact` holds the
+    precise value, which resolve() hands the effect while the setting is left at its default,
+    so frames stay byte-identical. A palette leaves it alone, as it always did."""
+    keeps_under_palette = True        # a class attribute: not in to_dict()
+
+    def __init__(self, name: str, default: Any, label: str, help: str = "", kind: str = "color",
+                 exact: Any = None):
+        super().__init__(name, kind, default, label, help=help)
+        self._exact = exact
+        self._match = None
+        if exact is not None:
+            self._match = (hex_to_rgb(default) if kind == "color" else [hex_to_rgb(c) for c in default])
+
+    def exactly(self, v: Any) -> Any:
+        return self._exact if self._match is not None and v == self._match else v
+
+    def to_dict(self) -> dict:
+        d = super().to_dict()
+        d.pop("_exact", None)
+        d.pop("_match", None)
+        return d
+
+
 @dataclass
 class Effect:
     name: str
@@ -83,6 +109,8 @@ class Effect:
                     v = prm.default
                 elif prm.kind == "text":          # free text: always a plain, bounded string
                     v = ("" if v is None else str(v))[:200]
+                if isinstance(prm, Tone):
+                    v = prm.exactly(v)
             except (TypeError, ValueError):
                 v = self.resolve({})[prm.name] if params else prm.default
             if prm.kind in ("int", "number"):
@@ -267,6 +295,7 @@ def wave(t, p, P):
     Param("density", "number", 0.25, "Density", 0.01, 1, 0.01, help="share of bulbs lit at once"),
     Param("duration", "number", 1.5, "Twinkle length (s)", 0.1, 20, 0.1),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
+    Tone("highlight", "#ffffff", "Highlight colour", "now and then a twinkle peaks towards this colour"),
 ], "Bulbs fade in and out at random.")
 def twinkle(t, p, P):
     dur = P["duration"]
@@ -281,7 +310,8 @@ def twinkle(t, p, P):
     c = cols[int(hash01(p.i, k, P["seed"], 3) * len(cols))]
     if hash01(p.i, k, P["seed"], 61) < 0.08:       # now and then one peaks white-hot
         w = 0.6 * env ** 3
-        c = (c[0] + (1 - c[0]) * w, c[1] + (1 - c[1]) * w, c[2] + (1 - c[2]) * w)
+        hi = P["highlight"]
+        c = (c[0] + (hi[0] - c[0]) * w, c[1] + (hi[1] - c[1]) * w, c[2] + (hi[2] - c[2]) * w)
     return lerp(P["background"], c, env)
 
 
@@ -294,6 +324,7 @@ _sparkle_memo = threading.local()   # per-thread: engine and thumbnails don't sh
     Param("rate", "number", 6, "Flashes per second", 0.2, 100, 0.2),
     Param("decay", "number", 0.25, "Decay (s)", 0.02, 3, 0.01),
     Param("seed", "int", 3, "Seed", 0, 9999, 1),
+    Tone("highlight", "#ffffff", "Highlight colour", "one flash in ten is pushed most of the way to this colour"),
 ], "Quick random flashes; good as an 'add' layer over another effect.")
 def sparkle(t, p, P):
     # time is cut into slots; each slot flashes a few random pixels
@@ -330,7 +361,8 @@ def sparkle(t, p, P):
         return P["background"]
     c = P["color"]
     if star:
-        c = (c[0] + (1 - c[0]) * 0.65, c[1] + (1 - c[1]) * 0.65, c[2] + (1 - c[2]) * 0.65)
+        hi = P["highlight"]
+        c = (c[0] + (hi[0] - c[0]) * 0.65, c[1] + (hi[1] - c[1]) * 0.65, c[2] + (hi[2] - c[2]) * 0.65)
     return lerp(P["background"], c, min(1.0, v))
 
 
@@ -410,14 +442,25 @@ def breathe(t, p, P):
     return scale(c, P["min"] + (1 - P["min"]) * f)
 
 
+RAINBOW_HEX = ["#ff0000", "#ffff00", "#00ff00", "#00ffff", "#0000ff", "#ff00ff"]
+RAINBOW = [hex_to_rgb(c) for c in RAINBOW_HEX]      # rainbow() draws the hue wheel while it is these
+
+
 @effect("rainbow", "Rainbow", [
     Param("wavelength", "number", 60, "Length of one rainbow (bulbs)", 2, 2000, 1),
     Param("saturation", "number", 1, "Saturation", 0, 1, 0.01),
     P_speed(10), P_axis(),
+    Tone("colors", RAINBOW_HEX, "Rainbow colours",
+         "the bands in order, round and back to the first; the default is the full rainbow", "colors", RAINBOW),
 ], "Scrolling rainbow.")
 def rainbow(t, p, P):
     s, _ = coord(p, P["axis"])
-    return hsv((s - travel(t, P)) / P["wavelength"], P["saturation"], 1.0)
+    cols = P.get("colors", RAINBOW)
+    if cols is RAINBOW:                       # the default: the true colour wheel, exactly as always
+        return hsv((s - travel(t, P)) / P["wavelength"], P["saturation"], 1.0)
+    c = palette_vivid(cols, (s - travel(t, P)) / P["wavelength"])
+    sat = P["saturation"]                     # saturation fades the bands towards white, as hsv() does
+    return (1 + (c[0] - 1) * sat, 1 + (c[1] - 1) * sat, 1 + (c[2] - 1) * sat)
 
 
 @effect("gradient", "Gradient drift", [
@@ -499,6 +542,7 @@ def scanner(t, p, P):
     Param("wavelength", "number", 12, "Ring spacing", 2, 100, 0.5),
     Param("sharpness", "number", 0, "Ring sharpness", 0, 8, 0.1, help="0 = smooth colour rings, higher = thin bright rings"),
     P_speed(8, -60, 60, "Speed (outward)"), *P_center(),
+    Tone("crest_color", "#ffffff", "Crest colour", "with ring sharpness above 0, the very crest of each ring runs towards this"),
 ], "Rings spreading out from a point (default: the front gable apex).")
 def ripple(t, p, P):
     _, _, d = dist_from_center(p, P)
@@ -508,7 +552,8 @@ def ripple(t, p, P):
         crest = (0.5 + 0.5 * math.cos(2 * math.pi * f)) ** P["sharpness"]
         c = scale(c, crest)
         hot = crest ** 6 * 0.3                       # the very crest of each ring runs white-hot
-        c = (c[0] + (1 - c[0]) * hot, c[1] + (1 - c[1]) * hot, c[2] + (1 - c[2]) * hot)
+        w = P["crest_color"]
+        c = (c[0] + (w[0] - c[0]) * hot, c[1] + (w[1] - c[1]) * hot, c[2] + (w[2] - c[2]) * hot)
     return c
 
 
@@ -610,6 +655,7 @@ def aurora(t, p, P):
     Param("burst_speed", "number", 12, "Burst speed (bulbs/s)", 1, 60, 0.5),
     Param("ring", "number", 2.5, "Ring width", 0.5, 10, 0.5),
     Param("seed", "int", 9, "Seed", 0, 9999, 1),
+    Tone("flash_color", "#ffffff", "Flash colour", "each burst is born this colour (white-hot) and cools into its own colour"),
 ], "Fireworks: rings bursting from random spots.")
 def bursts(t, p, P):
     iv, life = P["interval"], P["life"]
@@ -635,8 +681,10 @@ def bursts(t, p, P):
         cols = P["colors"]
         c = cols[int(hash01(k, P["seed"], 3) * len(cols))]
         w = max(0.0, 1 - age / (life * 0.3)) * 0.8       # born white-hot, cooling into its colour
-        c = (c[0] + (1 - c[0]) * w, c[1] + (1 - c[1]) * w, c[2] + (1 - c[2]) * w)
-        c = (min(1.0, c[0] * v + flash), min(1.0, c[1] * v + flash), min(1.0, c[2] * v + flash))
+        fl = P["flash_color"]
+        c = (c[0] + (fl[0] - c[0]) * w, c[1] + (fl[1] - c[1]) * w, c[2] + (fl[2] - c[2]) * w)
+        c = (min(1.0, c[0] * v + flash * fl[0]), min(1.0, c[1] * v + flash * fl[1]),
+             min(1.0, c[2] * v + flash * fl[2]))
         best = (max(best[0], c[0]), max(best[1], c[1]), max(best[2], c[2]))
     return best
 
@@ -703,6 +751,7 @@ def highlight(spark: Color) -> Color:
     Param("decay", "number", 0.15, "Glint decay (s)", 0.02, 1, 0.01),
     P_speed(18), P_axis(),
     Param("seed", "int", 8, "Seed", 0, 9999, 1),
+    Tone("glint", "#ffffff", "Glint colour", "the quick glints inside each sheen"),
 ], "Bands of light sweep across like light catching sequins, flickering and glinting inside.")
 def shimmer(t, p, P):
     s, _ = coord(p, P["axis"])
@@ -722,7 +771,8 @@ def shimmer(t, p, P):
     v = P["level"] + (1 - P["level"]) * sheen * fl
     g = glint_star(p.i, t, P["density"] * sheen, 0.01, P["decay"], P["seed"])[0] if sheen > 0.05 else 0.0
     c = scale(base, v)
-    return (c[0] + g, c[1] + g, c[2] + g)
+    gl = P["glint"]
+    return (c[0] + g * gl[0], c[1] + g * gl[1], c[2] + g * gl[2])
 
 
 @effect("sequins", "Sequins", [
@@ -734,6 +784,7 @@ def shimmer(t, p, P):
     Param("level", "number", 0.55, "Resting brightness", 0.05, 1, 0.01),
     P_speed(12, -60, 60, "Brush speed"), P_axis(),
     Param("seed", "int", 2, "Seed", 0, 9999, 1),
+    Tone("flash_color", "#ffffff", "Flash colour", "each sequin flashes towards this as it flips"),
 ], "A brush sweeps along flipping sequins between two colours, each catching the light as it turns.")
 def sequins(t, p, P):
     s, _ = coord(p, P["axis"])
@@ -746,7 +797,7 @@ def sequins(t, p, P):
     age = ((d - n * P["spacing"]) / abs(v)) if v else 99.0
     g = envelope(age, 0.02, P["decay"]) * P["flash"]
     base = scale(c, P["level"])
-    hot = glint_color(c, (1.0, 1.0, 1.0), 0.7, g)
+    hot = glint_color(c, P["flash_color"], 0.7, g)
     return (base[0] + hot[0], base[1] + hot[1], base[2] + hot[2])
 
 
