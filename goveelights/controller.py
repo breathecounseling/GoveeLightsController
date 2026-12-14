@@ -20,6 +20,7 @@ from . import live, livedata, shows, streetmap, tonight
 from . import shows_builtin
 from . import schedule as sched
 from . import audio as _audio
+from . import station as _station
 from .audio import OFFSET_MS
 from .bulbcheck import BulbCheck, clear_rehung, section_indices
 from .cloud import CloudError, CloudKey, CloudRunOutput, GoveeCloud
@@ -440,6 +441,20 @@ class Controller:
         self.presets.on_save = self._look_saved
         # songs analysed in the browser (Play -> Music), next to the config, never in git
         self.songs = _audio.SongStore(os.environ.get("GOVEE_SONGS", Path(cfg.path).resolve().parent / "user_songs"))
+        # the radio station: the PC plays a playlist of those songs (their sound uploaded as
+        # WAVs next to the maps) and the lights follow the sound card's own position
+        self.uploads = _station.AudioUploads(self.songs)
+        self.station_prev: dict | None = None       # what the house showed before the station went on air
+        self._station_sched_on: bool | None = None  # the normal schedule's lights on, seen while the station plays
+        self.station = _station.Station(
+            self.songs, lambda: self.engine.audio if self.engine is not None else None,
+            player=_station.make_player(), save=self._station_save,
+            clock=lambda: time.monotonic() if hasattr(time, "monotonic") else time.time(),
+            local_now=lambda: datetime.now().astimezone(), wall=lambda: self.engine.wall(),
+            location=lambda: sched.location(self.cfg.data.get("schedule")),
+            hooks={"on_air": self._station_on_air, "hand_back": self._station_hand_back,
+                   "song": self._station_song},
+            settings=self.cfg.data.get("station"), look_exists=self._look_exists)
         self._music_map_apply()
         self._forget_global_speed()
         self.build_engine()
@@ -447,6 +462,7 @@ class Controller:
         threading.Thread(target=self._tick_loop, name="controller", daemon=True).start()
         threading.Thread(target=self._live_loop, name="live-data", daemon=True).start()
         threading.Thread(target=self._health_loop, name="self-heal", daemon=True).start()
+        threading.Thread(target=self.station.run, name="station", daemon=True).start()
 
     # --------------------------------------------------------- engine
     @property
@@ -498,6 +514,7 @@ class Controller:
             e.audio.offset = float(self.ecfg.get("audio_offset_ms", OFFSET_MS)) / 1000.0
             for k, v in self.music_offsets().items():
                 e.audio.offsets[k] = v / 1000.0
+            e.audio.offsets["station"] = (OFFSET_MS + float(self.station.settings()["offset_ms"])) / 1000.0
             self._layout_sig = _layout_sig(layout)   # tiles drawn for another layout never match
             if old and old.scene:
                 e.set_scene(old.scene)
@@ -666,7 +683,9 @@ class Controller:
         r = e.audio.update(b, now=e.wall(), client=key)
         bpm = r["bpm"]
         song = e.audio.song_state(e.wall())
-        if bpm is not None and r["active"] and not r["dropped"] and not (song and song["driving"]):   # a song leads
+        st = e.audio.station_state(e.wall())
+        if (bpm is not None and r["active"] and not r["dropped"] and not (song and song["driving"])   # a song leads
+                and not (st and st["playing"])):                                                     # the station too
             bpm = max(20.0, min(300.0, bpm))
             if abs(bpm - float(e.master.get("bpm", 120.0))) >= 1.0:   # tiny wobbles don't retime anything
                 e.master["bpm"] = float(round(bpm))
@@ -743,7 +762,8 @@ class Controller:
         return {"offset_ms": self.music_offsets(), "map": music_pro.current_map(), "saved": bool(saved),
                 "default_map": music_pro.default_map(), "listen": music_pro.LISTEN, "moves": music_pro.MOVES,
                 "parts": music_pro.parts_present(self.engine.layout), "runs": names,
-                "playing_map": self._playing_music_map(), "song": self.engine.audio.song_state(self.engine.wall())}
+                "playing_map": self._playing_music_map(), "song": self.engine.audio.song_state(self.engine.wall()),
+                "station": self.engine.audio.station_state(self.engine.wall())}
 
     def _playing_music_map(self) -> bool:
         """Is a music map layer (following the house's map) on the lights now?"""
@@ -780,7 +800,8 @@ class Controller:
         a = e.audio.snapshot(e.wall())
         return {"source": a.get("source") if a else None, "presence": round(a["presence"], 2) if a else 0.0,
                 "parts": music_pro.meters(a), "bands": [round(v, 3) for v in a["bands"]] if a else [0.0] * 8,
-                "song": e.audio.song_state(e.wall()), "basic": e.audio.basic(e.wall())}
+                "song": e.audio.song_state(e.wall()), "station": e.audio.station_state(e.wall()),
+                "basic": e.audio.basic(e.wall())}
 
     def song_save(self, b: dict) -> dict:
         return self.songs.save(b)
@@ -791,6 +812,8 @@ class Controller:
         st = self.engine.audio.song_state(self.engine.wall())
         if st and st["id"] == sid:
             self.engine.audio.song_stop()
+        self.station.forget_song(sid)            # out of the playlist (and stopped if it plays)
+        self.uploads.forget(sid)                 # its sound, if half-sent
         if not self.songs.delete(sid):
             raise ValueError("that song isn't saved here any more")
         return {"deleted": sid}
@@ -810,7 +833,8 @@ class Controller:
             raise ValueError("rtt must be a number")
         lag = min(0.5, max(0.0, float(rtt)) / 2000.0)
         e.audio.song_play(song, b.get("pos"), b.get("playing"), b.get("rate", 1.0), now=e.wall(), lag=lag)
-        if b.get("playing") and song.bpm:
+        st = e.audio.station_state(e.wall())
+        if b.get("playing") and song.bpm and not (st and st["playing"]):     # the station's song leads
             bpm = max(20.0, min(300.0, float(song.bpm)))
             if abs(bpm - float(e.master.get("bpm", 120.0))) >= 1.0:
                 e.master["bpm"] = float(round(bpm))
@@ -826,8 +850,100 @@ class Controller:
         e = self.engine
         r = e.audio.calibrate(kind, b.get("taps"), now=e.wall(), lag=min(0.5, max(0.0, float(rtt)) / 2000.0))
         if b.get("save", True) is not False:
-            self.music_settings({"offset_ms": {kind: r["offset_ms"]}})
+            if kind == "station":
+                self.station.update({"offset_ms": r["offset_ms"]})
+            else:
+                self.music_settings({"offset_ms": {kind: r["offset_ms"]}})
         return r
+
+    # --------------------------------------------------------- the radio station
+    def _station_save(self, d: dict):
+        with self.cfg.lock:
+            self.cfg.data["station"] = d
+            self.cfg.save()
+
+    def _look_exists(self, pid: str) -> bool:
+        try:
+            self.presets.get(pid)
+            return True
+        except (KeyError, ValueError, OSError):
+            return False
+
+    def _station_on_air(self, look: str):
+        """The station went on air: the house shows its look (the lights follow the songs)."""
+        if self.diag_active or self.map_state:
+            return                                    # mapping / diagnostics keep the lights
+        with self.lock:
+            if self.station_prev is None:
+                self.station_prev = {"scene": self.scene_dict, "playing": self.playing, "live": self.engine.live}
+            self.dusk_intro = None
+        for pid in (look, _station.DEFAULT_LOOK):
+            try:
+                self.play_preset(pid, fade=2.0, manual=False)
+                break
+            except (KeyError, ValueError, OSError) as e:
+                log.warning("station: the look %s can't play: %s", pid, e)
+        try:
+            self.set_live(True, manual=False)
+        except ValueError as e:
+            log.warning("station: lights on: %s", e)
+
+    def _station_hand_back(self):
+        """The station went off air: back to what the normal schedule says now (or, with
+        no schedule, to what the house showed before)."""
+        with self.lock:
+            prev, self.station_prev = self.station_prev, None
+        if self.diag_active or self.map_state:
+            return
+        if self.cfg.data.get("schedule", {}).get("enabled"):
+            self.resume_schedule()
+            self._schedule_tick()
+            return
+        if prev is None:
+            return
+        try:
+            p = prev.get("playing") or {}
+            if p.get("kind") == "preset" and p.get("id"):
+                self.play_preset(p["id"], fade=2.0, manual=False)
+            elif prev.get("scene"):
+                self.play_scene(prev["scene"], p or None, fade=2.0, manual=False)
+            if not prev.get("live"):
+                self.stop(manual=False)
+        except (KeyError, ValueError, OSError) as e:
+            log.warning("station: putting the lights back: %s", e)
+
+    def _station_song(self, song):
+        """A station song started: the master tempo is the song's."""
+        if song is not None and song.bpm:
+            e = self.engine
+            bpm = max(20.0, min(300.0, float(song.bpm)))
+            if abs(bpm - float(e.master.get("bpm", 120.0))) >= 1.0:
+                e.master["bpm"] = float(round(bpm))
+
+    def station_view(self) -> dict:
+        return self.station.view()
+
+    def station_update(self, b) -> dict:
+        return self.station.update(b)
+
+    def station_cmd(self, b) -> dict:
+        return self.station.command(b)
+
+    def visitor_station(self) -> dict | None:
+        """The radio station for the visitor page: the frequency, and the song on air
+        (only once a station is set up)."""
+        st = self.station.brief()
+        if not st["set_up"]:
+            return None
+        now = st["now"]
+        return {"frequency": st["frequency"], "on_air": st["on_air"],
+                "now": ({k: now[k] for k in ("id", "name", "pos", "duration", "playing")} if now else None),
+                "next": ({"id": st["next"]["id"], "name": st["next"]["name"]} if st["on_air"] and st["next"] else None)}
+
+    def visitor_audio_ok(self, sid: str) -> bool:
+        """A visitor may hear only the song on air now or the next one."""
+        st = self.station.brief()
+        return bool(st["on_air"]) and sid in {(st["now"] or {}).get("id"), (st["next"] or {}).get("id")} - {None}
 
     @property
     def user_palettes(self) -> dict:
@@ -1773,7 +1889,8 @@ class Controller:
                 "snow": bool(v.get("snow", True)),
                 "colours": [{"name": n, "hex": h} for n, h in VISITOR_COLOURS] if v.get("colours", True) else [],
                 "now": cur.get("name") if cur else None, "you": you,
-                "busy": bool(it) and not it.get("visitor"), "playing": self._visitor_playing(names)}
+                "busy": bool(it) and not it.get("visitor"), "playing": self._visitor_playing(names),
+                "station": self.visitor_station()}
 
     def _visitor_next_on(self) -> str | None:
         """When the schedule turns the lights on next ("at 4:36 pm", "tomorrow at 4:36 pm"), if it will."""
@@ -2832,8 +2949,18 @@ class Controller:
         ev = sched.evaluate(now, sch)
         self.sched_status = ev
         self.engine.dim = float(ev.get("dim", 1.0)) if sch.get("enabled") else 1.0
+        self.uploads.sweep()                       # a song's sound left half-sent for an hour: gone
         if not sch.get("enabled") or self.diag_active or self.map_state:
+            self._station_sched_on = None
             return
+        if self.station.on_air:
+            # the radio station has the house; it hands back when it goes off air. One started
+            # by hand ends when the normal schedule turns the lights off (it never runs all night)
+            was, self._station_sched_on = self._station_sched_on, bool(ev.get("active"))
+            if was and not self._station_sched_on and not self.station.by_window:
+                self.station.end_soon("the lights' schedule turned the lights off")
+            return
+        self._station_sched_on = None
         if self.override_until:
             if now < self.override_until:
                 return
@@ -3070,6 +3197,7 @@ class Controller:
             "dusk_intro": ({"left": max(0, round(di["until"] - time.time())), "then": di["program"]} if di else None),
             "visitor_queue": len(self.vqueue),
             "remote_url": self.cfg.data.get("server", {}).get("remote_url", ""),
+            "station": self.station.brief(),
             "music": round((e.audio.snapshot(e.wall()) or {}).get("presence", 0.0), 2),
             "look_music": self._look_hears_music(),
             "health": {self.cfg.devices.get(m, {}).get("name", m): {
@@ -3194,6 +3322,10 @@ class Controller:
 
     def shutdown(self):
         self._stop.set()
+        try:
+            self.station.shutdown()                 # the sound card let go
+        except Exception:                           # noqa: BLE001
+            log.exception("station shutdown failed")
         self._tile_worker.close()                 # the preview-tile helper process goes too
         try:
             self.engine.stop(release=True)

@@ -613,6 +613,12 @@ body.hvon{overflow:hidden}
 .cs .csPals button i{display:block;height:14px;border-radius:5px;margin-top:4px}
 .cs .csPals button.on{border-color:var(--blue);background:#132033}
 #csNowBtn{min-height:44px}
+.stn [hidden]{display:none!important}
+.stn button,.stn select,.stn input[type=time],.stn input[type=text]{min-height:44px}
+.ststat{display:flex;gap:8px;align-items:flex-start;font-size:15px;font-weight:700;margin:2px 0 8px;overflow-wrap:anywhere}
+.ststat i{flex:none;width:11px;height:11px;border-radius:50%;background:var(--dim);margin-top:5px}
+.ststat.bad{color:var(--warn)}.ststat.bad i{background:var(--warn)}
+.micpick{margin-top:8px}.micpick label{display:block;font-size:13px;color:var(--dim);margin-bottom:4px}.micpick select{min-height:44px}
 .dmk{grid-template-columns:78px 1fr 64px;padding-left:30px}.dmk input[type=range]{height:44px}
 </style>
 </head>
@@ -656,6 +662,8 @@ body.hvon{overflow:hidden}
     <div class="grp mstep">1 · Give it music</div>
     <div class="row mrow"><button class="sm" id="listenBtn" onclick="listenToggle()" aria-pressed="false" title="Listen to the music with this phone's microphone and keep the lights on the beat">🎤 Listen</button><button class="sm" id="pcBtn" hidden onclick="listenToggle('pc')" aria-pressed="false" title="Follow the music this computer is playing (Spotify, YouTube…), straight from its sound">🖥 Listen to this PC</button><button class="sm" id="songPick" onclick="$('songFile').click()" title="Pick a song file: it's studied once, then plays here and the house dances exactly in time">🎵 Play a song</button><input type="file" id="songFile" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac" hidden></div>
     <p id="listenNote">Lights follow the music this phone hears</p>
+    <div class="micpick" id="micPick" hidden><label for="micSel">🎤 Listen with</label><select id="micSel"></select>
+      <p class="help">Following a public radio station? Plug a radio into the computer’s line-in and pick it here (on the PC). Don’t use the station’s web stream: it runs 5–30 seconds behind the broadcast, so the lights would be late.</p></div>
     <div id="songProg" hidden><div class="sbar"><i></i></div><span id="songProgT" class="dim" aria-live="polite"></span></div>
     <div id="songPlayer" hidden>
       <div id="songName"></div>
@@ -669,6 +677,13 @@ body.hvon{overflow:hidden}
     <div class="grp mstep">3 · Fine-tune</div>
     <div class="row mrow" id="musicRow"><button class="sm grow" onclick="musicMapSheet()" title="Choose what each part of the house dances to">🎛 Music map</button><button class="sm grow" onclick="musicTimingSheet()" title="If the lights come before or after the beat">⏱ Lights early / late</button></div>
     <details id="songSaved"><summary class="dim">Songs already studied<span id="songN"></span></summary><p class="help" style="margin-top:0">Pick the same file again to play one: its study is reused.</p><div id="songList"></div></details>
+  </div>
+  <div class="card stn" id="stnCard">
+    <h2><span class="sp">📻 Radio station</span><span class="dim" id="stnFreqT" style="font-size:12px;font-weight:400">music for the cars outside</span></h2>
+    <p class="help" style="margin-top:0">The lights computer plays your playlist into a small FM transmitter; cars outside tune in and the house dances exactly with each song.</p>
+    <p class="ststat bad" id="stnMissing" hidden><i aria-hidden="true"></i><span>This lights computer doesn’t have the radio station yet: update the app there.</span></p>
+    <div id="stnCardP"></div>
+    <button class="wide" id="stnOpen" style="width:100%" onclick="stationSheet()">Open the radio station</button>
   </div>
   <div class="card" id="txtCard">
     <h2><span class="sp">Words on the Peak</span><span class="dim" style="font-size:12px;font-weight:400">type, preview, play</span></h2>
@@ -1264,7 +1279,7 @@ async function refresh(){
   lookSpeedUI(s);
   setKnob('kHue','oHue', s.master.hue, v => Math.round(v*360)+'°'); hueChip(s);
   $('oBpm').textContent = Math.round(s.master.bpm);
-  musLooksUI();
+  musLooksUI(); stnStatus(s.station);
   if (document.activeElement !== $('fps')) setSel($('fps'), String(Math.round(s.fps)));
   const gv = s.governor;
   if (gv) {
@@ -1592,7 +1607,7 @@ async function listenToggle(src){
   let stream;
   try {
     stream = src === 'pc' ? await pcCapture()
-      : await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
+      : await micStream({echoCancellation: false, noiseSuppression: false, autoGainControl: false});
   } catch (e) {
     LS = {on: false}; ac.close().catch(() => {});
     const n = e && e.name;
@@ -1638,7 +1653,43 @@ async function listenToggle(src){
   L.timer = setInterval(listenTick, 15);
   listenWake(LS);
   listenUI();
-  listenNote(ac.state === 'running' ? (src === 'pc' ? 'Listening to this PC… play some music. You can switch to your music player: keep this tab open.' : 'Listening… play some music.') : 'The browser is holding the audio paused. Tap Listen again (twice) to retry.');
+  if (src === 'mic') micPickList();
+  const fell = src === 'mic' && MIC.fellBack ? ` The input you picked (${esc((micChoice() || {}).label || 'another input')}) isn’t there now, so this is the usual microphone.` : '';
+  listenNote(ac.state === 'running' ? fell + (src === 'pc' ? 'Listening to this PC… play some music. You can switch to your music player: keep this tab open.' : 'Listening… play some music.') : 'The browser is holding the audio paused. Tap Listen again (twice) to retry.');
+}
+/* 🎤 Listen with (a radio in the PC's line-in): remembered as micInput {id, label}. */
+const MIC = {list: [], fellBack: false};
+function micChoice(){ try { return JSON.parse(store.get('micInput', 'null')) } catch (e) { return null } }
+function micMatch(){ const ch = micChoice(); return ch ? MIC.list.find(d => d.deviceId === ch.id) || MIC.list.find(d => ch.label && d.label === ch.label) || null : null }
+async function micPickList(){
+  let ds = [];
+  try { ds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications') } catch (e) {}
+  MIC.list = ds;
+  const sel = $('micSel'), m = micMatch();
+  sel.innerHTML = '<option value="default">The usual microphone</option>'
+    + ds.map((d, k) => `<option value="${esc(d.deviceId)}" data-label="${esc(d.label)}">${esc(d.label || 'Input ' + (k + 1))}</option>`).join('');
+  sel.value = m ? m.deviceId : 'default';
+  $('micPick').hidden = ds.length < 2;
+}
+function micPickInit(){
+  const md = navigator.mediaDevices; if (!md || !md.enumerateDevices) return;
+  if (md.addEventListener) md.addEventListener('devicechange', micPickList);
+  $('micSel').onchange = () => {
+    const o = $('micSel').selectedOptions[0];
+    store.set('micInput', JSON.stringify(!o || o.value === 'default' ? null : {id: o.value, label: o.dataset.label || ''}));
+    if (LS.on && LS.src === 'mic'){ listenStop(''); listenToggle('mic') }       // listening: switch now
+  };
+  micPickList();
+}
+async function micStream(c){
+  MIC.fellBack = false;
+  const ch = micChoice(); if (!ch) return navigator.mediaDevices.getUserMedia({audio: c});
+  const m = micMatch();
+  try { return await navigator.mediaDevices.getUserMedia({audio: {...c, deviceId: {exact: m ? m.deviceId : ch.id}}}) }
+  catch (e) {
+    if (!e || (e.name !== 'OverconstrainedError' && e.name !== 'NotFoundError')) throw e;
+    MIC.fellBack = true; return navigator.mediaDevices.getUserMedia({audio: c});
+  }
 }
 function listenStop(msg){
   const was = LS; LS = {on: false};
@@ -1797,7 +1848,8 @@ function songListUI(){
   }
 }
 async function songForget(s){
-  if (!confirm(`Forget the study of “${s.name}”? The song file itself is not touched; picking it again studies it again.`)) return;
+  const onAir = STN.s && (STN.s.playlist || []).includes(s.id) ? ' It also comes off the radio station’s playlist.' : '';
+  if (!confirm(`Forget “${s.name}”? Its study and its sound on the lights computer are removed; your song file itself is not touched, and picking it again studies it again.${onAir}`)) return;
   try {
     const r = await fetch('/api/song?id=' + encodeURIComponent(s.id), {method: 'DELETE', headers: {'X-Requested-With': 'lights'}});
     if (!r.ok) throw 0;
@@ -1805,6 +1857,7 @@ async function songForget(s){
     if (SONG.id === s.id){ songStopPosting(); SONG.id = null; $('songPlayer').hidden = true; $('songAudio').pause(); musNoLookUI() }
   } catch (e) { toast('Couldn’t forget that song.') }
   songLoadList();
+  if (STN.s) stnLoad();
 }
 function songProg(p, text){ const b = $('songProg'); b.hidden = p == null; if (p != null){ b.querySelector('i').style.width = Math.round(p * 100) + '%'; $('songProgT').textContent = text || '' } }
 /* A song's study (its map) is about 6-8 kB a second of music; the lights keep maps up to
@@ -1817,35 +1870,91 @@ async function songPick(file){
   if (SONG.url) URL.revokeObjectURL(SONG.url);
   SONG.url = URL.createObjectURL(file); a.src = SONG.url;
   SONG.name = songTitle(file.name); SONG.id = null; SONG.beats = null; $('songPlayer').hidden = true; songNote(''); musNoLookUI();
-  const key = songKey(file), known = songKnown()[key];
-  if (known && !SONG.list.some(s => s.id === known.id)) await songLoadList();
-  if (known && SONG.list.some(s => s.id === known.id)){ SONG.id = known.id; SONG.beats = known.beats || null; return songReady() }
   SONG.busy = true; $('songPick').disabled = true;
   try {
-    songProg(0, 'Opening the song…');
-    try { await musicJs() } catch (e) { throw new Error('The song part of the app didn’t load (no connection?). Pick the song again to retry.') }
-    const buf = await file.arrayBuffer();
-    let dec;
-    try { dec = await Music.decodeMono(buf, 32000) } catch (e) { throw new Error('This file couldn’t be opened as music. Try an MP3, M4A or WAV.') }
-    if (dec.x.length / dec.sr < 5) throw new Error('That’s too short to be a song.');
-    if (dec.x.length / dec.sr > SONG_MAX_MIN * 60) throw new Error(`That song is too long for the lights: songs up to ${SONG_MAX_MIN} minutes, please.`);
-    const t0 = performance.now();
-    const map = await Music.analyseSong(dec.x, dec.sr, {name: SONG.name, onProgress: p => songProg(p, `Studying the song… ${Math.round(p * 100)}%`)});
-    songProg(1, 'Sending it to the lights…');
-    const body = JSON.stringify(map);
-    if (body.length > SONG_MAX_BYTES) throw new Error('That song has too much going on to send to the lights (its study is over 8 MB). Try a shorter song, or play it with 🎤 Listen instead.');
-    const r = await fetch('/api/song', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body});
-    if (r.status === 401){ location.href = '/login'; return }
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.id) throw new Error(r.status === 404 ? 'The lights computer doesn’t know about songs yet: update the app there.' : 'The lights didn’t take the song (' + esc(j.error || r.status) + ').');
-    SONG.id = j.id; SONG.beats = map.beats;
-    songRemember(key, {id: j.id, beats: map.beats});
-    SONG.studied = {secs: (performance.now() - t0) / 1000, bpm: map.bpm, sections: map.sections.length, drops: map.drops.length};
-    songLoadList();
-    songReady();
+    const r = await songImport(file, {prog: songProg, studied: (id, beats, studied) => {
+      SONG.id = id; SONG.beats = beats; SONG.studied = studied; songReady() }});
+    if (r.soundNote) $('songNote').insertAdjacentHTML('beforeend', ' ' + r.soundNote);
   } catch (e) {
     songNote(esc(e && e.message || e));
   } finally { SONG.busy = false; $('songPick').disabled = false; songProg(null); $('songFile').value = '' }
+}
+/* Study a song file, keep its map (POST /api/song), then send its sound for the radio station.
+   ui: {prog(p, text), studied(id, beats, studied)}. Returns {id, soundNote}; throws plain Errors. */
+async function songImport(file, ui){
+  const name = songTitle(file.name), key = songKey(file);
+  let known = songKnown()[key];
+  if (known && !SONG.list.some(s => s.id === known.id)) await songLoadList();
+  if (known && !SONG.list.some(s => s.id === known.id)) known = null;
+  let id, n;
+  if (known){ id = known.id; ui.studied(id, known.beats || null, null) }
+  else {
+    ui.prog(0, 'Opening the song…');
+    try { await musicJs() } catch (e) { throw new Error('The song part of the app didn’t load (no connection?). Pick the song again to retry.') }
+    let dec;
+    try { dec = await Music.decodeMono(await file.arrayBuffer(), 32000) } catch (e) { throw new Error('This file couldn’t be opened as music. Try an MP3, M4A or WAV.') }
+    if (dec.x.length / dec.sr < 5) throw new Error('That’s too short to be a song.');
+    if (dec.x.length / dec.sr > SONG_MAX_MIN * 60) throw new Error(`That song is too long for the lights: songs up to ${SONG_MAX_MIN} minutes, please.`);
+    const t0 = performance.now();
+    const map = await Music.analyseSong(dec.x, dec.sr, {name, onProgress: p => ui.prog(p, `Studying the song… ${Math.round(p * 100)}%`)});
+    dec = null;
+    ui.prog(1, 'Sending it to the lights…');
+    const body = JSON.stringify(map);
+    if (body.length > SONG_MAX_BYTES) throw new Error('That song has too much going on to send to the lights (its study is over 8 MB). Try a shorter song, or play it with 🎤 Listen instead.');
+    const r = await fetch('/api/song', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body});
+    if (r.status === 401){ location.href = '/login'; throw new Error('Signing in again…') }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.id) throw new Error(r.status === 404 ? 'The lights computer doesn’t know about songs yet: update the app there.' : 'The lights didn’t take the song (' + esc(j.error || r.status) + ').');
+    id = j.id;
+    songRemember(key, {id, beats: map.beats});
+    ui.studied(id, map.beats, {secs: (performance.now() - t0) / 1000, bpm: map.bpm, sections: map.sections.length, drops: map.drops.length});
+    await songLoadList();
+  }
+  const row = SONG.list.find(s => s.id === id);
+  if ((row && row.audio) || STN.missing) return {id, soundNote: ''};     // (no station on that computer: nothing plays the sound)
+  const soundNote = await songSound(id, file, ui.prog);
+  songLoadList();
+  return {id, soundNote};
+}
+
+// ------------------------------------------------------------- a song's sound (station.js)
+/* station.js: the station's card, sheet and sending of songs' sound, loaded when needed: at
+   once when the station is set up or on air, else once its card scrolls near (a light first open). */
+let STATION_JS = null;
+function stationJs(){
+  if (window.songSendSound) return Promise.resolve();
+  if (!STATION_JS) STATION_JS = new Promise((ok, no) => {
+    const sc = document.createElement('script'); sc.src = '/static/station.js';
+    sc.onload = () => window.songSendSound ? ok() : no(new Error('station.js'));
+    sc.onerror = () => { STATION_JS = null; sc.remove(); no(new Error('station.js')) };
+    document.head.appendChild(sc);
+  });
+  return STATION_JS;
+}
+async function songSound(id, file, prog, expect){
+  try { await stationJs() } catch (e) { return 'The radio station part of the app didn’t load (no connection?), so the sound wasn’t sent. Open 📻 Radio station and tap “Add the audio” on the song to try again.' }
+  return window.songSendSound(id, file, prog, expect);
+}
+
+// ------------------------------------------------------------- 📻 the radio station
+const STN = {s: null, at: 0, missing: false, err: '', key: '', plKey: '', importing: false, soundFor: null};
+function stnStatus(x){
+  const none = !x || typeof x !== 'object';
+  if (none !== STN.missing){ STN.missing = none; const m = $('stnMissing'); if (m) m.hidden = !none }
+  if (none){ STN.s = null; return }
+  if (window.stnStatusApply) return window.stnStatusApply(x);
+  STN.pending = x;
+  if (x.on_air || x.set_up || STN.near) return stnJsNow();
+  if (!STN.io && window.IntersectionObserver){
+    STN.io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)){ STN.near = true; STN.io.disconnect(); stnJsNow() } }, {rootMargin: '300px'});
+    STN.io.observe($('stnCard'));
+  } else if (!window.IntersectionObserver) stnJsNow();
+}
+function stnJsNow(){ stationJs().then(() => STN.pending && window.stnStatusApply(STN.pending)).catch(() => {}) }
+async function stationSheet(){
+  if (STN.missing) return toast('This lights computer doesn’t have the radio station yet: update the app there.', 4000);
+  try { await stationJs() } catch (e) { return toast('The radio station part of the app didn’t load (no connection?). Try again.') }
+  return window.stnSheetOpen();
 }
 function songReady(){
   $('songPlayer').hidden = false; musNoLookUI(); $('songName').textContent = SONG.name;
@@ -4096,17 +4205,11 @@ async function saveVisitor(newLink){
   if (newLink && !confirm('Make a new link? Printed signs with the old QR code will stop working.')) return;
   if (await post('visitor', {value: {...v, new_link: !!newLink}})) { EXTRAS.visitor = (await get('extras')).visitor; drawVisitor(); toast('Saved') }
 }
+/* The yard sign (station.js makes it): the visitor QR code and/or "Tune to 88.1 FM". */
 async function printSign(){
-  const url = visitorUrl(); if (!url || !EXTRAS.visitor.enabled) return toast('Turn the visitor page on and save first');
   const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print');     // opened during the tap
-  try { await needQR() } catch (e) { w.close(); return toast('Could not load the QR code maker; try again') }
-  const q = qrcode(0, 'M'); q.addData(url); q.make();
-  w.document.write(`<!doctype html><title>Light sign</title><body style="font-family:system-ui;text-align:center;padding:40px">
-    <h1 style="font-size:54px;margin:0">${esc(EXTRAS.visitor.title || 'Pick the lights!')}</h1>
-    <p style="font-size:24px">Scan with your phone camera and choose what the house does ✨</p>
-    <div style="display:inline-block;padding:16px;border:6px solid #111;border-radius:24px">${q.createSvgTag({cellSize: 12, margin: 2})}</div>
-    <p style="font-size:20px">${esc(EXTRAS.visitor.message || '')}</p></body>`);
-  w.document.close(); setTimeout(() => w.print(), 400);
+  try { await stationJs() } catch (e) { w.close(); return toast('Could not load the sign maker; try again') }
+  return window.stnPrintSign(w);
 }
 
 // ------------------------------------------------------------- WLED
@@ -5083,7 +5186,7 @@ function hoShowJob(j){
   PL = await get('playlists'); SCH = await get('schedule');
   drawPad(); txtInit(); await loadPresets(); plSelect(); schedForm(); await loadExtras(); await refresh(); setInterval(refresh, 2000); security();
   const noMic = listenSupport(); if (noMic){ listenExplain(noMic); $('listenBtn').setAttribute('aria-disabled', 'true'); $('listenBtn').style.opacity = .55 }
-  songWire();
+  songWire(); micPickInit();
   if (t !== 'play' && t !== 'create') tabTo(t);
   const su = await get('setup').catch(() => null);           // first run: no boxes or no location yet
   if (su && su.needed && store.get('setupSkip', '') !== '1') openSetup(su);

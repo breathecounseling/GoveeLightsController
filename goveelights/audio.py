@@ -49,6 +49,11 @@ listening phones and hands back to them 2 s after its last update.
 
 The lights run ahead of the sound by an offset per kind of source ("Lights early /
 late"): offsets["mic"] (also ``offset``, the older single setting), ["pc"], ["song"].
+
+The radio station (station.py) plays the songs on the PC itself and feeds the true
+position of its sound output here (station_feed), many times a second: the lights read
+the song map at that position plus offsets["station"], with source "station". A station
+song wins over a song playing in a browser and over the listening phones.
 """
 from __future__ import annotations
 
@@ -231,6 +236,8 @@ SONG_SLEW = 0.1                      # smaller errors are taken up by running up
                                      # (a 40 ms start-up lag of the audio in 0.4 s: not seen, nor a jump)
 SONG_SETTLE = 1.0                    # s after a start or a seek while errors over SONG_SETTLE_ERR are
 SONG_SETTLE_ERR = 0.015              # taken at once: the player's clock is unsure while it starts up
+STATION_HOLD = 2.0                   # s after the station's last word that its song stops driving
+STATION_RUN = 0.5                    # s the station's position is run on between its words, at most
 FRAME_KEYS = ("bands", "vocal", "harmonic", "percussive", "bright", "energy", "chroma")
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 
@@ -497,12 +504,29 @@ class SongStore:
                     except (OSError, ValueError, TypeError):
                         continue                  # a half-written or damaged file is skipped
                     self._meta[sid] = hit
-                out.append(hit[1])
+                out.append({**hit[1], "audio": (self.dir / f"{sid}.wav").is_file()})
             for k in list(self._meta):
                 if k not in seen:
                     del self._meta[k]
         out.sort(key=lambda m: m["name"].lower())
         return out
+
+    def audio_path(self, sid: str) -> Path:
+        """Where a song's own sound (a 16-bit WAV, for the radio station) is kept."""
+        return self._path(sid).with_suffix(".wav")
+
+    def exists(self, sid: str) -> bool:
+        try:
+            return self._path(sid).is_file()
+        except ValueError:
+            return False
+
+    def name(self, sid: str) -> str:
+        """A song's name (its id when the list doesn't know it)."""
+        for m in self.list():
+            if m["id"] == sid:
+                return m["name"]
+        return sid
 
     def get(self, sid: str) -> SongMap:
         p = self._path(sid)
@@ -532,6 +556,10 @@ class SongStore:
                 p.unlink()
             except FileNotFoundError:
                 return False
+            try:
+                p.with_suffix(".wav").unlink()    # its sound goes with it (the song is gone)
+            except OSError:
+                pass                              # none, or still open (Windows): a stray file, harmless
         return True
 
 
@@ -560,6 +588,23 @@ class _SongClock:
         return p
 
 
+class _StationClock:
+    """Where the radio station's song is: the true position of the PC's sound output at
+    the moment the station said so (station_feed), run on from there between its words."""
+
+    def __init__(self, song: SongMap):
+        self.song = song
+        self.pos = 0.0
+        self.t = 0.0
+        self.playing = False
+        self.paused_t: float | None = None
+
+    def at(self, now: float) -> float:
+        if not self.playing:
+            return self.pos
+        return self.pos + min(STATION_RUN, max(0.0, now - self.t))
+
+
 class AudioState:
     """The music from the listening phones (thread-safe).
 
@@ -567,16 +612,19 @@ class AudioState:
     until it stops or goes quiet for HOLD + FADE seconds; then the most recent other one
     takes over. So two phones listening at once don't fight over the beat, and one
     phone's stop doesn't cut the other off. A song playing in the browser (song_play)
-    wins over all of them while it plays."""
+    wins over all of them while it plays, and the radio station's song (station_feed)
+    wins over everything while it is on."""
 
     def __init__(self, clock=time.time):
         self.clock = clock
         self.lock = threading.Lock()
         self.offsets = {k: OFFSET_MS / 1000.0 for k in KINDS}   # s the lights run ahead, per kind of source
+        self.offsets["station"] = OFFSET_MS / 1000.0             # (the station's own setting adds to this)
         self.sources: dict[str, _Source] = {}
         self.active: str | None = None
         self.updates = 0
         self.song: _SongClock | None = None
+        self.station: _StationClock | None = None
 
     @property
     def offset(self) -> float:
@@ -781,11 +829,64 @@ class AudioState:
             return None                         # the song has ended
         return c.song.features(pos)
 
+    # ------------------------------------------------------------ the radio station
+    def station_feed(self, song: SongMap, pos: float, playing: bool, now: float | None = None):
+        """The radio station's sound output is at pos (s) of song now (playing or paused).
+        Taken as it is: it is the sound card's own count of the samples played."""
+        if not isinstance(pos, (int, float)) or isinstance(pos, bool) or not math.isfinite(pos):
+            raise ValueError("pos must be a number")
+        now = self.clock() if now is None else now
+        with self.lock:
+            c = self.station
+            if c is None or c.song is not song and c.song.id != song.id:
+                c = self.station = _StationClock(song)
+            if playing:
+                c.paused_t = None
+            elif c.playing or c.paused_t is None:
+                c.paused_t = now
+            c.pos, c.t, c.playing = float(pos), now, bool(playing)
+
+    def station_stop(self):
+        """Between songs and off air: the station's song no longer drives the lights."""
+        with self.lock:
+            self.station = None
+
+    def station_state(self, now: float | None = None) -> dict | None:
+        """{id, name, pos, playing, lights} of the station's song, or None. lights: the
+        position the lights show now (the sound's position plus the station's offset)."""
+        now = self.clock() if now is None else now
+        with self.lock:
+            c = self.station
+            if c is None or not -5 < now - c.t <= STATION_HOLD:
+                return None
+            p = c.at(now)
+            return {"id": c.song.id, "name": c.song.name, "pos": round(p, 3), "playing": c.playing,
+                    "duration": c.song.duration, "lights": round(p + (self.offsets["station"] if c.playing else 0.0), 3)}
+
+    def _station_now(self, now: float) -> dict | None:
+        """The station song's music at the lights' position, HUSH while it is paused (for
+        SONG_PAUSE_HOLD at most), None when the station isn't driving (call with the lock)."""
+        c = self.station
+        if c is None or not -5 < now - c.t <= STATION_HOLD:
+            return None
+        if not c.playing:
+            if c.paused_t is not None and now - c.paused_t <= SONG_PAUSE_HOLD:
+                return dict(HUSH, bpm=c.song.bpm, source="station")
+            return None
+        pos = c.at(now) + self.offsets["station"]
+        if pos > c.song.duration + 0.5:
+            return None
+        out = c.song.features(pos)
+        out["source"] = "station"
+        return out
+
     def basic(self, now: float | None = None) -> bool:
         """True when the music comes from an older phone's page (loudness and bass only, no
         bands): the music map can't hear singing, strings or the drums apart."""
         now = self.clock() if now is None else now
         with self.lock:
+            if self._station_now(now) is not None:
+                return False
             sg = self._song_now(now)
             if sg is not None and self.song.playing:
                 return False
@@ -798,18 +899,29 @@ class AudioState:
         think are there, and the offset that puts the lights on them. taps: when each tap
         was, in ms before this request (lag: the network delay, s). kind "song": compared
         with the song map's beats at the song's position then; "mic" / "pc": with the
-        listening phone's (or PC's) beat grid.
+        listening phone's (or PC's) beat grid; "station": with the radio station's song
+        (its offset_ms is the station's own "Lights early / late", 0 = the usual lead).
         Returns {"offset_ms", "error_ms" (how late the beat is heard), "spread_ms", "taps"}.
         Raises ValueError (in plain words) without enough steady taps or without a beat."""
-        if kind not in KINDS:
-            raise ValueError("source must be mic, pc or song")
+        if kind not in KINDS and kind != "station":
+            raise ValueError("source must be mic, pc, song or station")
         if not isinstance(taps, list) or not 6 <= len(taps) <= 64:
             raise ValueError("tap along at least 6 times")
         vals = [_num(v, "tap", 0.0, 120000.0) for v in taps]
         now = self.clock() if now is None else now
         errs = []
         with self.lock:
-            if kind == "song":
+            if kind == "station":
+                c = self.station
+                if c is None or not c.playing or not c.song.beats or now - c.t > STATION_HOLD:
+                    raise ValueError("start the radio station first, then tap along with it")
+                bt = c.song.beats
+                for ms in vals:
+                    p = c.pos + (now - lag - ms / 1000.0 - c.t)
+                    k = c.song.last("beats", bt, p)
+                    cand = [bt[j] for j in (k, k + 1) if 0 <= j < len(bt)]
+                    errs.append(min((p - b for b in cand), key=abs))
+            elif kind == "song":
                 c = self.song
                 if c is None or not c.playing or not c.song.beats or now - c.last > SONG_HOLD:
                     raise ValueError("play a song first, then tap along with it")
@@ -835,7 +947,8 @@ class AudioState:
         spread = sorted(abs(e - med) for e in errs)[len(errs) // 2]
         if spread > 0.06:
             raise ValueError("the taps were too uneven to tell: try again, tapping right on the beat")
-        off = max(OFFSET_MIN_MS, min(OFFSET_MAX_MS, 5 * round((OFFSET_MS - med * 1000.0) / 5)))   # the slider's steps
+        base = 0.0 if kind == "station" else OFFSET_MS          # the station's slider is on top of the usual lead
+        off = max(OFFSET_MIN_MS, min(OFFSET_MAX_MS, 5 * round((base - med * 1000.0) / 5)))   # the slider's steps
         return {"offset_ms": off, "error_ms": round(med * 1000.0), "spread_ms": round(spread * 1000.0),
                 "taps": len(errs)}
 
@@ -844,6 +957,9 @@ class AudioState:
         """What effects see this frame, or None when no music is coming in."""
         now = self.clock() if now is None else now
         with self.lock:
+            st = self._station_now(now)
+            if st is not None:
+                return st                       # the radio station wins over everything
             sg = self._song_now(now)
             if sg is not None and self.song.playing:
                 return sg                       # a playing song wins over the listening phones

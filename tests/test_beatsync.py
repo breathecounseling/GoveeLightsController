@@ -254,8 +254,9 @@ console.log(JSON.stringify([beatPhase(on, 120, 6.1), beatPhase(on, 120, 6.35),
         self.assertIn("was.wake.release()", extract(APP, "listenStop"))
         # the AudioContext is made and resumed inside the tap, before the await, and the
         # analyser reaches the output through a muted gain
-        self.assertLess(tog.index("new AC()"), tog.index("await navigator.mediaDevices.getUserMedia"))
-        self.assertLess(tog.index("ac.resume()"), tog.index("await navigator.mediaDevices.getUserMedia"))
+        self.assertLess(tog.index("new AC()"), tog.index("await micStream("))
+        self.assertLess(tog.index("ac.resume()"), tog.index("await micStream("))
+        self.assertIn("navigator.mediaDevices.getUserMedia", extract(APP, "micStream"))
         self.assertIn("mute.gain.value = 0", tog)
         self.assertIn("mute.connect(ac.destination)", tog)
         self.assertIn("ac.state === 'running'", tog)

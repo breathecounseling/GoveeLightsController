@@ -682,7 +682,7 @@ chords, hi-hats):
   progress bar (a 4-minute song is ~3 s on a PC, ~10-15 s on a phone) and POSTs the
   "song map" (`POST /api/song`: 50 frames a second of bands, vocal, harmonic, percussive,
   bright, energy, chroma, plus beats, downbeats, hits, sections, drops, key; ~7 kB per
-  second of song, ~1.6 MB for 4 minutes) — never the sound. A file picked again (same
+  second of song, ~1.6 MB for 4 minutes); the sound follows separately (below). A file picked again (same
   name and size) reuses its study. Then the song plays in the page (`<audio>`, PC speakers
   or the phone) and the page posts where it is (`POST /api/song/play {id, pos, playing,
   rate, rtt}`) 4 times a second and on play/pause/seek, and once more when the audio clock
@@ -690,6 +690,64 @@ chords, hi-hats):
   ahead of time, so there is no microphone lag. A locked phone stops the page, so the
   lights stop following: play long shows from the PC. **Songs already studied** lists
   them; **Forget** (after a confirmation) removes a study (`DELETE /api/song?id=`).
+* **The song's sound, for the radio station.** Once the map is kept, the page decodes the
+  file again (stereo; 48 kHz when the file is 48 kHz by its header — WAV `fmt `, FLAC
+  STREAMINFO, MP3 frame header, Ogg Vorbis/Opus — else 44.1 kHz) and streams a 16-bit PCM WAV
+  to `PUT /api/song/audio?id=<id>&part=<n>&parts=<N>` (`Content-Type: audio/wav`, parts of
+  4 MiB numbered from 0, each part's bytes the next slice of the one WAV file, header in part
+  0; each part retried once; at most 120 MB a song, ~11 minutes at 44.1 kHz). It's encoded
+  slice by slice, so the page never holds the whole WAV. `GET /api/songs` rows say
+  `"audio": true` once the box has it; a song without it shows **Add the audio** in the
+  station sheet, which re-picks the file (a file more than 2 s longer or shorter than the
+  study asks first) and sends only the sound.
+* **Radio station** (Play → 📻 Radio station; owner guide `docs/FM_STATION.md`, also served
+  at `/guide/fm`). The PC plays the playlist itself into an FM transmitter and the lights
+  follow each song's map from the player's own position. The page reads `GET /api/station`
+  (settings + `on_air`, `now {id, name, pos, duration, playing}`, `next`, `player {kind, ok,
+  error}`, and `outputs` — the output names, shown as a picker when there are 2 or more),
+  changes it with `POST /api/station` (a partial object: `frequency` "88.1", `playlist`,
+  `shuffle`, `loop`, `gap_s`, `schedule {mode off|sunset|times, start, end, days}` with days
+  0 = Monday as in the schedule's rules, `volume`, `offset_ms`, `output`, `look`) and drives it
+  with `POST /api/station/cmd {cmd: play|pause|stop|next|prev|play_id, id}`. `/api/status`'s
+  `station {on_air, now, next}` (every 2 s) moves the card along; the whole state is fetched
+  when that changes and every second while the sheet is open; between fetches the position
+  runs on the phone's clock. The station's page code is `web/station.js` (`/static/station.js`,
+  ~8 kB gzipped), loaded once `/api/status` has a `station` part — at once when the station
+  is `set_up` or `on_air`, otherwise when its card scrolls near (an IntersectionObserver), so a
+  first open stays inside the 225 kB budget; a lights computer without a `station` part shows
+  "doesn't have the radio station yet", asks nothing of `/api/station` and sends no sound — or
+  when a song's sound is sent or the yard sign printed. The status line: on air / paused is
+  worked out on the page (the position runs on between fetches; "On air (no sound)" when the
+  player has no output; a pause's `message`); off air it is the server's own `status` (its
+  clock, the house's sunset, a Stop, "no days are ticked"), falling back to the page's own
+  reckoning (sunset by the same formula as `schedule.sun_times`). A skipped song's `warning`
+  shows under the player.
+* **Yard sign.** `printSign()` (opens the window during the tap; `stnPrintSign(w)` in
+  station.js fills it) adds "Tune to <frequency> FM" and the on-air hours once the
+  station has a playlist and a frequency (and prints without the QR code when the visitor
+  page is off). The visitor page polls `GET /api/visit/<token>/station` every 5 s and, while
+  `on_air`, shows the frequency; **Listen on your phone** plays
+  `/api/visit/<token>/audio?id=<now.id>` (Range requests) seeked to `pos` + the time since the
+  fetch (half the round trip counted), then every 250 ms evens out the difference with
+  `playbackRate` 0.94–1.06 (gain 0.8/s) and seeks when it's over 0.3 s; "Sounds early / late"
+  moves it 50 ms (kept on the phone). Tested within 150 ms over 20 s against a stub
+  (`tests/test_station_ui.py`), and against the real player in `tests/test_station_e2e.py`.
+  The visitor routes answer `{station: {...} | null}`; the page takes either that or the bare
+  object.
+* **End to end** (`tests/test_station_e2e.py` + `tests/ui_station_e2e.js`, nothing stubbed):
+  the real server, fake boxes for the owner's house, and a `NullPlayer` keeping real time in
+  place of the sound card. Two songs are added through the station sheet (studied in the page,
+  map and WAV uploaded), sunset on air from 10 pm, 88.1 FM; the station's local clock is moved
+  to sunset: it goes on air by itself with *Concert: whole band*, the Accent's flashes land
+  within one frame (0-50 ms after, the station's 70 ms lead included) of the map's kicks
+  against the player's own position, song 2 starts after the 2 s gap, the yard sign says
+  "Tune to 88.1 FM" with the QR code, Listen on your phone stays within 150 ms of the player,
+  and moving the clock past 10 pm lets song 2 finish, then hands the house back to the normal
+  schedule (warm white). `FM_SHOTS=<dir>` saves the owner's screenshots.
+* **Listen with** (an input picker): `enumerateDevices()` audio inputs (named once the
+  microphone was allowed); shown with 2 or more; kept in `localStorage.micInput {id, label}`
+  (matched by id, then by name); `getUserMedia({audio: {deviceId: {exact}}})`, falling back to
+  the default input on `OverconstrainedError`/`NotFoundError` with a note.
 * **Tap along** lives in **⏱ Lights early / late** (see *Concert sync* below): 8 taps on the
   beat you hear set that kind of music's timing on the PC. Bluetooth speakers lag ~0.2 s;
   this is how a song's timing finds that.
@@ -875,6 +933,111 @@ slow fills, hi-hats to small sparkles, snares to short white snaps, and drops ar
 * **What can't be done:** an iPhone can't share the sound it is playing with a web page, so
   on an iPhone use 🎤 Listen (the microphone) or play the song from the app; the PC's own
   sound needs the PC's browser.
+
+**Radio station** (`goveelights/station.py`): the classic light-show set-up. The PC plays a
+playlist of analysed songs out of its headphone / line-out socket into a small FM
+transmitter (FCC Part 15; cars in the street tune to e.g. 88.1) and the lights follow each
+song's map at the sound card's own position, so they are exactly on the music.
+
+* **The songs' sound.** The page that analysed a song also sends it as a 16-bit PCM WAV
+  (44.1 or 48 kHz, mono or stereo): `PUT /api/song/audio?id=<song id>` with the raw WAV as
+  the body (`Content-Length` required, `X-Requested-With: lights`), in one request or in
+  parts sent in order: `&part=n&parts=N`, `n` counting from 0 (a first part numbered 1 is
+  taken as counting from 1). Each part is streamed to `user_songs/.upload-<id>.part`; after
+  the last one the whole file is checked (RIFF/WAVE, PCM or extensible-PCM, 16-bit, the
+  rate, the data size; a streaming writer's unknown length is the rest of the file) and
+  moved into place as `user_songs/<id>.wav` (atomic, ignored by git, as is `*.wav`). At most
+  120 MiB a song (`UPLOAD_CAP`: 11 minutes of 44.1 kHz stereo); a part out of order, a bad
+  header (checked on the first part too) or a body cut short drops the upload with a plain
+  message; one left half-way is forgotten after an hour (`AudioUploads.sweep()`, from each
+  upload and the controller's schedule tick); every `.upload-*.part` left from before a start
+  is deleted when the app starts, and deleting a song deletes its half-sent part too. The song's map must be saved first
+  (an id is the map's; anything else, `..` included, is refused). `GET /api/songs` rows say
+  `"audio": true` when the WAV is there; `GET /api/song/audio?id=` serves it with Range
+  requests (206 / 416, one range). Deleting a song deletes its WAV and takes it out of the
+  playlist.
+* **Players** (one per computer, `make_player()`; every call returns at once and errors are
+  plain words):
+  * *Windows*: winmm's waveOut through ctypes (no install). `waveOutOpen` (the chosen output
+    by name, else `WAVE_MAPPER`; `devices()` keeps each output's real device ID, numbers
+    names `szPname` cut to 31 letters alike as "… (2)", names an unnamed one "Sound output
+    n", and is asked again right before each open since IDs move when outputs come and go), 5 buffers of 100 ms kept queued by a feeder thread that
+    polls each header's `WHDR_DONE` (`CALLBACK_NULL`: no callbacks into Python),
+    `waveOutPrepareHeader` / `waveOutWrite` / `waveOutUnprepareHeader`, `waveOutGetPosition`
+    (`TIME_SAMPLES`; bytes or ms converted) for the sample the card has played, which drives
+    the lights, `waveOutPause` / `waveOutRestart`, `waveOutSetVolume` (the samples are scaled
+    instead if the driver can't). Stop is `waveOutReset`, then every header unprepared (at
+    most 1 s of retries on `WAVERR_STILLPLAYING`) and `waveOutClose`; a buffer a driver never
+    gives back is kept referenced for the app's life rather than freed under it. Every
+    MMRESULT is checked and turned into a sentence (busy, unplugged, no driver, the format).
+    The structures are declared with fixed-size types (`WAVEFORMATEX` 18 bytes, `WAVEHDR`
+    48 on 64-bit, `MMTIME` 12, `WAVEOUTCAPSW` 84, `_pack_ = 1` as in mmsystem.h) and checked
+    with `ctypes.sizeof` / field offsets on any computer by the tests; a fake winmm in the
+    tests plays the buffers in real time to check every sample arrives in order, the
+    position, pause, a failed write and the clean-up.
+  * *Linux* (a Raspberry Pi): the PCM is piped to `aplay` (`--buffer-time=200000`; or
+    `paplay`), written 0.4 s ahead of the clock; the position is the time since the sound
+    started less a 50 ms start-up estimate, never past what was written (good to a few tens
+    of ms: the station's *Lights early / late* takes up the rest). Pause stops the program;
+    carrying on starts it again where it paused.
+  * *macOS*: `afplay` per song, the position from the wall clock (less exact); starting
+    part-way plays a copy of the rest; a volume change reaches the next song.
+  * *None* (`NullPlayer`): a clock at the song's pace, no sound, `player.ok` false with "No
+    sound output found on this computer" (the lights still follow the playlist). The waveOut
+    player's "no output" is looked at again (`Player.check()`, from `info()` and the status
+    line, at most every 5 s) and cleared when `waveOutGetNumDevs()` finds one or an open works. The tests
+    use it with a fake clock; `GOVEE_STATION_PLAYER=null` forces it.
+* **The station** (`Station`, its own thread ticking every 20 ms): the playlist in order or
+  shuffled (each song once a round, never the same song twice running across rounds), loop
+  or stop at the end, `gap_s` of the look's own idle motion between songs; Next / Back (Back
+  after 3 s restarts the song) / Pause / Play / Stop / play a chosen song. Each tick feeds
+  the player's position to `AudioState.station_feed`; between feeds the lights run it on
+  (at most 0.5 s), so every frame reads the song map at the sound card's position plus
+  `offsets["station"]` = the usual 70 ms lead + the station's `offset_ms` (source
+  `"station"`). The station wins over a browser's song and the listening phones; 2 s
+  without a feed and it lets go. A paused station holds the house still for up to a minute,
+  like a paused song. Tap along works for it too (`POST /api/music/calibrate {source:
+  "station"}`, saved as the station's `offset_ms`).
+* **On air**: off, from sunset (the house's location in the schedule; 5 pm without one)
+  until an end time (after midnight if it is before noon; none that day if it is before
+  sunset), or between two times; on the ticked weekdays (Monday 0). At the start the house
+  plays the station's look (`look`, default *Concert: whole band*) with the lights on and
+  the playlist starts; meanwhile the normal schedule leaves the house alone. At the end the
+  song playing finishes (or, when the end was more than a song ago or the song would run on
+  more than 7 minutes, it fades out over 10 s) and the house goes back to what the normal
+  schedule says now (or, with no schedule, what it showed before). Whatever the player says,
+  it is off air by the song's end (or the fade's) + 5 s (`END_GRACE_S`). Stopping it by hand
+  (or the playlist finishing) keeps it off for the rest of that window, across restarts: the
+  window's start is saved as `station.done_window` in the config while off air (not part of
+  the settings API); Play starts it again. A show on air when the app restarts starts again.
+  Started by hand outside a window (`by_schedule` false): it ends like a window's end when the
+  normal schedule turns the lights off (`Station.end_soon()` from the controller's schedule
+  tick) or `HAND_MAX_S` (3 h) after it started, whichever comes first; `hand_until` (the
+  house's clock, ISO) says the latest; a window starting meanwhile takes it over.
+* **Trouble**: a song whose map or WAV is missing or damaged is skipped (a log line, and a
+  `warning` naming it); if none can play it goes off air saying so. A player error is tried
+  once more from the same place, then the station pauses with the reason ("Tap Play to try
+  again"). So is a position that hasn't moved for `STALL_S` (3 s) while playing and not at the
+  song's end ("the sound output stopped moving": an unplugged USB card, a dead handle after
+  sleep), counted only while the station looks at least once a second.
+* **Endpoints.** `GET /api/station` → the settings + `on_air`, `now` `{id, name, pos,
+  duration, playing}` | null, `next` `{id, name, duration, audio}` | null, `player` `{kind,
+  ok, error}`, `phase` (off / playing / paused / gap), `status` (one plain line: "On air:
+  Jingle Bell Rock, 1:23 of 2:45", "Off air until sunset (4:52 pm)", "No sound output found on
+  this computer"), `message`, `warning`, `window` `{start, end, now}`, `outputs` (the
+  computer's sound outputs), `set_up`, `frequency`, `hand_until` (started by hand: the latest
+  it plays until, else null). The page warns (without refusing) about a frequency US car
+  radios can't tune (an even tenth, or under 87.9), and leaves a song over the WAV cap off
+  the playlist when it is added from the station sheet. `POST /api/station` changes any of
+  `frequency` ("88.1": 87.5-108.0, one decimal), `playlist` (song ids, no repeats, saved
+  songs), `shuffle`, `loop`, `gap_s` (0-10), `schedule` `{mode: off | sunset | times, start,
+  end: "HH:MM", days: [0-6]}`, `volume` (0-1), `offset_ms` (-400..400; the page's slider has the same range and shows the saved value), `output` ("default"
+  or a listed output), `look` (a saved look); anything else is refused in plain words and
+  nothing changes. Saved as `"station"` in the config. `POST /api/station/cmd {cmd: play |
+  pause | stop | next | prev | play_id, id?}`. `GET /api/status` has `"station": {on_air,
+  now, next, frequency, set_up}`. The visitor page gets `station` in its state and
+  `/api/visit/<token>/station`; `/api/visit/<token>/audio?id=` serves only the song on air or
+  the next one (Range requests too). `GET /guide/station` shows `docs/FM_STATION.md`.
 
 **Hologram fans** (More → Hologram fans): makes looping clips for spinning LED hologram
 fans on the porch rail (Santa's sleigh, jack-o'-lantern, fireworks, snow globe...) in the

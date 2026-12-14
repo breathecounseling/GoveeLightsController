@@ -19,9 +19,10 @@ OWNER = ROOT / "layouts" / "house.json"
 TIP = "AA:BB:CC:DD:EE:FF:00:03"            # tools/fake_govee.py names device 4 like this
 
 
-def start(cleanup, port: int = 0, base: int | None = None):
+def start(cleanup, port: int = 0, base: int | None = None, prepare=None):
     """Start the fakes, the controller and the server; `cleanup(fn, *args)` registers
-    teardown (unittest's addCleanup, or a list for a script). Returns (url, ctl, tmp)."""
+    teardown (unittest's addCleanup, or a list for a script). `prepare(cfg)`, if given,
+    changes the config before the controller starts. Returns (url, ctl, tmp)."""
     from goveelights import addrun
     from goveelights import controller as C
     from goveelights.app_server import Server, make_handler
@@ -51,6 +52,8 @@ def start(cleanup, port: int = 0, base: int | None = None):
     cfg.devices[TIP]["pixel_count"] = 108
     cfg.data["schedule"]["enabled"] = False
     cfg.data.setdefault("game", {})["teams"] = [{"league": "nfl", "team": "DEN"}]     # the owner's team
+    if prepare is not None:
+        prepare(cfg)
     cfg.save()
     from goveelights.layout import Layout
     addrun.add_run(cfg, Layout.from_config(cfg), TIP, 108, "peak top", name="Tip")
