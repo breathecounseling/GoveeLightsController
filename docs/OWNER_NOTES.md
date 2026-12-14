@@ -107,6 +107,24 @@ itself after 4 minutes without a tap, and always before a scheduled show (so a c
 plays. Nothing is marked until you mark it. Marking a bulb shifts the later bulbs one step,
 so tonight's show would look very slightly different: mark bulbs after Thanksgiving night.
 
+## Making your own look (Create)
+
+Everything is on the Create tab; the bar at the top (Undo, Showing on, Save) never scrolls
+away. Set **Showing on** to **The house** to tune from the street, **This phone** to try
+things without the neighbours seeing.
+
+1. **Warm white with gold glints:** Change › Solid colour (or keep Gradient drift) and pick
+   *Warm white* under Colours. **+ Layer → Sparkle on top**, then pick *Gold* for its
+   colours. More or fewer glints: **More sparkle**, or *How it looks* on the sparkle layer.
+2. **Broncos with a different Peak:** Colours → **Teams** → *Broncos* (your Game day team
+   comes first). **+ Layer → A different look on part of the house**, tap the Peak on the
+   drawing (once for the top half, again for the whole Peak and Tip), then Change › to,
+   say, Twinkle. It covers the Broncos colours only there.
+3. **Tweak a built-in:** Open… a preset, then **Calmer / Livelier / Brighter / Dimmer /
+   New colours** until it is right, and Save (Undo goes back a step at a time).
+
+Stuck? **Surprise me…** with *Colours* kept gives new looks in your colours.
+
 ## Project diary
 
 * Phase 1: diagnostics (`python -m goveelights diag`): discovery, bulb counts, walker and

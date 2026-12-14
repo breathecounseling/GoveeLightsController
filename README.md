@@ -317,19 +317,46 @@ phone; the app is designed phone-first.
 * **Play:** animated preset cards rendered by the real engine, favourites (★) and tag
   filters. Quick knobs for brightness, **master speed**, **hue** and **tap tempo**, plus
   one-tap **palette restyle** of whatever is playing. Long-press a card to edit it.
-* **Create:** a rack per layer: **Source** (20 generators, including 2D ones that use the
-  house shape: ripple, sweep, plasma, aurora, bursts; they treat the eaves, the gable, the
-  Tip and the porch as one picture in the house's true proportions, so rings are round,
-  and a run added "at the porch", or one whose name says porch, garage or accent, sits a
-  little further back, since its bulbs point down; a run added at the roof never does), then an **FX** chain (trails, blur,
-  glow, mirror, kaleidoscope, echo, strobe, hue shift, adjust, colorize, pixelate, invert,
-  gate), then **Mix** (blend mode, opacity, and where: runs or zones such as "North wall"
-  or "Whole front gable", outlined on the preview).
-  * **∿ on any slider** adds an LFO: sine/triangle/saw/square/random/step, free-running or
-    synced to the tempo in beats, with depth and phase.
-  * **Palettes** restyle a layer in one tap. Edit or create palettes under More.
-  * **Undo/redo, 🎲 randomize, ✨ mutate,** duplicate layers, and save with tags.
-  * Speed changes and LFOs never make motion jump: the engine integrates speed over time.
+* **Create:** build your own look, in plain words, from the phone.
+  * **The bar at the top stays put while you scroll:** the scene's name (tap to save),
+    **Undo**, **Redo**, **Showing on: This phone / The house** (the same switch as Go live)
+    and **Save**, plus a **Light / OK / Heavy** chip that says how hard the look works the
+    computer (tap it for the numbers). The house preview stays at least 110 px tall in
+    Create; **tap it** for the big house view (below).
+  * **Layers** are chips, top layer first (the top one covers the ones under it): tap one
+    to edit it, the switch turns it on or off, **⋯** moves it up or down, copies or deletes it.
+  * **+ Layer** asks what it is for: **Sparkle on top** (glints over everything), **A
+    different look on part of the house** (then tap the part), **A moving accent** (a
+    comet), **Paint bulbs myself**, or **Something else…** (every look). Each starts mixed
+    the right way, so you never need the mixing settings for these.
+  * **Quick changes** to the whole look: **Calmer, Livelier, Brighter, Dimmer, More
+    sparkle, New colours**, the **scene brightness**, and **Surprise me…** (keep the
+    Colours, Effect, Where or Speed you like and roll the rest; your last five surprises
+    are there to go back to; **A small change** nudges instead). Every one of them undoes.
+  * Each layer has three parts on one page:
+    * **What it is** (Change › picks another look) and its **Colours**: a grid with search,
+      the chosen one first, and **Teams** (your Game day team first, then every NFL team;
+      a team sets the layer's own colours, brightened so navy reads as blue on a bulb).
+    * **Where on the house**: tap the drawing to pick the smallest part there (tap the same
+      part again for more of the house), or **Choose from the list**. "Peak (+ Tip)" says the
+      Tip plays with the Peak. A different look on a part of the house is set to **Cover**
+      by itself, so it replaces what is under it there.
+    * **How it looks**: the main settings first, the rest under **More settings**;
+      **🔀 New variation** gives a different random pattern; **Extras on this layer**
+      (trails, glow, mirror, glitter, shimmer…); **Advanced**: how it mixes with the layers
+      under it (**Cover, Add light, Brighter wins, Soft add, Darken, Stencil**, each with a
+      preview), **How strong**, and **Moves by itself** (a setting drifts on its own:
+      gentle wave, rise and fall, ramp, pulse, flicker or steps, once every so many seconds
+      or with the tempo, by "how much"; or it follows the music's loudness, bass or beat).
+  * **The big house view** (tap the preview, or ⤢ See it big): the house full screen
+    (turn the phone sideways for more room), pinch or **Zoom on the Peak**, and a tap does
+    what you pick: **Settings** (the layer's settings underneath), **Pick a place** or
+    **Paint**. Hold a layer's chip to see that layer alone.
+  * There are about 80 looks, including 2D ones that use the house shape (ripple, sweep,
+    plasma, aurora, bursts treat the eaves, the gable, the Tip and the porch as one picture
+    in the house's true proportions, so rings are round).
+  * Speed changes and things moving by themselves never make motion jump: the engine
+    integrates speed over time.
 * **Shows:** playlists (timed rotation with crossfades) and the schedule (sunset or a
   fixed time, off time, and date-range rules).
 * **More:** palettes, fps, gamma, devices/diagnostics, quit.
@@ -463,7 +490,8 @@ decodes the video on the phone. Nothing is uploaded. Measured positions are fitt
 (scale from the real bulb spacing, rotation and offset fitted), short gaps are
 interpolated, and only the area you pick is updated. Undo restores the previous shape.
 
-**Paint mode** (🖌 in Create): paint bulbs by dragging on the live preview, plus pictures
+**Paint mode** (Create → + Layer → Paint bulbs myself, or Paint in the big house view):
+tap or drag over the bulbs of the big drawing (1 bulb, small or big brush), plus pictures
 on the zigzag (tree, star, snowflake, heart, pumpkin, present, smile).
 
 **Live** (Shows → Live):
@@ -554,8 +582,8 @@ microphone hears the music and the house keeps time with it:
   Beat chase layers start with drops off). *Plasma party* and *Glitter ball*
   speed up with the loudness and pulse on the beat when music is heard (unchanged
   otherwise).
-* **Make anything dance:** in Create, the ∿ on any slider can follow **Loudness**, **Bass**
-  or **Beat** instead of an LFO, and the **Beat & loudness (music)** FX makes any layer's
+* **Make anything dance:** in Create → How it looks → Advanced → **Moves by itself**, any
+  setting can follow the music's **loudness**, **bass** or **beat**, and the **Beat & loudness (music)** FX makes any layer's
   brightness pulse on the beat or follow the loudness (with an optional white flash).
 * **The microphone needs a secure page.** Phones only allow it on `https://` (your
   Cloudflare tunnel address from [REMOTE.md](REMOTE.md)) or on `http://localhost`, not on

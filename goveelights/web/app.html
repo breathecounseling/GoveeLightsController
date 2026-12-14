@@ -385,6 +385,108 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
 .huechip{display:flex;align-items:center;gap:8px;margin-top:8px;background:#3b2a0a;border:1px solid #a16207;border-radius:12px;padding:6px 6px 6px 12px;font-size:13px}
 .huechip span{flex:1}
 .huechip button{min-height:44px}
+/* Create: the editing screen. A sticky bar (name, Undo, Redo, Showing on, Save), the preview
+   never shrinks, layer chips, Quick changes, What it is / Where on the house / How it looks,
+   and the big house view. Every control here is at least 44 px. */
+.edbar{position:sticky;top:var(--hdh,0px);z-index:15;background:var(--bg);margin:-12px -12px 10px;padding:6px 12px 8px;border-bottom:1px solid var(--line)}
+.edrow{display:flex;gap:6px;align-items:center}
+.edrow+.edrow{margin-top:2px}
+#s-create .scnm{flex:1;min-width:0;margin:0;padding:4px 2px}
+.scnm .dirty{color:var(--warn);font-weight:600;font-size:13px}
+.edb{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px 6px;min-width:50px;line-height:1.05;flex:none}
+.edb span{font-size:18px}.edb small{font-size:11px;color:var(--dim)}
+.edb:disabled{opacity:.4}
+.showon{flex:1;min-width:0;display:flex;flex-direction:column}
+.showon small{font-size:10.5px;color:var(--dim);margin:0 0 1px 4px;line-height:1}
+.showon div{display:flex;background:var(--p2);border:1px solid var(--line);border-radius:12px;padding:0;gap:0;overflow:hidden}
+#s-create .showon button{flex:1;min-width:0;border:none;background:none;border-radius:0;padding:2px 4px;font-size:12px;line-height:1.1;color:var(--dim);white-space:normal}
+#s-create .showon button.on{background:#1e3a5f;color:var(--text);font-weight:600}
+.edsave{flex:none;min-width:62px;font-weight:700}
+.cost{flex:none;border-radius:99px;font-size:12px;font-weight:600;padding:4px 12px;background:var(--p2)}
+.cost.ok{color:var(--acc);border-color:#2f6f4a}.cost.mid{color:var(--warn);border-color:#6b5313}.cost.hi{color:var(--bad);border-color:#7f2a2a}
+#s-create button,#s-create summary,#s-create .chip{min-height:44px}
+#s-create button{min-width:44px}
+#s-create input[type=range]{height:44px}
+#s-create input[type=color]{width:44px;height:44px;padding:3px}
+#s-create input[type=checkbox]{width:26px;height:26px}
+#s-create .info{min-width:44px;min-height:44px;padding:0}
+.sheet button,.sheet .chip,.sheet summary{min-height:44px}
+.sheet h3 button,.sheet button.sm{min-width:44px}
+.sheet input[type=range]{height:44px}
+.sheet input[type=color]{width:44px;height:44px}
+.sheet .info{min-width:44px;min-height:44px}
+.hck input[type=checkbox]{margin:0 4px}
+/* layer chips: the chip picks the layer, the switch turns it on/off, ⋯ moves, copies, deletes */
+.lchip{display:flex;align-items:stretch;gap:6px;margin-bottom:6px}
+#s-create .lchip .lmain{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;background:var(--p1);padding:6px 10px;min-height:54px}
+.lchip.sel .lmain{border-color:var(--blue);background:#132033}
+.lchip.off .lname,.lchip.off i.sw{opacity:.45}
+i.sw{display:block}
+.lsw{flex:none;width:58px;display:flex;align-items:center;justify-content:center;padding:0}
+.lsw i{display:block;width:36px;height:22px;border-radius:99px;background:var(--p3);position:relative;border:1px solid var(--line)}
+.lsw i::after{content:'';position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:var(--dim);transition:left .15s}
+.lsw.on i{background:var(--accbg);border-color:#2f9e5a}.lsw.on i::after{left:16px;background:#fff}
+.lmore{flex:none;width:48px;font-size:20px;padding:0;line-height:1}
+.menu button{display:block;width:100%;text-align:left;margin-bottom:8px;min-height:52px}
+.menu button small{display:block;color:var(--dim);font-size:12px}
+/* quick changes */
+.qgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#s-create .qgrid button{padding:6px 4px;font-size:14px;line-height:1.15;min-height:48px}
+.qsur{width:100%;margin-top:8px;min-height:48px;font-weight:600}
+.edquick .prm{border-bottom:none;padding-bottom:0}
+/* What it is / Where on the house / How it looks */
+.edsec h2{font-size:16px;margin:0 0 8px}
+.edfx{width:100%;text-align:left;display:flex;align-items:center;gap:10px;min-height:56px}
+.edfx .dim{display:block;font-size:12px;font-weight:400}
+.edfx .go{color:var(--blue);flex:none}
+.edmap{display:block;width:100%;background:#040608;border-radius:10px;border:1px solid var(--line);touch-action:manipulation;cursor:pointer}
+.edwhere{font-size:14px;margin:8px 0 4px}
+.edrow2{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.edrow2 button{flex:1 1 140px}
+details.edmore{margin-top:6px;border-top:1px solid #222a35}
+details.edmore>summary{display:flex;align-items:center;color:var(--blue);font-weight:600;font-size:14px}
+.edsub{font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;margin:14px 0 4px}
+.vary{width:100%;font-weight:600}
+.modline{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mod);margin-top:2px}
+.modline span{flex:1}
+.mlist button{display:flex;width:100%;text-align:left;margin-bottom:6px;align-items:center;gap:8px}
+.mlist button span{flex:1}.mlist button em{font-style:normal;color:var(--dim);font-size:12.5px}
+.mlist button.on em{color:var(--mod)}
+.prm .tgt .chip{min-height:44px}
+/* colours: a wrapped grid, the chosen one first; your own colours with their own remove button */
+input[type=search]{background:var(--p2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-width:0;width:100%;min-height:44px}
+.palg .cats{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.palg .pals{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px}
+#s-create .palg .pal,.sheet .palg .pal{width:auto;min-height:56px;border:1px solid transparent;border-radius:10px;padding:4px;font-size:11.5px;justify-content:flex-start;background:none}
+.palg .pal i{width:100%;height:24px}
+.palg .pal.on{border-color:var(--blue);background:#132033}
+.palg .pal span{line-height:1.15;text-align:center;overflow-wrap:anywhere}
+.palg .none{grid-column:1/-1;font-size:13px;color:var(--dim);margin:4px 0}
+.cols{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.cols .c{position:relative;display:flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:12px;padding:2px;background:var(--p2)}
+.cols .c input[type=color]{border:none;background:none}
+.cols .c .x{position:static;width:44px;height:44px;min-width:0;padding:0;font-size:16px;border:none;background:none;color:var(--dim)}
+/* the big house view: tap a part, paint, zoom on the Peak; the layer's settings underneath */
+.hv{position:fixed;inset:0;z-index:35;background:var(--bg);display:none;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.hv.on{display:flex}
+body.hvon{overflow:hidden}
+.hvtop{display:flex;gap:6px;align-items:center;padding:6px 10px}
+.hvtop .seg{flex:1;margin:0;min-width:0}
+.hv button,.hv summary,.hv .chip{min-height:44px}.hv button{min-width:44px}
+.hv input[type=color]{width:44px;height:44px}.hv input[type=range]{height:44px}
+.hv .seg button{padding:4px 2px;font-size:13px}
+.hvstage{position:relative;flex:none;height:36vh;touch-action:none;background:#040608;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.hvstage canvas{display:block;width:100%;height:100%}
+.hvbar{display:flex;gap:6px;padding:6px 10px;overflow-x:auto;scrollbar-width:none;flex:none}
+.hvbar button{flex:none}
+.hvbar .chip.on{background:#1e3a5f;border-color:var(--blue)}
+.hvsheet{flex:1;overflow:auto;padding:4px 12px 12px}
+.hvsheet input[type=range]{height:44px}
+@media (orientation:landscape){
+  .hv.on{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+  .hvtop{grid-column:1/-1}.hvstage{grid-column:1;grid-row:2;height:auto}.hvbar{grid-column:1;grid-row:3}
+  .hvsheet{grid-column:2;grid-row:2/4;border-left:1px solid var(--line)}
+}
 </style>
 </head>
 <body>
@@ -450,15 +552,29 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
 
 <!-- CREATE -->
 <section id="s-create">
-  <button class="scnm" id="nameBtn" onclick="saveSheet()"></button>
-  <div class="tb">
-    <button onclick="undo()" id="undoB" aria-label="Undo">↶</button><button onclick="redo()" id="redoB" aria-label="Redo">↷</button>
-    <span class="sp"></span>
-    <button onclick="togglePaint()" title="Paint" id="paintB">🖌</button><button onclick="randomize()" title="Randomize">🎲</button><button onclick="mutate()" title="Mutate">✨</button>
-    <button class="pri" onclick="saveSheet()">Save</button>
+  <div class="edbar" id="edBar" role="toolbar" aria-label="Your scene">
+    <div class="edrow">
+      <button class="scnm" id="nameBtn" onclick="saveSheet()" aria-label="Name and save this scene"></button>
+      <button class="cost" id="costChip" onclick="costInfo()" hidden></button>
+    </div>
+    <div class="edrow">
+      <button onclick="undo()" id="undoB" class="edb" aria-label="Undo"><span aria-hidden="true">↶</span><small>Undo</small></button><button onclick="redo()" id="redoB" class="edb" aria-label="Redo"><span aria-hidden="true">↷</span><small>Redo</small></button>
+      <div class="showon" role="group" aria-labelledby="soL"><small id="soL">Showing on</small><div><button id="soPhone" onclick="showOn(false)" aria-pressed="true"><span aria-hidden="true">📱</span> This phone</button><button id="soHouse" onclick="showOn(true)" aria-pressed="false"><span aria-hidden="true">🏠</span> The house</button></div></div>
+      <button class="pri edsave" onclick="saveSheet()">Save</button>
+    </div>
   </div>
-  <div id="layerList"></div>
+  <div class="grp" id="layersH" style="margin-top:4px">Layers <span style="text-transform:none;letter-spacing:0">(the top one covers the ones under it)</span></div>
+  <div id="layerList" role="list" aria-labelledby="layersH"></div>
   <div class="row" style="margin:2px 0 6px"><button class="grow" onclick="addLayer()">+ Layer</button><button onclick="openSheet('Open a preset', loadPicker())">Open…</button><button onclick="newScene()">New</button></div>
+  <div class="card edquick" id="quick" role="group" aria-labelledby="qH">
+    <h2 id="qH"><span class="sp">Quick changes</span><span class="dim" style="font-size:12px;font-weight:400">to the whole look</span></h2>
+    <div class="qgrid">
+      <button data-q="calmer">Calmer</button><button data-q="livelier">Livelier</button><button data-q="more sparkle">More sparkle</button>
+      <button data-q="dimmer">Dimmer</button><button data-q="brighter">Brighter</button><button data-q="new colours">New colours</button>
+    </div>
+    <div class="prm"><div class="top"><span class="lbl" id="sbrL">Scene brightness</span><output id="sbrO"></output></div><input id="sbrR" type="range" min="0" max="1" step="0.01" aria-labelledby="sbrL"></div>
+    <button class="qsur" onclick="surpriseSheet()"><span aria-hidden="true">🎲</span> Surprise me…</button>
+  </div>
   <div id="layerPanel"></div>
   <div id="paintPanel" style="display:none"></div>
 </section>
@@ -871,9 +987,11 @@ function project(W, H, pad, YEX){
 function layoutPreview(){
   if (!LAYOUT || !LAYOUT.pixels.length) return;
   const dpr = devicePixelRatio||1, W = cv.clientWidth, [x0,y0,x1,y1] = LAYOUT.bounds, YEX = 2.2, pad = 9;
-  const s = (W-2*pad)/Math.max(1,x1-x0), H = Math.max(52, Math.min(150, (y1-y0)*s*YEX + 2*pad));
+  // at least 110 px tall, so the house stays readable while you edit (Create never shrinks it)
+  const s = (W-2*pad)/Math.max(1,x1-x0), Hn = (y1-y0)*s*YEX + 2*pad, H = Math.max(110, Math.min(150, Hn));
   cv.width = W*dpr; cv.height = H*dpr; cv.style.height = H+'px';
-  geo = {dpr, H, W, r: Math.max(1.5, Math.min(4.2, s*.36)), pts: project(W, H, pad, YEX).pts};
+  const lift = Math.max(0, (H-Hn)/2);
+  geo = {dpr, H, W, r: Math.max(1.5, Math.min(4.2, s*.36)), pts: project(W, H, pad, YEX).pts.map(([x,y]) => [x, y-lift])};
   draw(lastHex);
 }
 function draw(hex){
@@ -886,18 +1004,24 @@ function draw(hex){
     cx.fillStyle = lit ? '#'+c : '#1a2029'; cx.beginPath(); cx.arc(pts[i][0],pts[i][1],r,0,7); cx.fill();
   }
   if (hlOn){ cx.strokeStyle='#60a5fa'; cx.lineWidth=1.5; for (const i of hl){ cx.beginPath(); cx.arc(pts[i][0],pts[i][1],r+2.2,0,7); cx.stroke() } }
+  if (HV.open) hvDraw(); edMapDraw();
 }
+/* The bulbs the engine lights for a target (the Peak's include the Tip that continues it). */
 function highlight(target){
-  const names = Array.isArray(target) ? target : [target||'all'];
-  if (names.includes('all')) hl = LAYOUT.pixels.map((_,i)=>i);
-  else { const s = new Set(); names.forEach(n => (LAYOUT.zones[n] || LAYOUT.runs_idx[n] || []).forEach(i => s.add(i))); hl = [...s] }
+  const s = new Set(); tgtList(target).forEach(n => tgtIdx(n).forEach(i => s.add(i))); hl = [...s];
   hlUntil = performance.now() + 1800; draw(lastHex); setTimeout(()=>draw(lastHex), 1850);
 }
-addEventListener('resize', () => { layoutPreview(); thumbs.resize() });
-/* Scrolled down a long form: the preview becomes a strip (with some slack, so it doesn't flicker). Never while painting on it. */
+addEventListener('resize', () => { layoutPreview(); thumbs.resize(); if (HV.open) hvFit() });
+/* Scrolled down a long form: the preview becomes a strip (with some slack, so it doesn't flicker).
+   Never while painting on it, and never in Create: you edit while you look at it. */
 function headerMini(){ const hd = document.querySelector('header'), on = hd.classList.contains('mini'), y = window.scrollY;
-  const want = !painting && (on ? y > 30 : y > 140); if (want !== on) hd.classList.toggle('mini', want) }
+  const ed = document.querySelector('#s-create').classList.contains('on');
+  const want = !painting && !ed && (on ? y > 30 : y > 140); if (want !== on) hd.classList.toggle('mini', want) }
 addEventListener('scroll', headerMini, {passive: true});
+/* Create's sticky bar sits right under the header, whatever its height. */
+if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--hdh', document.querySelector('header').offsetHeight + 'px')).observe(document.querySelector('header'));
+/* In Create, a tap on the preview opens the big house view. */
+cv.addEventListener('click', () => { if (!painting && draft && document.querySelector('#s-create').classList.contains('on')) hvOpen('look') });
 function openStream(){ const es = new EventSource('/api/stream'); es.onmessage = e => draw(e.data); es.onerror = () => { es.close(); setTimeout(openStream, 2000) } }
 
 // ------------------------------------------------------------- thumbnails
@@ -1308,10 +1432,13 @@ function powerSheet(){
 
 // ------------------------------------------------------------- palettes
 const palCss = cols => cols.length === 1 ? cols[0] : `linear-gradient(90deg,${cols.join(',')})`;
-async function loadPalettes(){ const r = await get('palettes'); PALS = r.palettes; PAL_BUILTIN = r.builtin; PAL_CATS = r.categories; drawPalChips(); drawPalList() }
+async function loadPalettes(){ const r = await get('palettes'); PALS = r.palettes; PAL_BUILTIN = r.builtin; PAL_CATS = r.categories; PAL_TEAMS = r.teams || []; drawPalChips(); drawPalList() }
 const catOf = name => Object.keys(PAL_CATS).find(c => PAL_CATS[c].includes(name));
-/* A palette picker: category chips, then that category's palettes. `first` is the leading "none" swatch. */
-function palettePicker(current, onPick, first){
+/* A palette picker: category chips, then that category's palettes. `first` is the leading "none" swatch.
+   With opt.grid (Create): a search box, wrapped category chips (plus Teams), a wrapped grid with the
+   chosen palette pinned first; opt.onTeam(colours) is called for a team (it sets the layer's own colours). */
+function palettePicker(current, onPick, first, opt){
+  if (opt && opt.grid) return palGrid(current, onPick, first, opt);
   const el = h('<div><div class="chips cats" style="margin-bottom:6px"></div><div class="chips pals"></div></div>');
   let cat = catOf(current) || store.get('palcat', Object.keys(PAL_CATS)[0]);
   if (!PAL_CATS[cat]) cat = Object.keys(PAL_CATS)[0];
@@ -1323,6 +1450,37 @@ function palettePicker(current, onPick, first){
     el.querySelectorAll('.pals .pal').forEach(b => b.onclick = () => { current = b.dataset.p; onPick(current); draw() });
   };
   draw(); return el;
+}
+let PAL_TEAMS = [];
+const teamCols = t => t.colors.map(c => { const [hh, s, v] = hex2hsv(c); return led(hh, s, v) });   // dark navy reads as blue on a bulb
+function palGrid(current, onPick, first, opt){
+  const el = h(`<div class="palg"><input type="search" class="palq" placeholder="Find colours: gold, ocean, Broncos…" aria-label="Find colours" autocomplete="off"><div class="cats" role="group" aria-label="Kinds of colours"></div><div class="pals"></div></div>`);
+  const cats = [...Object.keys(PAL_CATS), ...(PAL_TEAMS.length ? ['Teams'] : [])];
+  let cat = opt.team ? 'Teams' : (catOf(current) || store.get('palcat', cats[0])), q = '';
+  if (!cats.includes(cat)) cat = cats[0];
+  const sw = (label, bg, on, data) => `<button class="pal ${on?'on':''}" aria-pressed="${on}" ${data}><i style="background:${bg}"></i><span>${esc(label)}</span></button>`;
+  const team = (t, k) => sw(t.name, palCss(teamCols(t)), opt.team === t.name, `data-t="${k}"`);
+  const pal = n => sw(n, palCss(PALS[n]), current === n, `data-p="${esc(n)}"`);
+  const drawCats = () => {
+    el.querySelector('.cats').innerHTML = cats.map(c => { const on = c === cat && !q; return `<button class="chip ${on?'on':''}" aria-pressed="${on}" data-c="${esc(c)}">${esc(c)}</button>` }).join('');
+    el.querySelectorAll('.cats .chip').forEach(b => b.onclick = () => { cat = b.dataset.c; q = ''; el.querySelector('.palq').value = ''; if (cat !== 'Teams') store.set('palcat', cat); drawCats(); drawPals() });
+  };
+  const drawPals = () => {
+    const ql = q.trim().toLowerCase(), hit = n => n.toLowerCase().includes(ql);
+    let names = ql ? Object.keys(PALS).filter(hit) : cat === 'Teams' ? [] : PAL_CATS[cat].filter(n => PALS[n]);
+    let teams = ql ? PAL_TEAMS.filter(t => hit(t.name)) : cat === 'Teams' ? PAL_TEAMS : [];
+    if (!ql && current && PALS[current]) names = [current, ...names.filter(n => n !== current)];   // the chosen one first
+    const tk = PAL_TEAMS.findIndex(t => t.name === opt.team);
+    if (!ql && tk >= 0) teams = [PAL_TEAMS[tk], ...teams.filter(t => t !== PAL_TEAMS[tk])];
+    const own = first && !ql ? sw(first.label, first.bg, !current && !opt.team, 'data-p=""') : '';
+    const mine = cat === 'Teams' && !ql && !PAL_TEAMS.some(t => t.mine) ? '<p class="none">Add your team in Shows → Live → Game day and it comes first here.</p>' : '';
+    el.querySelector('.pals').innerHTML = own + teams.map(t => team(t, PAL_TEAMS.indexOf(t))).join('') + names.map(pal).join('') + mine +
+      (ql && !names.length && !teams.length ? '<p class="none">No colours called that.</p>' : '');
+    el.querySelectorAll('.pals [data-p]').forEach(b => b.onclick = () => { current = b.dataset.p; opt.team = ''; onPick(current); drawPals() });
+    el.querySelectorAll('.pals [data-t]').forEach(b => b.onclick = () => { const t = PAL_TEAMS[+b.dataset.t]; current = ''; opt.team = t.name; opt.onTeam(teamCols(t), t.name); drawPals() });
+  };
+  el.querySelector('.palq').oninput = e => { q = e.target.value; drawCats(); drawPals() };
+  drawCats(); drawPals(); return el;
 }
 function drawPalChips(){
   const box = $('palChips'); box.className = ''; box.innerHTML = '';
@@ -1516,10 +1674,34 @@ function loadPicker(){
 }
 
 // ------------------------------------------------------------- editor: render
+/* Plain words for the engine's names (the stored values never change). */
+const BLEND_WORDS = {
+  normal: ['Cover', 'Covers what is under it. Lower "How strong" to see through it.'],
+  add: ['Add light', 'Its light adds to what is under it: for sparkles and comets over a base.'],
+  lighten: ['Brighter wins', 'Each bulb shows whichever is brighter, so its dark parts let the layers under it show.'],
+  screen: ['Soft add', 'Like Add light, but gentler: brightens without going white.'],
+  multiply: ['Darken', 'The layers under it only show where this one is lit, tinted its colour. For moving shadows.'],
+  mask: ['Stencil', 'The layers under it only show where this one is lit; its own colour is ignored.'],
+};
+const blendName = m => (BLEND_WORDS[m || 'normal'] || [m])[0];
+const SHAPE_WORDS = {sine: 'Gentle wave', triangle: 'Rise and fall', saw: 'Ramp', square: 'Pulse', random: 'Flicker', step: 'Steps'};
+const SOURCE_WORDS = {lfo: 'By itself', level: 'Music: loudness', bass: 'Music: bass', beat: 'Music: beat'};
+const AXIS_WORDS = {strip: 'along the lights', run: 'each run', x: 'left → right', y: 'bottom → top'};
+// looks made to go over another one (their dark parts are meant to show what's under them)
+const OVERLAYS = new Set(['glitter', 'twinkle', 'sparkle', 'comet', 'fizz', 'fireflies', 'sequins', 'snowfall', 'rain', 'lightning', 'shimmer', 'paint', 'scanner', 'bursts']);
+const SPARKLY = new Set(['glitter', 'twinkle', 'sparkle', 'sequins', 'fizz', 'fireflies', 'shimmer']);
+const tgtList = t => Array.isArray(t) ? t : [t || 'all'];
+/* "Peak (+ Tip)": a run that another continues says so. */
+function tgtName(n){ if (!n || n === 'all') return 'Everywhere'; const ex = (LAYOUT.extends || {})[n]; return ex && ex.length ? `${n} (+ ${ex.join(', ')})` : n }
+function tgtIdx(n){ if (!n || n === 'all') return LAYOUT.pixels.map((_, i) => i); return (LAYOUT.target_idx || {})[n] || LAYOUT.zones[n] || LAYOUT.runs_idx[n] || [] }
+function tgtSummary(t){ const a = tgtList(t); return a.includes('all') ? 'everywhere' : 'on ' + a.map(tgtName).join(', ') }
+const isColour = p => p.kind === 'colors' || (p.kind === 'color' && p.name !== 'background');
+const fxName = L => EFX[L.effect]?.label || L.effect;
+/* The first sentence of an effect's description (a short blurb when the server has one). */
+const blurb = g => g.blurb || String(g.description || '').split(/(?<=[.!?])\s/)[0];
 const val = (obj, p) => (obj.params[p.name] ?? p.default);
-function layerSummary(L){ const g = EFX[L.effect]; const fx = (L.fx||[]).filter(u=>u.enabled!==false).map(u => FXD[u.type]?.label||u.type);
-  const tg = Array.isArray(L.target) ? L.target.join(', ') : (L.target==='all'||!L.target ? 'everywhere' : L.target);
-  return [fx.length ? '→ '+fx.join(', ') : '', tg, L.palette ? '◐ '+L.palette : '', Object.keys(L.mod||{}).length ? '∿ '+Object.keys(L.mod).length : ''].filter(Boolean).join(' · ') }
+function layerSummary(L){ const fx = (L.fx||[]).filter(u=>u.enabled!==false).map(u => FXD[u.type]?.label||u.type);
+  return [tgtSummary(L.target), L.palette ? L.palette : '', fx.length ? '+ '+fx.join(', ') : '', Object.keys(L.mod||{}).length ? 'moves by itself' : ''].filter(Boolean).join(' · ') }
 function swatch(L){ const g = EFX[L.effect]; let cols = [];
   if (L.palette && PALS[L.palette]) cols = PALS[L.palette];
   else g.params.forEach(p => { if (p.kind==='colors') cols = cols.concat(val(L,p)); else if (p.kind==='color' && p.name!=='background') cols.push(val(L,p)) });
@@ -1528,59 +1710,78 @@ function swatch(L){ const g = EFX[L.effect]; let cols = [];
 function renderEditor(){
   if (!draft) return;
   $('nameBtn').textContent = (draft.name || 'Untitled') + (draftId ? '' : ' *');
-  renderLayers(); renderPanel();
+  renderLayers(); renderPanel(); quickUI(); edTick();
+  if (HV.open) hvRender();
 }
+/* Layer chips, top layer first: the chip picks it, the switch turns it on or off, ⋯ holds the rest. */
 function renderLayers(){
   const box = $('layerList'); box.innerHTML = '';
+  const n = draft.layers.length;
   [...draft.layers.keys()].reverse().forEach(i => {   // top of list = top layer
-    const L = draft.layers[i], g = EFX[L.effect];
-    const el = h(`<div class="lrow ${i===sel?'sel':''} ${L.enabled===false?'off':''}"><input type="checkbox" ${L.enabled!==false?'checked':''} aria-label="layer on">
-      <div class="sw" style="background:${swatch(L)}"></div><div class="lname"><b>${esc(g?.label||L.effect)}</b><span>${esc(layerSummary(L))}</span></div>
-      ${i===sel ? `<button class="sm" data-a="up" ${i===draft.layers.length-1?'disabled':''}>↑</button><button class="sm" data-a="down" ${i===0?'disabled':''}>↓</button><button class="sm" data-a="dup">⧉</button><button class="sm bad" data-a="del" ${draft.layers.length===1?'disabled':''}>✕</button>`:''}</div>`);
-    el.onclick = e => { if (e.target.closest('button,input')) return; sel = i; renderEditor() };
-    el.querySelector('input').onchange = e => { L.enabled = e.target.checked; changed() };
-    el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
-      const a = b.dataset.a, ls = draft.layers;
-      if (a==='up' && i<ls.length-1){ [ls[i],ls[i+1]]=[ls[i+1],ls[i]]; sel=i+1 }
-      if (a==='down' && i>0){ [ls[i],ls[i-1]]=[ls[i-1],ls[i]]; sel=i-1 }
-      if (a==='dup'){ ls.splice(i+1,0,JSON.parse(JSON.stringify(L))); sel=i+1 }
-      if (a==='del'){ ls.splice(i,1); sel=Math.max(0,i-1) }
-      changed(true) });
+    const L = draft.layers[i], g = EFX[L.effect], on = L.enabled !== false, nm = g?.label || L.effect;
+    const el = h(`<div class="lchip ${i===sel?'sel':''} ${on?'':'off'}" role="listitem">
+      <button class="lmain" aria-pressed="${i===sel}" aria-label="${esc(`Layer ${i+1} of ${n}: ${nm}, ${tgtSummary(L.target)}${on ? '' : ', off'}`)}"><i class="sw" style="background:${swatch(L)}"></i><span class="lname"><b>${esc(nm)}</b><span>${esc(layerSummary(L))}</span></span></button>
+      <button class="lsw ${on?'on':''}" role="switch" aria-checked="${on}" aria-label="${esc(nm)} on"><i></i></button>
+      <button class="lmore" aria-label="${esc('More for ' + nm + ': move, copy, delete')}">⋯</button></div>`);
+    el.querySelector('.lmain').onclick = () => { if (sel === i) return; sel = i; renderEditor() };
+    el.querySelector('.lsw').onclick = () => { L.enabled = !on; changed() };
+    el.querySelector('.lmore').onclick = () => layerMenu(i);
     box.appendChild(el);
   });
 }
+function layerMenu(i){
+  const ls = draft.layers, L = ls[i];
+  const el = h(`<div class="menu">
+    <button data-a="up" ${i===ls.length-1?'disabled':''}>↑ Move up<small>in front of the layer above it</small></button>
+    <button data-a="down" ${i===0?'disabled':''}>↓ Move down<small>behind the layer under it</small></button>
+    <button data-a="dup">⧉ Copy this layer<small>the copy goes on top</small></button>
+    <button data-a="del" class="bad" ${ls.length===1?'disabled':''}>✕ Delete this layer<small>Undo brings it back</small></button></div>`);
+  el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+    const a = b.dataset.a;
+    if (a==='up' && i<ls.length-1){ [ls[i],ls[i+1]]=[ls[i+1],ls[i]]; sel=i+1 }
+    if (a==='down' && i>0){ [ls[i],ls[i-1]]=[ls[i-1],ls[i]]; sel=i-1 }
+    if (a==='dup'){ ls.splice(i+1,0,JSON.parse(JSON.stringify(L))); sel=i+1 }
+    if (a==='del' && ls.length > 1){ ls.splice(i,1); sel=Math.max(0,i-1) }
+    closeSheet(); changed(true) });
+  openSheet(fxName(L) + ' layer', el);
+}
+/* What it is, Where on the house, How it looks: one scrolling page for the chosen layer. */
+const edOpen = {};
 function renderPanel(){
   const box = $('layerPanel'); box.innerHTML = '';
   const L = draft.layers[sel]; if (!L) return;
-  const seg = h(`<div class="seg"><button data-v="source">Source</button><button data-v="fx">FX${L.fx.length?' ('+L.fx.length+')':''}</button><button data-v="mix">Mix</button></div>`);
-  seg.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v===panel); b.onclick = () => { panel = b.dataset.v; renderPanel() } });
-  box.appendChild(seg);
-  const card = h('<div class="card"></div>'); box.appendChild(card);
-  if (panel === 'source') sourcePanel(L, card); else if (panel === 'fx') fxPanel(L, card); else mixPanel(L, card);
+  [['what', 'What it is', whatPanel], ['where', 'Where on the house', wherePanel], ['how', 'How it looks', howPanel]].forEach(([k, t, fn]) => {
+    const card = h(`<div class="card edsec" id="ed-${k}" role="region" aria-labelledby="edh-${k}"><h2 id="edh-${k}"><span class="sp">${t}</span><span class="dim" style="font-size:12px;font-weight:400">${esc(fxName(L))}${draft.layers.length > 1 ? ' · layer ' + (sel+1) : ''}</span></h2></div>`);
+    box.appendChild(card); fn(L, card);
+  });
 }
-function sourcePanel(L, card){
+/* A <details> that stays open across re-renders. */
+function keepOpen(d, key){ d.open = !!edOpen[key]; d.addEventListener('toggle', () => edOpen[key] = d.open); return d }
+function whatPanel(L, card){
   const g = EFX[L.effect];
-  const top = h(`<div><button style="width:100%;text-align:left;display:flex;align-items:center;gap:10px"><div class="sw" style="background:${swatch(L)}"></div><div class="grow"><b>${esc(g.label)}</b><div class="dim" style="font-size:12px">${esc(g.description||'')}</div></div><span class="dim">Change ›</span></button></div>`);
-  top.querySelector('button').onclick = () => effectPicker(L);
+  const top = h(`<button class="edfx"><i class="sw" style="background:${swatch(L)}"></i><span class="grow"><b>${esc(g.label)}</b><span class="dim">${esc(blurb(g))}</span></span><span class="go">Change ›</span></button>`);
+  top.setAttribute('aria-label', `What it is: ${g.label}. Change it`);
+  top.onclick = () => effectPicker(L);
   card.appendChild(top);
   // Text on the Peak: one big letter at a time or a marquee, as a plain two-way switch at
   // the top (not a chip deep in the list), and only the settings that mode uses below it
-  let skip = new Set();
   if (L.effect === 'peak_text'){
     const md = (L.params && L.params.mode) || 'single';
     const seg = h(`<div class="seg two" id="ptMode" role="group" aria-label="Show it as"><button data-v="single">Single letter<small>one big letter at a time</small></button><button data-v="marquee">Marquee<small>scrolls across the Peak</small></button></div>`);
     seg.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === md); b.setAttribute('aria-pressed', b.dataset.v === md);
       b.onclick = () => { L.params ||= {}; if ((L.params.mode || 'single') === b.dataset.v) return; L.params.mode = b.dataset.v; changed(true) } });
     card.appendChild(seg);
-    skip = new Set(['mode', ...(md === 'marquee' ? ['hold', 'gap', 'word_gap', 'transition'] : ['speed', 'dwell'])]);
   }
-  if (g.params.some(p => p.kind==='colors' || p.kind==='color')){
-    card.appendChild(h('<div class="grp">Palette</div>'));
-    card.appendChild(palettePicker(L.palette || '', p => { L.palette = p; changed(true) }, {label:'Own colours', bg: swatchOwn(L)}));
+  g.params.filter(p => p.kind === 'text').forEach(p => card.appendChild(paramRow(L, p)));
+  if (g.params.some(isColour)){
+    card.appendChild(h('<div class="edsub">Colours</div>'));
+    const own = g.params.filter(isColour), cur = own.flatMap(p => [].concat(val(L, p))).join();
+    const team = !L.palette && (PAL_TEAMS.find(t => { const c = teamCols(t); return own.some(p => p.kind === 'colors') ? c.join() === cur : c[0] === cur.split(',')[0] }) || {}).name;
+    card.appendChild(palettePicker(L.palette || '', p => { L.palette = p; changed(true) }, {label:'Own colours', bg: swatchOwn(L)},
+      {grid: true, team: team || '', onTeam: cols => { L.palette = ''; let k = 0;
+        g.params.filter(isColour).forEach(p => { L.params[p.name] = p.kind === 'colors' ? [...cols] : cols[k++ % cols.length] }); changed(true) }}));
+    if (!L.palette) own.forEach(p => card.appendChild(paramRow(L, p)));
   }
-  const plist = h('<div style="margin-top:6px"></div>');
-  g.params.forEach(p => { if (skip.has(p.name)) return; if (L.palette && (p.kind==='colors' || (p.kind==='color' && p.name!=='background'))) return; plist.appendChild(paramRow(L, p)) });
-  card.appendChild(plist);
 }
 function swatchOwn(L){ const g = EFX[L.effect]; let cols=[]; g.params.forEach(p => { if (p.kind==='colors') cols = cols.concat(val(L,p)); else if (p.kind==='color' && p.name!=='background') cols.push(val(L,p)) }); return cols.length ? palCss(cols) : '#333' }
 function effectPicker(L){
@@ -1598,12 +1799,114 @@ function effectPicker(L){
   });
   openSheet('Choose a source', el);
 }
+/* Where on the house: tap the drawing (the smallest part there; tap again for more of the
+   house), or pick from the list. A part of the house turns a look into Cover, so it
+   replaces what is under it there. */
+let edMap = null;
+function wherePanel(L, card){
+  const map = h('<canvas class="edmap" role="img"></canvas>');
+  map.setAttribute('aria-label', 'Your house. Tap a part to play this layer there; tap it again to take in more of the house');
+  const n = tgtList(L.target).reduce((s, t) => { tgtIdx(t).forEach(i => s.add(i)); return s }, new Set()).size;
+  card.appendChild(h(`<p class="help" style="margin-top:0">Tap the drawing to pick a part. Tap the same part again to take in more of the house.</p>`));
+  card.appendChild(map);
+  card.appendChild(h(`<p class="edwhere" aria-live="polite">Plays <b>${esc(tgtSummary(L.target))}</b> · ${n} bulbs</p>`));
+  const row = h(`<div class="edrow2"><button data-a="all">Everywhere</button><button data-a="big">⤢ See it big</button></div>`);
+  row.querySelector('[data-a="all"]').onclick = () => setTarget(L, 'all');
+  row.querySelector('[data-a="big"]').onclick = () => hvOpen('pick');
+  card.appendChild(row);
+  const d = keepOpen(h(`<details class="edmore"><summary>Choose from the list</summary><div class="tgt" id="tg" style="margin:6px 0"></div></details>`), 'where');
+  card.appendChild(d); whereChips(L, d.querySelector('#tg'));
+  const tg = tgtList(L.target), gone = tg.filter(n => n !== 'all' && !LAYOUT.targets.includes(n));
+  if (gone.length) {                       // a name this house doesn't have: say where it plays
+    const note = h(`<p class="help">${esc(gone.join(', '))} isn't on your house.</p>`); card.appendChild(note);
+    get('targets?' + gone.map(n => 'name=' + encodeURIComponent(n)).join('&')).then(r => {
+      const po = r.plays_on || {};
+      note.textContent = gone.map(n => `${n} → plays on: ${po[n] || 'a stand-in'}`).join(' · ') + '. Tap a part of the house to choose.';
+    }).catch(() => {});
+  }
+  edMap = {c: map, L}; requestAnimationFrame(() => { edMapFit(); edMapDraw() });
+  map.addEventListener('click', e => { const i = nearBulb(edMap.g, e, map); if (i >= 0) setTarget(L, nextTarget(L, i)) });
+}
+/* The list (more than one part at a time is fine here). */
+function whereChips(L, box){
+  const tg = tgtList(L.target);
+  ['all', ...LAYOUT.targets].forEach(n => { const on = tg.includes(n); const b = h(`<button class="chip ${on?'on':''}" aria-pressed="${on}">${esc(tgtName(n))}</button>`);
+    b.onclick = () => { let cur = [...tgtList(L.target)];
+      if (n==='all') cur = ['all']; else { cur = cur.filter(x => x!=='all'); cur = cur.includes(n) ? cur.filter(x=>x!==n) : [...cur, n]; if (!cur.length) cur = ['all'] }
+      setTarget(L, cur.length===1 ? cur[0] : cur) };
+    b.addEventListener('pointerenter', () => highlight(n)); box.appendChild(b) });
+}
+/* The parts of the house that hold bulb i, smallest first, then the whole house; a tap on a
+   part already chosen moves on to the next bigger one. */
+function nextTarget(L, i){
+  const cands = LAYOUT.targets.filter(n => tgtIdx(n).includes(i)).sort((a, b) => tgtIdx(a).length - tgtIdx(b).length);
+  cands.push('all');
+  const cur = tgtList(L.target), k = cur.length === 1 ? cands.indexOf(cur[0]) : -1;
+  return cands[k >= 0 ? (k + 1) % cands.length : 0];
+}
+function setTarget(L, t){
+  const was = JSON.stringify(L.target ?? 'all'); L.target = t;
+  let note = '';
+  if (JSON.stringify(t) !== was && !tgtList(t).includes('all') && draft.layers.indexOf(L) > 0 && (L.blend || 'normal') !== 'normal' && !OVERLAYS.has(L.effect)){
+    L.blend = 'normal'; note = '. It covers what is under it there';
+  }
+  highlight(t); changed(true);
+  toast(`${fxName(L)} plays ${tgtSummary(t)}${note}`, note ? 3500 : 2000);
+}
+/* A house drawing fitted to a canvas: {W, H, dpr, r, pts}. */
+function fitHouse(c, H0, view){
+  const dpr = devicePixelRatio||1, W = c.clientWidth || 300, [x0,y0,x1,y1] = LAYOUT.bounds, YEX = 2.2, pad = 10;
+  const H = H0 || c.clientHeight || 150;
+  let s0 = Math.min((W-2*pad)/Math.max(1,x1-x0), (H-2*pad)/Math.max(1,(y1-y0)*YEX));
+  const z = view ? view.z : 1, s = s0*z, mx = view && view.cx != null ? view.cx : (x0+x1)/2, my = view && view.cy != null ? view.cy : (y0+y1)/2;
+  c.width = W*dpr; c.height = H*dpr; if (H0) c.style.height = H+'px';
+  return {W, H, dpr, s, r: Math.max(2, Math.min(18, s*.36)), pts: LAYOUT.pixels.map(([x,y]) => [W/2 + (x-mx)*s, H/2 - (y-my)*s*YEX])};
+}
+function edMapFit(){ if (!edMap || !edMap.c.isConnected) return; const [x0,y0,x1,y1] = LAYOUT.bounds, W = edMap.c.clientWidth || 300;
+  edMap.g = fitHouse(edMap.c, Math.max(120, Math.min(220, (y1-y0)*2.2*(W-20)/Math.max(1,x1-x0) + 20))) }
+/* The house with this layer's part lit (in its live colours) and the rest dim. */
+function paintHouse(c, g, hex, on){
+  const ctx = c.getContext('2d'); ctx.setTransform(g.dpr,0,0,g.dpr,0,0); ctx.clearRect(0,0,g.W,g.H);
+  for (let i=0;i<g.pts.length;i++){
+    const col = hex ? hex.substr(i*6,6) : '', lit = col.length===6 && col!=='000000', inn = !on || on.has(i);
+    ctx.globalAlpha = inn ? 1 : .35;
+    if (lit && inn && g.r > 3){ ctx.globalAlpha=.25; ctx.fillStyle='#'+col; ctx.beginPath(); ctx.arc(g.pts[i][0],g.pts[i][1],g.r*2,0,7); ctx.fill(); ctx.globalAlpha=1 }
+    ctx.fillStyle = lit ? '#'+col : (inn && on ? '#2b4a72' : '#1a2029'); ctx.beginPath(); ctx.arc(g.pts[i][0],g.pts[i][1],g.r,0,7); ctx.fill();
+    if (on && inn){ ctx.strokeStyle='#60a5fa'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.arc(g.pts[i][0],g.pts[i][1],g.r+1.6,0,7); ctx.stroke() }
+  }
+  ctx.globalAlpha = 1;
+}
+function layerSet(L){ const s = new Set(); tgtList(L.target).forEach(t => tgtIdx(t).forEach(i => s.add(i))); return s }
+function edMapDraw(){ if (!edMap || !edMap.c.isConnected || !edMap.g) return; paintHouse(edMap.c, edMap.g, lastHex, tgtList(edMap.L.target).includes('all') ? null : layerSet(edMap.L)) }
+/* The bulb under a tap (within a finger's width), or -1. */
+function nearBulb(g, e, c){ if (!g) return -1; const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let best = -1, bd = Math.max(22, g.r*3) ** 2; g.pts.forEach(([px, py], i) => { const d = (px-x)**2 + (py-y)**2; if (d < bd){ bd = d; best = i } }); return best }
+/* How it looks: the main settings first, the rest under More settings; extras, mixing,
+   strength and moving by itself under Advanced. */
+function howPanel(L, card){
+  const g = EFX[L.effect];
+  let skip = new Set();
+  if (L.effect === 'peak_text'){ const md = (L.params && L.params.mode) || 'single'; skip = new Set(['mode', ...(md === 'marquee' ? ['hold', 'gap', 'word_gap', 'transition'] : ['speed', 'dwell'])]) }
+  const ps = g.params.filter(p => !skip.has(p.name) && !isColour(p) && p.kind !== 'text' && p.kind !== 'pixels');
+  const seed = ps.filter(p => p.name === 'seed'), rest = ps.filter(p => p.name !== 'seed');
+  const rank = p => ({speed: 0, period: 0, density: 1, level: 2}[p.role] ?? 3);
+  const main = [...rest].sort((a, b) => rank(a) - rank(b)).slice(0, 4), more = rest.filter(p => !main.includes(p));
+  if (!ps.length) card.appendChild(h('<p class="help" style="margin-top:0">This look has no settings of its own. Its colours are under What it is.</p>'));
+  rest.filter(p => main.includes(p)).forEach(p => card.appendChild(paramRow(L, p)));
+  seed.forEach(p => card.appendChild(paramRow(L, p)));
+  if (more.length){ const d = keepOpen(h(`<details class="edmore"><summary>More settings (${more.length})</summary></details>`), 'more');
+    more.forEach(p => d.appendChild(paramRow(L, p))); card.appendChild(d) }
+  const ex = keepOpen(h(`<details class="edmore"><summary>Extras on this layer${L.fx.length ? ' (' + L.fx.length + ')' : ''}</summary></details>`), 'fx');
+  const exb = h('<div></div>'); ex.appendChild(exb); fxPanel(L, exb); card.appendChild(ex);
+  const adv = keepOpen(h('<details class="edmore"><summary>Advanced: mixing, strength, moving by itself</summary></details>'), 'adv');
+  mixPanel(L, adv); card.appendChild(adv);
+}
 function fxPanel(L, card){
-  if (!L.fx.length) card.appendChild(h('<p class="help">FX process this layer after its source, top to bottom: trails, glow, mirror, strobe…</p>'));
+  if (!L.fx.length) card.appendChild(h('<p class="help">Extras change how this layer looks, in order from the top: trails, glow, mirror, glitter…</p>'));
   L.fx.forEach((u, k) => {
     const d = FXD[u.type]; if (!d) return;
-    const el = h(`<div class="fxu ${u.enabled===false?'off':''}"><div class="h"><input type="checkbox" ${u.enabled!==false?'checked':''}><b>${esc(d.label)}</b>
-      <button class="sm" data-a="up" ${k===0?'disabled':''}>↑</button><button class="sm" data-a="down" ${k===L.fx.length-1?'disabled':''}>↓</button><button class="sm bad" data-a="del">✕</button></div>
+    const el = h(`<div class="fxu ${u.enabled===false?'off':''}"><div class="h"><label class="hck"><input type="checkbox" ${u.enabled!==false?'checked':''} aria-label="${esc(d.label)} on"><b>${esc(d.label)}</b></label>
+      <button class="sm" data-a="up" ${k===0?'disabled':''} aria-label="Move ${esc(d.label)} up">↑</button><button class="sm" data-a="down" ${k===L.fx.length-1?'disabled':''} aria-label="Move ${esc(d.label)} down">↓</button><button class="sm bad" data-a="del" aria-label="Remove ${esc(d.label)}">✕</button></div>
       <div class="dim" style="font-size:12px">${esc(d.description||'')}</div><div class="ps"></div></div>`);
     el.querySelector('input').onchange = e => { u.enabled = e.target.checked; el.classList.toggle('off', !u.enabled); changed() };
     el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const a=b.dataset.a;
@@ -1611,88 +1914,104 @@ function fxPanel(L, card){
     const ps = el.querySelector('.ps'); d.params.forEach(p => ps.appendChild(paramRow(u, p, d)));
     card.appendChild(el);
   });
-  const add = h('<button style="width:100%">+ Add FX</button>');
-  add.onclick = () => { const el = h('<div><p class="help" style="margin-top:0">Each preview is <b>this layer</b> with that FX added.</p><div class="pick"></div></div>'), grid = el.querySelector('.pick');
+  const add = h('<button style="width:100%">+ Add an extra</button>');
+  add.onclick = () => { const el = h('<div><p class="help" style="margin-top:0">Each preview is <b>this layer</b> with that extra added.</p><div class="pick"></div></div>'), grid = el.querySelector('.pick');
     const asIs = JSON.parse(JSON.stringify(L)); asIs.enabled = true;
     const ref = h(`<button disabled style="opacity:1"><canvas></canvas><b>Your layer now</b><span>For comparison</span></button>`);
     mini.add(ref.querySelector('canvas'), {layers:[asIs]}); grid.appendChild(ref);
     Object.values(FXD).forEach(d => { const b = h(`<button><canvas></canvas><b>${esc(d.label)}</b><span>${esc(d.description||'')}</span></button>`);
       const withFx = JSON.parse(JSON.stringify(asIs)); withFx.fx = [...(withFx.fx||[]), {type:d.name, params:{}, mod:{}, enabled:true}];
       mini.add(b.querySelector('canvas'), {layers:[withFx]});
-      b.onclick = () => { L.fx.push({type:d.name, params:{}, mod:{}, enabled:true}); closeSheet(); changed(true) }; grid.appendChild(b) });
-    openSheet('Add FX', el) };
+      b.onclick = () => { L.fx.push({type:d.name, params:{}, mod:{}, enabled:true}); edOpen.fx = true; closeSheet(); changed(true) }; grid.appendChild(b) });
+    openSheet('Add an extra', el) };
   card.appendChild(add);
 }
+/* Advanced: how it mixes with the layers under it (with a preview of each), how strong, and
+   which settings move by themselves. */
 function mixPanel(L, card){
-  const tg = Array.isArray(L.target) ? L.target : [L.target || 'all'];
   const el = h(`<div>
-    <div class="grp" style="margin-top:0">Where</div><div class="tgt" id="tg"></div>
-    <div class="grp">Blend with the layers below</div><div id="bl"></div>
-    <div class="prm"><div class="top"><span class="lbl">Opacity</span><output>${Math.round((L.opacity??1)*100)}%</output></div><input type="range" min="0" max="1" step="0.01" value="${L.opacity??1}"></div>
+    <div class="edsub">How it mixes with the layers under it</div><div id="bl"></div>
+    <div class="prm"><div class="top"><span class="lbl">How strong</span><output>${Math.round((L.opacity??1)*100)}%</output></div><input type="range" min="0" max="1" step="0.01" value="${L.opacity??1}" aria-label="How strong"></div>
+    <div class="edsub">Moves by itself</div><p class="help" style="margin-top:0">A setting can drift up and down on its own, or follow the music.</p><div class="mlist"></div>
 </div>`);
-  const tgBox = el.querySelector('#tg');
-  ['all', ...LAYOUT.targets].forEach(n => { const on = tg.includes(n); const b = h(`<button class="chip ${on?'on':''}">${n==='all'?'Everywhere':esc(n)}</button>`);
-    b.onclick = () => { let cur = Array.isArray(L.target) ? [...L.target] : [L.target||'all'];
-      if (n==='all') cur = ['all']; else { cur = cur.filter(x => x!=='all'); cur = cur.includes(n) ? cur.filter(x=>x!==n) : [...cur, n]; if (!cur.length) cur = ['all'] }
-      L.target = cur.length===1 ? cur[0] : cur; highlight(L.target); changed(true) };
-    b.addEventListener('pointerenter', () => highlight(n)); tgBox.appendChild(b) });
-  const gone = tg.filter(n => n !== 'all' && !LAYOUT.targets.includes(n));
-  if (gone.length) {                       // a name this house doesn't have: say where it plays
-    const note = h(`<p class="help">${esc(gone.join(', '))} isn't on your house.</p>`); tgBox.after(note);
-    get('targets?' + gone.map(n => 'name=' + encodeURIComponent(n)).join('&')).then(r => {
-      const po = r.plays_on || {};
-      note.textContent = gone.map(n => `${n} → plays on: ${po[n] || 'a stand-in'}`).join(' · ') + '. Tap a place above to choose.';
-    }).catch(() => {});
-  }
   const blBox = el.querySelector('#bl');
-  if (sel === 0) blBox.innerHTML = '<p class="help">This is the bottom layer, so there is nothing below it to blend with. Add a layer above it and pick that layer to try blend modes.</p>';
-  else { const grid = h('<div class="blendc"></div>'); blBox.appendChild(h('<p class="help" style="margin-top:0">Each preview is your whole scene with this layer blended that way.</p>')); blBox.appendChild(grid);
-    BLENDS.forEach(m => { const b = h(`<button class="${(L.blend||'normal')===m?'on':''}"><canvas></canvas><b>${esc(m)}</b><span>${esc(BLEND_INFO[m]||'')}</span></button>`);
+  if (sel === 0) blBox.innerHTML = '<p class="help" style="margin-top:0">This is the bottom layer, so nothing is under it to mix with. Add a layer above it and pick that layer to try the other ways.</p>';
+  else { const grid = h('<div class="blendc"></div>'); blBox.appendChild(h('<p class="help" style="margin-top:0">Each preview is your whole scene with this layer mixed that way.</p>')); blBox.appendChild(grid);
+    BLENDS.forEach(m => { const on = (L.blend||'normal')===m, w = BLEND_WORDS[m] || [m, BLEND_INFO[m]||''];
+      const b = h(`<button class="${on?'on':''}" aria-pressed="${on}"><canvas></canvas><b>${esc(w[0])}</b><span>${esc(w[1])}</span></button>`);
       const sc = JSON.parse(JSON.stringify(draft)); sc.layers[sel].blend = m; sc.layers[sel].enabled = true;
       mini.add(b.querySelector('canvas'), sc);
       b.onclick = () => { L.blend = m; changed(true) }; grid.appendChild(b) }) }
   const r = el.querySelector('input[type=range]'); r.oninput = () => { L.opacity = +r.value; r.previousElementSibling.querySelector('output').textContent = Math.round(r.value*100)+'%'; changed() };
+  const ml = el.querySelector('.mlist'), g = EFX[L.effect];
+  g.params.filter(p => (p.kind === 'number' || p.kind === 'int') && p.min != null && p.max != null && p.name !== 'seed').forEach(p => {
+    const m = L.mod[p.name], b = h(`<button class="${m?'on':''}"><span>${esc(p.label)}</span><em>${esc(m ? modDesc(m) : 'stays put')}</em> ›</button>`);
+    b.onclick = () => modSheet(L, p); ml.appendChild(b) });
+  if (!ml.children.length) ml.appendChild(h('<p class="help">This look has no settings that can move.</p>'));
   card.appendChild(el);
 }
 
 // ------------------------------------------------------------- param rows + modulation
 function fmtNum(v, p){ return p.kind==='int' ? String(Math.round(v)) : (Math.abs(v) >= 100 ? Math.round(v) : (+v).toFixed(Math.abs(v) < 1 ? 2 : 1)) }
+const secsTxt = s => s >= 120 ? `${Math.round(s/60)} min` : s >= 10 ? `${Math.round(s)} s` : `${(+s).toFixed(1)} s`;
+const beatTxt = bt => bt < 1 ? `1/${1/bt} beat` : `${bt} beat${bt===1?'':'s'}`;
+/* "gentle wave · every 5 s · how much 50%" */
+function modDesc(m){
+  const much = `how much ${Math.round(Math.abs(m.depth ?? .5)*100)}%`;
+  if (m.source && m.source !== 'lfo') return `${SOURCE_WORDS[m.source] || m.source} · ${much}`;
+  return `${(SHAPE_WORDS[m.shape] || m.shape || '').toLowerCase()} · every ${m.sync ? beatTxt(m.beats||4) : secsTxt(1/(m.rate||0.2))} · ${much}`;
+}
 function paramRow(obj, p, owner){
   obj.params ||= {}; obj.mod ||= {};
   const el = h(`<div class="prm"><div class="top"><span class="lbl">${esc(p.label)}</span></div></div>`);
   const top = el.querySelector('.top');
-  if (p.help){ const ib = h('<button class="info" aria-label="What does this do?">ⓘ</button>'); top.querySelector('.lbl').appendChild(ib);
+  if (p.help){ const ib = h('<button class="info">ⓘ</button>'); ib.setAttribute('aria-label', `What does ${p.label} do?`); top.querySelector('.lbl').appendChild(ib);
     const hp = h(`<div class="phelp">${esc(p.help)}</div>`); el.appendChild(hp); ib.onclick = () => hp.classList.toggle('on') }
   const set = v => { obj.params[p.name] = v; changed() };
+  if (p.name === 'seed' && (p.kind === 'int' || p.kind === 'number')){
+    // the random pattern: a button, not a number (the number stays in the scene)
+    const b = h('<button class="vary"><span aria-hidden="true">🔀</span> New variation</button>');
+    b.setAttribute('aria-label', 'New variation: a different random pattern; nothing else changes');
+    b.onclick = () => { const lo = Math.ceil(p.min ?? 0), hi = Math.floor(p.max ?? 9999); let v = val(obj, p);
+      for (let k = 0; k < 8 && v === val(obj, p); k++) v = lo + Math.floor(Math.random() * (hi - lo + 1));
+      set(v); toast('New variation') };
+    el.innerHTML = ''; el.appendChild(b); return el;
+  }
   if (p.kind === 'number' || p.kind === 'int'){
     const hasRange = p.min != null && p.max != null;
     const out = h(`<output>${fmtNum(val(obj,p), p)}</output>`); top.appendChild(out);
     if (hasRange){
-      const mb = h(`<button class="modb ${obj.mod[p.name]?'on':''}" title="Modulate">∿</button>`); mb.onclick = () => modSheet(obj, p); top.appendChild(mb);
       const r = h(`<input type="range" min="${p.min}" max="${p.max}" step="${p.step || (p.kind==='int'?1:0.01)}" value="${val(obj,p)}">`);
+      r.setAttribute('aria-label', p.label);
       r.oninput = () => { const v = p.kind==='int' ? parseInt(r.value) : +r.value; out.textContent = fmtNum(v,p); set(v) };
       el.appendChild(r);
-      if (obj.mod[p.name]) { el.classList.add('modded'); const m = obj.mod[p.name]; el.appendChild(h(`<div class="modsum">∿ ${m.source && m.source !== 'lfo' ? '🎤 music '+esc(m.source) : `${esc(m.shape)} · ${m.sync ? m.beats+' beats' : (+m.rate).toFixed(2)+' Hz'}`} · depth ${Math.round(m.depth*100)}%</div>`)) }
-    } else { const i = h(`<input type="number" value="${val(obj,p)}">`); i.onchange = () => set(+i.value); el.appendChild(i) }
+      if (obj.mod[p.name]){ el.classList.add('modded'); const m = obj.mod[p.name];
+        const ml = h(`<div class="modline"><span>Moves by itself: ${esc(modDesc(m))}</span><button class="sm">Change</button></div>`);
+        ml.querySelector('button').setAttribute('aria-label', `Change how ${p.label} moves by itself`);
+        ml.querySelector('button').onclick = () => modSheet(obj, p); el.appendChild(ml) }
+    } else { const i = h(`<input type="number" value="${val(obj,p)}">`); i.setAttribute('aria-label', p.label); i.onchange = () => set(+i.value); el.appendChild(i) }
   } else if (p.kind === 'color'){
-    const i = h(`<input type="color" value="${val(obj,p)}">`); i.oninput = () => set(i.value); top.appendChild(i);
+    const i = h(`<input type="color" value="${val(obj,p)}">`); i.setAttribute('aria-label', p.label); i.oninput = () => set(i.value); top.appendChild(i);
   } else if (p.kind === 'colors'){
     const box = h('<div class="cols"></div>'); el.appendChild(box);
     const drawC = () => { const cs = [...val(obj,p)]; box.innerHTML = '';
-      cs.forEach((c,k) => { const w = h(`<span class="c"><input type="color" value="${c}">${cs.length>1?'<button class="sm x">×</button>':''}</span>`);
+      cs.forEach((c,k) => { const w = h(`<span class="c"><input type="color" value="${c}" aria-label="${esc(p.label)}: colour ${k+1} of ${cs.length}">${cs.length>1?`<button class="x" aria-label="Remove colour ${k+1}">×</button>`:''}</span>`);
         w.querySelector('input').oninput = e => { const a=[...val(obj,p)]; a[k]=e.target.value; set(a) };
         const x = w.querySelector('.x'); if (x) x.onclick = () => { const a=[...val(obj,p)]; a.splice(k,1); set(a); drawC() };
         box.appendChild(w) });
-      const add = h('<button class="sm">+</button>'); add.onclick = () => { set([...val(obj,p), cs[cs.length-1] || '#ffffff']); drawC() }; box.appendChild(add) };
+      const add = h('<button class="sm">+ Colour</button>'); add.setAttribute('aria-label', 'Add a colour'); add.onclick = () => { set([...val(obj,p), cs[cs.length-1] || '#ffffff']); drawC() }; box.appendChild(add) };
     drawC();
   } else if (p.kind === 'text'){
-    const i = h(`<input type="text" maxlength="120" value="${esc(val(obj,p))}" style="margin-top:4px">`); const s2 = debounce(() => set(i.value), 300); i.oninput = s2; el.appendChild(i);
+    const i = h(`<input type="text" maxlength="120" value="${esc(val(obj,p))}" style="margin-top:4px">`); i.setAttribute('aria-label', p.label); const s2 = debounce(() => set(i.value), 300); i.oninput = s2; el.appendChild(i);
   } else if (p.kind === 'choice'){
-    const tg = h('<div class="tgt" style="margin-top:4px"></div>');
-    p.options.forEach(o => { const b = h(`<button class="chip ${o===val(obj,p)?'on':''}">${esc(o)}</button>`); b.onclick = () => { set(o); tg.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x===b)) }; tg.appendChild(b) });
+    const tg = h('<div class="tgt" style="margin-top:4px" role="group"></div>'); tg.setAttribute('aria-label', p.label);
+    const words = p.name === 'axis' || p.options.every(o => o in AXIS_WORDS) ? AXIS_WORDS : {};
+    p.options.forEach(o => { const on = o===val(obj,p), b = h(`<button class="chip ${on?'on':''}" aria-pressed="${on}">${esc(words[o] || o)}</button>`);
+      b.onclick = () => { set(o); tg.querySelectorAll('.chip').forEach(x => { x.classList.toggle('on', x===b); x.setAttribute('aria-pressed', x===b) }) }; tg.appendChild(b) });
     el.appendChild(tg);
   } else if (p.kind === 'bool'){
-    const i = h(`<input type="checkbox" ${val(obj,p)?'checked':''}>`); i.onchange = () => set(i.checked); top.appendChild(i);
+    const lb = h('<label class="top hck"></label>'); while (top.firstChild) lb.appendChild(top.firstChild); top.replaceWith(lb);
+    const i = h(`<input type="checkbox" ${val(obj,p)?'checked':''}>`); i.setAttribute('aria-label', p.label); i.onchange = () => set(i.checked); lb.appendChild(i);
   }
   return el;
 }
@@ -1702,75 +2021,205 @@ function modSheet(obj, p){
   const m = obj.mod[p.name] || {shape:'sine', rate:0.2, depth:0.5, sync:false, beats:4, phase:0};
   if (!had) { obj.mod[p.name] = m; changed() }
   const el = h(`<div>
-    <p class="help">Moves <b>${esc(p.label)}</b> automatically around its slider setting.</p>
-    <div class="grp" style="margin-top:0">Follow</div>
-    <div class="seg" id="src"><button data-v="lfo">LFO</button><button data-v="level">Loudness</button><button data-v="bass">Bass</button><button data-v="beat">Beat</button></div>
-    <div id="musBox"><p class="help">Follows the music this phone hears (Play → 🎤 Listen): the value rises from the slider setting by the depth.</p>
-      <label class="row"><input type="checkbox" id="idl"> <span>Without music, keep time with the tempo</span></label></div>
+    <p class="help">Makes <b>${esc(p.label)}</b> move up and down by itself, around where its slider is.</p>
+    <div class="grp" style="margin-top:0">It follows</div>
+    <div class="tgt" id="src" role="group" aria-label="It follows"></div>
+    <div id="musBox"><p class="help">Follows the music this phone hears (Play → 🎤 Listen): it rises from the slider setting by "How much".</p>
+      <label class="row hck"><span>Without music, keep time with the tempo</span><input type="checkbox" id="idl" aria-label="Without music, keep time with the tempo"></label></div>
     <div id="lfoBox">
-    <div class="grp">Shape</div><div class="tgt" id="sh"></div>
-    <div class="grp">Timing</div>
-    <div class="seg" id="sy"><button data-v="free">Free (Hz)</button><button data-v="sync">Tempo synced</button></div>
-    <div id="rateBox" class="prm"><div class="top"><span class="lbl">Rate</span><output></output></div><input type="range" min="0" max="1" step="0.001"></div>
-    <div id="beatBox" class="tgt"></div></div>
-    <div class="prm"><div class="top"><span class="lbl">Depth</span><output></output></div><input id="dp" type="range" min="-1" max="1" step="0.01"></div>
-    <div class="prm" id="phBox"><div class="top"><span class="lbl">Phase</span><output></output></div><input id="ph" type="range" min="0" max="1" step="0.01"></div>
-    <button class="bad" style="width:100%;margin-top:10px" id="rm">Remove modulation</button></div>`);
-  const sh = el.querySelector('#sh');
-  SHAPES.forEach(s => { const b = h(`<button class="chip ${m.shape===s?'on':''}">${s}</button>`); b.onclick = () => { m.shape = s; sh.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x===b)); changed() }; sh.appendChild(b) });
-  // rate slider is logarithmic: 0.005 Hz (3+ minutes) .. 5 Hz
+    <div class="grp">How it moves</div><div class="tgt" id="sh" role="group" aria-label="How it moves"></div>
+    <div class="grp">How often</div>
+    <div class="seg" id="sy" role="group" aria-label="How often"><button data-v="free">Every few seconds</button><button data-v="sync">With the tempo</button></div>
+    <div id="rateBox" class="prm"><div class="top"><span class="lbl">Once every</span><output></output></div><input type="range" min="0" max="1" step="0.001" aria-label="Once every"></div>
+    <div id="beatBox" class="tgt" role="group" aria-label="Once every"></div></div>
+    <div class="prm"><div class="top"><span class="lbl">How much</span><output></output></div><input id="dp" type="range" min="-1" max="1" step="0.01" aria-label="How much"></div>
+    <details class="edmore"><summary>Where it starts</summary><div class="prm" id="phBox"><div class="top"><span class="lbl">Start point</span><output></output></div><input id="ph" type="range" min="0" max="1" step="0.01" aria-label="Start point"></div></details>
+    <button class="bad" style="width:100%;margin-top:10px" id="rm">Stop it moving</button></div>`);
+  const chips = (box, items, isOn, pick) => { box.innerHTML = ''; items.forEach(([v, label]) => { const on = isOn(v), b = h(`<button class="chip ${on?'on':''}" aria-pressed="${on}">${esc(label)}</button>`);
+    b.onclick = () => { pick(v); box.querySelectorAll('.chip').forEach(x => { x.classList.toggle('on', x===b); x.setAttribute('aria-pressed', x===b) }); changed() }; box.appendChild(b) }) };
+  chips(el.querySelector('#sh'), SHAPES.map(s => [s, SHAPE_WORDS[s] || s]), s => m.shape === s, s => m.shape = s);
+  // how often, on a log slider: every 0.2 s .. every 3+ minutes (stored as a rate in Hz)
   const toHz = x => 0.005 * Math.pow(1000, x), fromHz = hz => Math.log(hz/0.005)/Math.log(1000);
   const rb = el.querySelector('#rateBox'), rr = rb.querySelector('input'), ro = rb.querySelector('output');
-  const fmtHz = hz => hz < 0.1 ? `1 per ${Math.round(1/hz)} s` : hz.toFixed(2)+' Hz';
+  const fmtHz = hz => secsTxt(1/hz);
   rr.value = fromHz(m.rate||0.2); ro.textContent = fmtHz(m.rate||0.2);
   rr.oninput = () => { m.rate = +toHz(+rr.value).toFixed(4); ro.textContent = fmtHz(m.rate); changed() };
   const bb = el.querySelector('#beatBox');
-  BEATS.forEach(bt => { const b = h(`<button class="chip ${m.beats===bt?'on':''}">${bt<1?'1/'+(1/bt):bt} beat${bt===1?'':'s'}</button>`); b.onclick = () => { m.beats = bt; bb.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x===b)); changed() }; bb.appendChild(b) });
-  const syUI = () => { el.querySelectorAll('#sy button').forEach(b => b.classList.toggle('on', (b.dataset.v==='sync') === !!m.sync)); rb.style.display = m.sync?'none':''; bb.style.display = m.sync?'':'none' };
+  chips(bb, BEATS.map(bt => [bt, beatTxt(bt)]), bt => m.beats === bt, bt => m.beats = bt);
+  const syUI = () => { el.querySelectorAll('#sy button').forEach(b => { const on = (b.dataset.v==='sync') === !!m.sync; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) }); rb.style.display = m.sync?'none':''; bb.style.display = m.sync?'':'none' };
   el.querySelectorAll('#sy button').forEach(b => b.onclick = () => { m.sync = b.dataset.v==='sync'; syUI(); changed() }); syUI();
   const idl = el.querySelector('#idl'); idl.checked = !!m.idle; idl.onchange = () => { m.idle = idl.checked; changed() };
-  const srcUI = () => { const s = m.source || 'lfo'; el.querySelectorAll('#src button').forEach(b => b.classList.toggle('on', b.dataset.v === s));
-    el.querySelector('#lfoBox').style.display = el.querySelector('#phBox').style.display = s === 'lfo' ? '' : 'none'; el.querySelector('#musBox').style.display = s === 'lfo' ? 'none' : '' };
-  el.querySelectorAll('#src button').forEach(b => b.onclick = () => { if (b.dataset.v === 'lfo') delete m.source; else m.source = b.dataset.v; srcUI(); changed() }); srcUI();
-  const dp = el.querySelector('#dp'), dpo = dp.previousElementSibling.querySelector('output'); dp.value = m.depth; dpo.textContent = Math.round(m.depth*100)+'%';
-  dp.oninput = () => { m.depth = +dp.value; dpo.textContent = Math.round(m.depth*100)+'%'; changed() };
-  const ph = el.querySelector('#ph'), pho = ph.previousElementSibling.querySelector('output'); ph.value = m.phase||0; pho.textContent = Math.round((m.phase||0)*360)+'°';
-  ph.oninput = () => { m.phase = +ph.value; pho.textContent = Math.round(m.phase*360)+'°'; changed() };
+  const srcUI = () => { const s = m.source || 'lfo';
+    el.querySelector('#lfoBox').style.display = el.querySelector('#phBox').closest('details').style.display = s === 'lfo' ? '' : 'none'; el.querySelector('#musBox').style.display = s === 'lfo' ? 'none' : '' };
+  chips(el.querySelector('#src'), Object.entries(SOURCE_WORDS), v => (m.source || 'lfo') === v, v => { if (v === 'lfo') delete m.source; else m.source = v; srcUI() }); srcUI();
+  const dp = el.querySelector('#dp'), dpo = dp.previousElementSibling.querySelector('output');
+  const dpTxt = () => Math.round(Math.abs(m.depth)*100)+'%' + (m.depth < 0 ? ' (down instead of up)' : '');
+  dp.value = m.depth; dpo.textContent = dpTxt();
+  dp.oninput = () => { m.depth = +dp.value; dpo.textContent = dpTxt(); changed() };
+  const ph = el.querySelector('#ph'), pho = ph.previousElementSibling.querySelector('output'); ph.value = m.phase||0; pho.textContent = Math.round((m.phase||0)*100)+'% through';
+  ph.oninput = () => { m.phase = +ph.value; pho.textContent = Math.round(m.phase*100)+'% through'; changed() };
   el.querySelector('#rm').onclick = () => { delete obj.mod[p.name]; closeSheet(); changed(true) };
-  openSheet('Modulate: ' + p.label, el);
+  openSheet('Moves by itself: ' + p.label, el);
   const onClose = () => { renderPanel(); $('scrim').removeEventListener('click', onClose) }; $('scrim').addEventListener('click', onClose);
   $('sheet').querySelector('h3 button').addEventListener('click', onClose, {once:true});
 }
-function addLayer(){ draft.layers.push(blankLayer('twinkle', {blend:'lighten'})); sel = draft.layers.length-1; panel='source'; changed(true) }
+/* + Layer asks what it's for, so the new layer starts mixed the right way. */
+function addLayer(){
+  const el = h(`<div class="menu">
+    <button data-k="sparkle"><span aria-hidden="true">✨</span> Sparkle on top<small>Glints over everything you have</small></button>
+    <button data-k="part"><span aria-hidden="true">🏠</span> A different look on part of the house<small>Then tap the part: the Peak, the porch…</small></button>
+    <button data-k="accent"><span aria-hidden="true">☄️</span> A moving accent<small>A comet running over your look</small></button>
+    <button data-k="paint"><span aria-hidden="true">🖌</span> Paint bulbs myself<small>Tap the bulbs on a big drawing of the house</small></button>
+    <button data-k="any">Something else…<small>Choose from every look</small></button></div>`);
+  el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { closeSheet(); addLayerKind(b.dataset.k) });
+  openSheet('Add a layer', el);
+}
+function addLayerKind(k){
+  if (k === 'paint') return togglePaint();
+  const base = draft.layers[0] || blankLayer();
+  const L = k === 'sparkle' ? blankLayer('glitter', {blend:'add', params:{level:0}, palette: base.palette || ''})
+    : k === 'accent' ? blankLayer('comet', {blend:'add', palette: base.palette || ''})
+    : k === 'part' ? blankLayer(base.effect, {params: JSON.parse(JSON.stringify(base.params || {})), palette: base.palette || ''})
+    : blankLayer('twinkle', {blend:'add'});
+  draft.layers.push(L); sel = draft.layers.length-1; panel = 'source'; changed(true);
+  if (k === 'part'){ edOpen.where = false; document.getElementById('ed-where')?.scrollIntoView({block:'start'}); scrollBy(0, -((document.querySelector('header').offsetHeight || 0) + ($('edBar').offsetHeight || 0) + 8)); toast('Now tap the part of the house it should play on', 3000) }
+  else if (k === 'any') effectPicker(L);
+  else toast(k === 'sparkle' ? 'Sparkle on top added' : 'Moving accent added');
+}
 
-// ------------------------------------------------------------- randomize / mutate
+// ------------------------------------------------------------- editor: quick changes, showing on, cost
+/* One undo step: whatever was still pending is committed first, then this change. */
+function edit(fn){ commit(); const r = fn(); changed(true); commit(); return r }
+const clampP = (p, v) => { v = Math.max(p.min ?? -Infinity, Math.min(p.max ?? Infinity, v)); return p.kind === 'int' ? Math.round(v) : +(+v).toFixed(3) };
+/* Scale every setting with one of `roles` by f (on every layer and its extras); returns how many moved. */
+function scaleRoles(roles, f, flip){
+  let n = 0;
+  const one = (obj, def) => def.params.forEach(p => { if (!roles.includes(p.role)) return;
+    const k = flip && flip.includes(p.role) ? 1/f : f, v = val(obj, p), w = clampP(p, v * k);
+    if (w !== v){ obj.params[p.name] = w; n++ } });
+  draft.layers.forEach(L => { one(L, EFX[L.effect]); (L.fx||[]).forEach(u => FXD[u.type] && one(u, FXD[u.type])) });
+  return n;
+}
+function quick(kind){
+  const say = edit(() => {
+    if (kind === 'calmer' || kind === 'livelier'){
+      const f = kind === 'calmer' ? 0.7 : 1.4;
+      let n = scaleRoles(['speed', 'period'], f, ['period']) + scaleRoles(['density'], kind === 'calmer' ? 0.8 : 1.25);
+      draft.layers.forEach(L => Object.values(L.mod||{}).forEach(m => { if (!m.source || m.source === 'lfo'){ m.rate = +Math.max(.005, Math.min(5, (m.rate||.2) * f)).toFixed(4); n++ } }));
+      return n ? (kind === 'calmer' ? 'Calmer' : 'Livelier') : 'Nothing here moves to slow down or speed up';
+    }
+    if (kind === 'brighter' || kind === 'dimmer'){
+      const up = kind === 'brighter', b0 = draft.brightness ?? 1;
+      draft.brightness = +Math.max(0.05, Math.min(1, up ? b0 * 1.25 + 0.02 : b0 * 0.8)).toFixed(2);
+      const n = scaleRoles(['level'], up ? 1.2 : 0.83);
+      return draft.brightness === b0 && !n ? (up ? 'Already as bright as it goes' : 'Already as dim as it goes') : `${up ? 'Brighter' : 'Dimmer'}: scene at ${Math.round(draft.brightness*100)}%`;
+    }
+    if (kind === 'more sparkle'){
+      const sp = draft.layers.filter(L => L.enabled !== false && (SPARKLY.has(L.effect) || (L.fx||[]).some(u => u.type === 'glitter' && u.enabled !== false)));
+      if (!sp.length){ draft.layers.push(blankLayer('glitter', {blend:'add', params:{level:0}, palette: draft.layers[0]?.palette || ''})); sel = draft.layers.length - 1; return 'Sparkle added on top' }
+      let n = 0;
+      sp.forEach(L => { const one = (obj, def) => def.params.forEach(p => { if (p.role !== 'density') return; const v = val(obj, p), w = clampP(p, v * 1.4); if (w !== v){ obj.params[p.name] = w; n++ } });
+        one(L, EFX[L.effect]); (L.fx||[]).forEach(u => u.type === 'glitter' && one(u, FXD.glitter)) });
+      return n ? 'More sparkle' : 'As sparkly as it goes';
+    }
+    if (kind === 'new colours'){
+      const cur = draft.layers.map(L => L.palette).find(Boolean), names = Object.keys(PALS).filter(n => n !== cur);
+      const pick = pickOne(names); let n = 0;
+      draft.layers.forEach(L => { if (EFX[L.effect]?.params.some(isColour) && L.effect !== 'paint'){ L.palette = pick; n++ } });
+      return n ? 'New colours: ' + pick : 'This look has no colours to change';
+    }
+  });
+  toast(say);
+}
+function quickUI(){
+  const r = $('sbrR'), b = draft.brightness ?? 1;
+  if (document.activeElement !== r){ r.value = b; $('sbrO').textContent = Math.round(b*100) + '%' }
+}
+document.querySelectorAll('#quick [data-q]').forEach(b => b.onclick = () => draft && quick(b.dataset.q));
+$('sbrR').oninput = e => { if (!draft) return; draft.brightness = +e.target.value; $('sbrO').textContent = Math.round(e.target.value*100) + '%'; changed() };
+/* Showing on: this phone only, or the house (the same switch as Go live). */
+function showOnUI(){ const live = !!ST.live; [['soPhone', !live], ['soHouse', live]].forEach(([id, on]) => { const b = $(id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) }) }
+async function showOn(house){ if (!!ST.live === house) return; await post('live', {on: house}); await refresh(); showOnUI(); toast(house ? 'Showing on the house' : 'Showing on this phone only') }
+/* How hard the look works the computer: Light / OK / Heavy, from the render time of a frame. */
+function costUI(){
+  const b = $('costChip'), g = ST.governor || {};
+  const ms = ST.cost_ms ?? (ST.scene && ST.scene.cost_ms) ?? g.cost_ms, budget = ST.budget_ms ?? g.budget_ms ?? 50;
+  if (ms == null || !draft){ b.hidden = true; return }
+  const f = ms / Math.max(1, budget), [t, c] = f < .35 ? ['Light', 'ok'] : f < .75 ? ['OK', 'mid'] : ['Heavy', 'hi'];
+  b.hidden = false; if (b.textContent !== t) b.textContent = t; b.className = 'cost ' + c;
+  b.setAttribute('aria-label', `How hard this look works the computer: ${t}, ${Math.round(ms)} of the ${Math.round(budget)} ms each frame has`);
+}
+function costInfo(){ const g = ST.governor || {}, ms = ST.cost_ms ?? g.cost_ms, budget = ST.budget_ms ?? g.budget_ms ?? 50;
+  toast(ms == null ? 'Not measured yet' : `Each frame takes about ${Math.round(ms)} ms of the ${Math.round(budget)} ms it has. Heavy looks can make the lights stutter.`, 4000) }
+function edTick(){ if (!$('s-create').classList.contains('on')) return; showOnUI(); costUI() }
+setInterval(edTick, 1000);
+
+// ------------------------------------------------------------- randomize / mutate (Surprise me)
 const rnd = (a,b) => a + Math.random()*(b-a), pickOne = a => a[Math.floor(Math.random()*a.length)];
 function randParams(def, bias=0.6){ const out = {};
   def.params.forEach(p => { if ((p.kind==='number'||p.kind==='int') && p.min!=null && p.max!=null && p.name!=='seed'){
       let v = p.default + (rnd(p.min,p.max) - p.default) * bias * Math.random(); if (p.kind==='int') v = Math.round(v); out[p.name] = +(+v).toFixed(3) }
     else if (p.kind==='choice') out[p.name] = pickOne(p.options) });
   return out }
+/* Surprise me: what is locked (Colours, Effect, Where, Speed) comes from the scene you have. */
+const SUR = {locks: new Set((() => { try { return JSON.parse(store.get('surLocks', '[]')) } catch (e) { return [] } })()), recent: []};
+const speedish = p => p.role === 'speed' || p.role === 'period';
+function keepSpeed(to, from){ const g = EFX[to.effect]; if (!from || from.effect !== to.effect) return; g.params.filter(speedish).forEach(p => { if (from.params[p.name] !== undefined) to.params[p.name] = from.params[p.name] }) }
+function ownColours(to, from){ const g = EFX[to.effect]; if (!from) return; to.palette = from.palette || '';
+  if (!from.palette){ const cols = EFX[from.effect].params.filter(isColour).flatMap(p => [].concat(val(from, p)));
+    let k = 0; g.params.filter(isColour).forEach(p => { if (cols.length) to.params[p.name] = p.kind === 'colors' ? [...cols] : cols[k++ % cols.length] }) } }
 function randomize(){
+  if (draft) commit();
+  const lk = SUR.locks, old = draft ? JSON.parse(JSON.stringify(draft)) : {layers: []}, o0 = old.layers[0];
   const bases = ['chase','comet','scanner','wave','candy_cane','gradient','rainbow','ripple','sweep','plasma','aurora','bursts','fire','twinkle','alternate','glitter','shimmer','sequins'];
-  const pals = Object.keys(PALS); const base = pickOne(bases);
+  const pals = Object.keys(PALS); const base = lk.has('effect') && o0 && EFX[o0.effect] ? o0.effect : pickOne(bases);
   const L0 = blankLayer(base, {params: randParams(EFX[base]), palette: pickOne(pals)});
+  if (lk.has('colours')) ownColours(L0, o0);
+  if (lk.has('speed')) keepSpeed(L0, o0);
+  if (lk.has('where') && o0) L0.target = o0.target;
   if (Math.random() < .6) L0.fx.push({type: pickOne(['trails','glow','mirror','hue','kaleido','echo','blur','glitter','glitter','shimmer']), params:{}, mod:{}, enabled:true});
-  const nums = EFX[base].params.filter(p => (p.kind==='number') && p.min!=null && p.name!=='seed');
+  const nums = EFX[base].params.filter(p => (p.kind==='number') && p.min!=null && p.name!=='seed' && !(lk.has('speed') && speedish(p)));
   if (nums.length && Math.random() < .5) L0.mod[pickOne(nums).name] = {shape: pickOne(SHAPES.slice(0,3)), rate: +rnd(.03,.3).toFixed(3), depth: +rnd(.2,.6).toFixed(2), sync:false, beats:4, phase:0};
   const layers = [L0];
-  if (Math.random() < .5){ const top = pickOne(['twinkle','sparkle','sweep','ripple']);
-    layers.push(blankLayer(top, {params: randParams(EFX[top], .4), blend: pickOne(['add','lighten','screen']), opacity: +rnd(.5,1).toFixed(2),
-      target: Math.random()<.5 ? 'all' : pickOne(LAYOUT.targets), palette: Math.random()<.5 ? L0.palette : pickOne(pals)})) }
-  draft = {name: 'Random ' + EFX[base].label.toLowerCase(), brightness: 1, layers}; draftId = null; sel = 0; panel = 'source';
+  if (lk.has('where') ? old.layers.length > 1 : Math.random() < .5){ const o1 = old.layers[1], top = lk.has('effect') && o1 && EFX[o1.effect] ? o1.effect : pickOne(['twinkle','sparkle','sweep','ripple']);
+    const L1 = blankLayer(top, {params: randParams(EFX[top], .4), blend: pickOne(['add','lighten','screen']), opacity: +rnd(.5,1).toFixed(2),
+      target: lk.has('where') && o1 ? o1.target : Math.random()<.5 ? 'all' : pickOne(LAYOUT.targets), palette: Math.random()<.5 ? L0.palette : pickOne(pals)});
+    if (lk.has('colours')) ownColours(L1, o1 || o0);
+    if (lk.has('speed')) keepSpeed(L1, o1);
+    layers.push(L1) }
+  draft = {name: 'Random ' + EFX[base].label.toLowerCase(), brightness: lk.has('colours') && old.brightness != null ? old.brightness : 1, layers}; draftId = null; sel = 0; panel = 'source';
   commit(); renderEditor(); push(); toast('🎲 ' + draft.name);
 }
 function mutate(){
+  commit(); const lk = SUR.locks;
   draft.layers.forEach(L => { const g = EFX[L.effect];
-    g.params.forEach(p => { if ((p.kind==='number'||p.kind==='int') && p.min!=null && p.max!=null && p.name!=='seed' && Math.random()<.5){
+    g.params.forEach(p => { if ((p.kind==='number'||p.kind==='int') && p.min!=null && p.max!=null && p.name!=='seed' && !(lk.has('speed') && speedish(p)) && Math.random()<.5){
       let v = val(L,p) + (p.max-p.min) * rnd(-.15,.15); v = Math.max(p.min, Math.min(p.max, v)); L.params[p.name] = p.kind==='int' ? Math.round(v) : +v.toFixed(3) } });
-    if (Math.random() < .2) L.palette = pickOne(Object.keys(PALS));
-    Object.values(L.mod||{}).forEach(m => { if (Math.random()<.4) m.rate = +Math.max(.005, m.rate*rnd(.6,1.6)).toFixed(4) }) });
-  commit(); renderEditor(); push(); toast('✨ Mutated');
+    if (!lk.has('colours') && Math.random() < .2) L.palette = pickOne(Object.keys(PALS));
+    Object.values(L.mod||{}).forEach(m => { if (!lk.has('speed') && Math.random()<.4) m.rate = +Math.max(.005, m.rate*rnd(.6,1.6)).toFixed(4) }) });
+  commit(); renderEditor(); push(); toast('✨ A small change');
+}
+function surpriseSheet(){
+  const el = h(`<div>
+    <p class="help" style="margin-top:0">Keep what you like, then roll the rest. Undo always goes back.</p>
+    <div class="grp" style="margin-top:0">Keep</div><div class="tgt" id="surL" role="group" aria-label="Keep these as they are"></div>
+    <div class="edrow2" style="margin-top:10px"><button class="pri" id="surGo"><span aria-hidden="true">🎲</span> Surprise me</button><button id="surSm"><span aria-hidden="true">✨</span> A small change</button></div>
+    <div class="grp">The last ones</div><div class="menu" id="surR"></div>
+    <button style="width:100%;margin-top:4px" id="surK">Keep this</button></div>`);
+  const locks = el.querySelector('#surL');
+  [['colours', 'Colours'], ['effect', 'Effect'], ['where', 'Where'], ['speed', 'Speed']].forEach(([k, label]) => {
+    const on = SUR.locks.has(k), b = h(`<button class="chip ${on?'on':''}" aria-pressed="${on}">${on ? '🔒 ' : ''}${label}</button>`);
+    b.onclick = () => { SUR.locks.has(k) ? SUR.locks.delete(k) : SUR.locks.add(k); store.set('surLocks', JSON.stringify([...SUR.locks])); surpriseSheet() }; locks.appendChild(b) });
+  const recent = el.querySelector('#surR');
+  if (!SUR.recent.length) recent.appendChild(h('<p class="help" style="margin:0">Your last five surprises show here, to go back to.</p>'));
+  SUR.recent.forEach((r, k) => { const b = h(`<button><span style="display:flex;align-items:center;gap:8px"><i class="sw" style="background:${r.sw}"></i><span>${esc(r.name)}</span></span></button>`);
+    b.onclick = () => { edit(() => { draft = JSON.parse(r.d); draftId = null; sel = 0 }); toast('Back to ' + r.name) }; recent.appendChild(b) });
+  const roll = fn => { fn(); SUR.recent = [{d: JSON.stringify(draft), name: draft.name, sw: swatch(draft.layers[0])}, ...SUR.recent].slice(0, 5); surpriseSheet() };
+  el.querySelector('#surGo').onclick = () => roll(randomize);
+  el.querySelector('#surSm').onclick = () => roll(mutate);
+  el.querySelector('#surK').onclick = () => { closeSheet(); toast('Kept. Save it when you like it') };
+  const open = $('sheet').classList.contains('on') && $('sheetTitle').textContent === 'Surprise me', top = $('sheet').scrollTop;
+  openSheet('Surprise me', el); if (open) $('sheet').scrollTop = top;
 }
 
 // ------------------------------------------------------------- save
@@ -1964,8 +2413,93 @@ async function afterCalendar(){
   PL = await get('playlists'); plSelect(); SCH = await get('schedule'); schedForm();   // playlists first: the rule editor checks them
   const x = await get('extras'); EXTRAS.showtimes = x.showtimes || []; drawShowtimes(); loadTonight(); setTimeout(refresh, 300) }
 
-// ------------------------------------------------------------- paint mode
+// ------------------------------------------------------------- the big house view + paint mode
+/* Full screen, landscape-friendly: the house at 2-3x, pinch (or "Zoom on the Peak") to get
+   closer. Look: the chosen layer's settings underneath; Pick a place: tap a part; Paint: tap
+   or drag over bulbs. Hold a layer chip to see that layer alone. */
+const HV = {open: false, mode: 'look', z: 1, cx: null, cy: null, ptrs: new Map(), pinch: null, g: null, solo: false};
 let painting = false, brush = '#ff2020', brushSize = 1, tool = 'brush';
+function hvBuild(){
+  if ($('hv')) return $('hv');
+  const el = h(`<div class="hv" id="hv" role="dialog" aria-modal="true" aria-label="Your house, big">
+    <div class="hvtop"><button id="hvClose" aria-label="Close the big view">✕</button>
+      <div class="seg" id="hvMode" role="group" aria-label="What a tap does"><button data-v="look">Settings</button><button data-v="pick">Pick a place</button><button data-v="paint">Paint</button></div></div>
+    <div class="hvstage" id="hvStage"><canvas id="hvc" role="img" aria-label="Your house, big"></canvas></div>
+    <div class="hvbar" id="hvBar"></div>
+    <div class="hvsheet" id="hvSheet"></div></div>`);
+  document.body.appendChild(el);
+  $('hvClose').onclick = hvClose;
+  el.querySelectorAll('#hvMode button').forEach(b => b.onclick = () => hvMode(b.dataset.v));
+  const c = $('hvc');
+  c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); HV.ptrs.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY]);
+    if (HV.ptrs.size === 2){ const [a, b] = [...HV.ptrs.values()]; HV.pinch = {d: Math.hypot(a[0]-b[0], a[1]-b[1]), z: HV.z}; return }
+    if (HV.mode === 'paint') paintAt(e) });
+  c.addEventListener('pointermove', e => { const p = HV.ptrs.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
+    if (HV.ptrs.size === 2 && HV.pinch){ const [a, b] = [...HV.ptrs.values()]; HV.z = Math.max(1, Math.min(8, HV.pinch.z * Math.hypot(a[0]-b[0], a[1]-b[1]) / Math.max(1, HV.pinch.d))); hvFit(); return }
+    if (HV.mode === 'paint') return paintAt(e);
+    if (HV.z > 1 && HV.g){ HV.cx -= dx / HV.g.s; HV.cy += dy / (HV.g.s * 2.2); hvFit() } });
+  const up = e => { const p = HV.ptrs.get(e.pointerId); HV.ptrs.delete(e.pointerId); if (HV.ptrs.size < 2) HV.pinch = null;
+    if (p && HV.mode === 'pick' && Math.hypot(e.clientX - p[2], e.clientY - p[3]) < 12 && draft){ const i = nearBulb(HV.g, e, c); if (i >= 0){ const L = draft.layers[sel]; setTarget(L, nextTarget(L, i)) } } };
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', e => { HV.ptrs.delete(e.pointerId); HV.pinch = null });
+  return el;
+}
+function hvOpen(mode){
+  if (!draft || !LAYOUT) return;
+  hvBuild(); HV.open = true; $('hv').classList.add('on'); document.body.classList.add('hvon');
+  if (HV.cx == null) hvZoom(false);
+  hvMode(mode || HV.mode || 'look');
+}
+function hvClose(){
+  if (painting){ painting = false; headerMini() }
+  if (HV.solo){ HV.solo = false; push() }
+  HV.open = false; $('hv')?.classList.remove('on'); document.body.classList.remove('hvon'); renderEditor();
+}
+function hvMode(m){
+  HV.mode = m; painting = m === 'paint'; headerMini();
+  if (painting) paintLayer();
+  document.querySelectorAll('#hvMode button').forEach(b => { const on = b.dataset.v === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) });
+  hvRender();
+}
+/* Whole house, or zoomed on the Peak (its bulbs and the Tip on top). */
+function hvZoom(peak){
+  const [x0,y0,x1,y1] = LAYOUT.bounds; HV.z = 1; HV.cx = (x0+x1)/2; HV.cy = (y0+y1)/2;
+  const pk = peak ? (LAYOUT.targets.includes('Peak') ? 'Peak' : LAYOUT.targets.find(n => /peak|gable/i.test(n))) : null;
+  const idx = pk ? tgtIdx(pk) : [];
+  if (idx.length){ const xs = idx.map(i => LAYOUT.pixels[i][0]), ys = idx.map(i => LAYOUT.pixels[i][1]);
+    const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
+    HV.cx = (bx0+bx1)/2; HV.cy = (by0+by1)/2;
+    const c = $('hvc'), W = c.clientWidth || 360, H = c.clientHeight || 300, pad = 10;
+    const s0 = Math.min((W-2*pad)/Math.max(1,x1-x0), (H-2*pad)/Math.max(1,(y1-y0)*2.2));
+    HV.z = Math.max(1, Math.min(8, 0.9 * Math.min((W-2*pad)/Math.max(.5,bx1-bx0), (H-2*pad)/Math.max(.5,(by1-by0)*2.2)) / s0));
+  }
+  hvFit();
+}
+function hvFit(){ const c = $('hvc'); if (!c || !HV.open) return; HV.g = fitHouse(c, 0, HV); hvDraw() }
+function hvDraw(){ const c = $('hvc'); if (!c || !HV.g || !draft) return; const L = draft.layers[sel];
+  paintHouse(c, HV.g, lastHex, HV.mode === 'pick' && L && !tgtList(L.target).includes('all') ? layerSet(L) : null) }
+function hvRender(){
+  if (!HV.open || !draft) return;
+  const bar = $('hvBar'); bar.innerHTML = '';
+  const zb = h(`<button class="hvz">${HV.z > 1.05 ? '⤢ Whole house' : '🔍 Zoom on the Peak'}</button>`); zb.onclick = () => { hvZoom(HV.z <= 1.05); hvRender() }; bar.appendChild(zb);
+  [...draft.layers.keys()].reverse().forEach(i => { const L = draft.layers[i], on = i === sel;
+    const b = h(`<button class="chip ${on?'on':''}" aria-pressed="${on}">${esc(fxName(L))}</button>`);
+    b.setAttribute('aria-label', `${fxName(L)} layer. Tap to pick it, hold to see it alone`);
+    let held = null, soloed = false;
+    b.addEventListener('pointerdown', () => { soloed = false; held = setTimeout(() => { soloed = true; HV.solo = true;
+      const sc = JSON.parse(JSON.stringify(draft)); sc.layers.forEach((x, k) => x.enabled = k === i); post('scene', {scene: sc, id: draftId}); toast('Only ' + fxName(L) + ' while you hold') }, 400) });
+    const end = () => { clearTimeout(held); if (soloed){ HV.solo = false; push() } };
+    b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end); b.addEventListener('pointerleave', end);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    b.onclick = () => { if (soloed){ soloed = false; return } sel = i; renderEditor() };
+    bar.appendChild(b) });
+  const box = $('hvSheet'); box.innerHTML = '';
+  const L = draft.layers[sel];
+  if (HV.mode === 'paint') renderPaint(box);
+  else if (HV.mode === 'pick'){ box.appendChild(h(`<p class="edwhere" aria-live="polite">${esc(fxName(L))} plays <b>${esc(tgtSummary(L.target))}</b>. Tap the house to pick a part; tap it again for more.</p>`));
+    const tg = h('<div class="tgt"></div>'); whereChips(L, tg); box.appendChild(tg) }
+  else { const card = h('<div></div>'); howPanel(L, card); box.appendChild(card) }
+  requestAnimationFrame(hvFit);
+}
 function paintLayer(){
   let i = draft.layers.findIndex(L => L.effect === 'paint');
   if (i < 0){ draft.layers.push(blankLayer('paint', {blend:'lighten', params:{pixels:{}}})); i = draft.layers.length-1 }
@@ -1973,46 +2507,45 @@ function paintLayer(){
 }
 async function togglePaint(){
   if (!draft) await (draftLoading || editCurrent(true));
-  painting = !painting; $('paintB').classList.toggle('on', painting); $('pv').classList.toggle('painting', painting); headerMini();
-  $('layerPanel').style.display = painting ? 'none' : ''; $('paintPanel').style.display = painting ? '' : 'none';
-  if (painting){ paintLayer(); changed(); renderPaint(); toast('Paint on the house preview at the top') } else renderEditor();
+  painting = !painting; headerMini();
+  if (painting){ paintLayer(); changed(); hvOpen('paint'); toast('Tap or drag over the bulbs to paint them') } else { if (HV.open) hvMode('look'); renderEditor() }
 }
-function renderPaint(){
+function renderPaint(box){
   const L = paintLayer(), pal = (L.palette && PALS[L.palette]) || PALS[draft.layers[0]?.palette] || ['#ff2020','#00c040','#ffd000','#ffffff','#2060ff','#ff00c0'];
   const swatches = [...new Set([...pal, '#ffffff', '#ff2020', '#00c040', '#2060ff', '#ffd000', '#ff00c0'])].slice(0, 10);
-  const el = h(`<div class="card">
-    <div class="grp" style="margin-top:0">Colour</div><div class="tools" id="brushes"></div>
+  const el = h(`<div>
+    <div class="grp" style="margin-top:0">Colour</div><div class="tools" id="brushes" role="group" aria-label="Paint colour"></div>
     <div class="grp">Tool</div><div class="tools" id="tools"></div>
     <div class="grp">Brush size</div><div class="tools" id="sizes"></div>
     <div class="grp">Pictures on the zigzag</div><div class="tools" id="pics"></div>
-    <p class="help">Painting goes to a "Paint" layer blended on top, so the layers below still show where you haven't painted. Add Glitter FX to it for sparkling pictures.</p>
-    <button style="width:100%" onclick="togglePaint()">Done painting</button></div>`);
+    <p class="help">Painting goes on a "Paint" layer on top, so the layers under it still show where you haven't painted. Add the Glitter extra to it for sparkling pictures.</p>
+    <button style="width:100%" id="pdone">Done painting</button></div>`);
   const bb = el.querySelector('#brushes');
-  swatches.forEach(c => { const b = h(`<button class="brush ${c===brush?'on':''}" style="background:${c}"></button>`); b.onclick = () => { brush = c; tool = 'brush'; renderPaint() }; bb.appendChild(b) });
-  const ci = h(`<input type="color" value="${brush}">`); ci.oninput = e => { brush = e.target.value; tool = 'brush' }; bb.appendChild(ci);
+  swatches.forEach(c => { const on = c === brush, b = h(`<button class="brush ${on?'on':''}" style="background:${c}" aria-pressed="${on}" aria-label="Paint colour ${c}"></button>`); b.onclick = () => { brush = c; tool = 'brush'; hvRender() }; bb.appendChild(b) });
+  const ci = h(`<input type="color" value="${brush}" aria-label="Any paint colour">`); ci.oninput = e => { brush = e.target.value; tool = 'brush' }; bb.appendChild(ci);
   const tb = el.querySelector('#tools');
-  [['brush','🖌 Brush'],['erase','⌫ Erase'],['fill','▦ Fill all'],['clear','✕ Clear']].forEach(([k,l]) => { const b = h(`<button class="sm ${tool===k?'on':''}">${l}</button>`);
+  [['brush','🖌 Brush'],['erase','⌫ Erase'],['fill','▦ Fill all'],['clear','✕ Clear']].forEach(([k,l]) => { const on = tool === k, b = h(`<button class="sm ${on?'on':''}" aria-pressed="${on}">${l}</button>`);
     b.onclick = () => { if (k==='fill'){ const px = paintLayer().params.pixels; LAYOUT.pixels.forEach((_,i) => px[i] = brush); changed() }
-      else if (k==='clear'){ paintLayer().params.pixels = {}; changed() } else tool = k; renderPaint() }; tb.appendChild(b) });
+      else if (k==='clear'){ paintLayer().params.pixels = {}; changed() } else tool = k; hvRender() }; tb.appendChild(b) });
   const sb = el.querySelector('#sizes');
-  [[1,'1 bulb'],[3,'Small'],[6,'Big']].forEach(([n,l]) => { const b = h(`<button class="sm ${brushSize===n?'on':''}">${l}</button>`); b.onclick = () => { brushSize = n; renderPaint() }; sb.appendChild(b) });
+  [[1,'1 bulb'],[3,'Small'],[6,'Big']].forEach(([n,l]) => { const on = brushSize === n, b = h(`<button class="sm ${on?'on':''}" aria-pressed="${on}">${l}</button>`); b.onclick = () => { brushSize = n; hvRender() }; sb.appendChild(b) });
   const pb = el.querySelector('#pics');
   (EXTRAS.pictures || []).forEach(name => { const b = h(`<button class="sm">${esc(name)}</button>`);
     b.onclick = () => { const i = draft.layers.findIndex(L => L.effect === 'picture');
       const L = i >= 0 ? draft.layers[i] : (draft.layers.push(blankLayer('picture', {target: LAYOUT.runs.find(r => /peak/i.test(r)) || 'all', blend:'lighten'})), draft.layers[draft.layers.length-1]);
       L.params.image = name; changed(); toast('Picture: ' + name) }; pb.appendChild(b) });
-  $('paintPanel').innerHTML = ''; $('paintPanel').appendChild(el);
+  el.querySelector('#pdone').onclick = () => togglePaint();
+  box.appendChild(el);
 }
 function paintAt(ev){
-  if (!painting || !geo) return;
-  const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
-  const px = paintLayer().params.pixels, rad = Math.max(geo.r * 2.5, brushSize * geo.r * 2.4);
+  if (!painting || !HV.g) return;
+  const c = $('hvc'), r = c.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+  const px = paintLayer().params.pixels, rad = Math.max(HV.g.r * 2.2, brushSize * HV.g.r * 2.4);
   let hit = false;
-  geo.pts.forEach(([qx, qy], i) => { if ((qx-x)**2 + (qy-y)**2 <= rad*rad){ if (tool === 'erase') delete px[i]; else px[i] = brush; hit = true } });
+  if (brushSize === 1){ const i = nearBulb(HV.g, ev, c); if (i < 0) return; if (tool === 'erase') delete px[i]; else px[i] = brush; return changed() }
+  HV.g.pts.forEach(([qx, qy], i) => { if ((qx-x)**2 + (qy-y)**2 <= rad*rad){ if (tool === 'erase') delete px[i]; else px[i] = brush; hit = true } });
   if (hit) changed();
 }
-cv.addEventListener('pointerdown', e => { if (!painting) return; cv.setPointerCapture(e.pointerId); paintAt(e) });
-cv.addEventListener('pointermove', e => { if (painting && e.buttons) paintAt(e) });
 
 // ------------------------------------------------------------- camera mapping
 const once = (el, ev) => new Promise(res => el.addEventListener(ev, res, {once:true}));
