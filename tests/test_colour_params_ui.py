@@ -53,6 +53,18 @@ class ColoursInTheBrowser(unittest.TestCase):
         self.assertNotIn("## Palette", rows["gallery"])
         self.assertIn("## Palette", rows["tree"])
         self.assertEqual(rows["tree"].index("## Colours"), len(rows["tree"]) - 5)
+        r = out["reset"]
+        self.assertEqual(r["before"], 0)                            # nothing to undo yet
+        self.assertEqual(r["tweaked"], "#00ff00")
+        self.assertTrue(r["shown"])
+        self.assertEqual(r["text"], "Back to original colour")
+        self.assertGreaterEqual(min(r["size"]), 44)
+        self.assertFalse(r["after"])                                # the setting left the layer
+        self.assertEqual(r["value"], "#ffedcc")                     # the effect's own flash colour again
+        self.assertEqual(r["left"], 0)
+        self.assertEqual(r["listShown"], 1)
+        self.assertEqual(r["listText"], "Back to original colours")
+        self.assertTrue(r["listAfter"])
 
 
 if __name__ == "__main__":

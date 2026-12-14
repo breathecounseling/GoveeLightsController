@@ -1586,14 +1586,26 @@ function sourcePanel(L, card){
 // The colours an effect used to draw built in (a flash's white, a spark's gold: params marked
 // keeps_palette) sit together under "Colours" at the end of its settings. A palette leaves
 // them alone, so they stay on show under one; an effect with only these has no palette row.
+// A colour changed from its original gets a "Back to original" button under it (the original
+// is the effect's own default, so the setting is simply dropped from the layer).
 function colourRows(L, g, plist, skip, card){
   const tones = g.params.filter(p => p.keeps_palette && !skip.has(p.name)); if (!tones.length) return;
   const head = h('<div class="grp tonegrp">Colours</div>');
-  if (L.palette){ plist.appendChild(head); tones.forEach(p => plist.appendChild(paramRow(L, p))) }
-  else plist.insertBefore(head, plist.children[g.params.filter(p => !skip.has(p.name)).indexOf(tones[0])] || null);
+  let rows;
+  if (L.palette){ plist.appendChild(head); rows = tones.map(p => plist.appendChild(paramRow(L, p))) }
+  else { const shown = g.params.filter(p => !skip.has(p.name)); rows = tones.map(p => plist.children[shown.indexOf(p)]);
+    plist.insertBefore(head, rows[0] || null) }
+  tones.forEach((p, k) => rows[k] && toneReset(L, p, rows[k]));
   if (g.params.some(p => (p.kind === 'color' || p.kind === 'colors') && !p.keeps_palette)) return;
-  const pg = [...card.querySelectorAll(':scope > .grp')].find(e => e.textContent === 'Palette');
-  if (pg){ pg.nextElementSibling?.remove(); pg.remove() }
+  const pg = [...card.querySelectorAll(':scope > .grp')].find(e => e.textContent === 'Palette'), pick = pg && pg.nextElementSibling;
+  if (pick && pick.querySelector(':scope > .chips.pals')){ pick.remove(); pg.remove() }   // only ever the palette picker itself
+}
+function toneReset(L, p, row){
+  const b = h(`<button class="tonereset" style="min-height:44px;margin-top:8px;font-size:13px">Back to original colour${p.kind === 'colors' ? 's' : ''}</button>`);
+  const show = () => { b.hidden = !(L.params && p.name in L.params) };
+  b.onclick = () => { delete L.params[p.name]; changed(true) };
+  row.addEventListener('input', show); row.addEventListener('click', show);
+  row.appendChild(b); show();
 }
 function swatchOwn(L){ const g = EFX[L.effect]; let cols=[]; g.params.forEach(p => { if (p.kind==='colors') cols = cols.concat(val(L,p)); else if (p.kind==='color' && p.name!=='background') cols.push(val(L,p)) }); return cols.length ? palCss(cols) : '#333' }
 function effectPicker(L){

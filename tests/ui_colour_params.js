@@ -43,6 +43,39 @@ const { chromium } = require('playwright');
       await page.screenshot({ path: `${dir}/${fx}${pal ? '-palette' : ''}-screen.png` });
       out.shots.push(p);
     }
+    // "Back to original": absent while a colour is untouched, appears on the first tweak, and
+    // puts the effect's own colour back (the setting leaves the layer)
+    out.reset = {};
+    await page.evaluate(() => { const L = blankLayer(); L.effect = 'fireworks'; L.params = {};
+      draft = { name: 'fw', brightness: 1, layers: [L] }; draftId = null; norm(); sel = 0; panel = 'source'; renderEditor() });
+    await page.waitForTimeout(200);
+    const row = page.locator('#layerPanel .prm', { has: page.locator('.lbl', { hasText: 'Burst flash colour' }) });
+    out.reset.before = await page.locator('#layerPanel .tonereset:visible').count();
+    await row.locator('input[type=color]').evaluate(i => { i.value = '#00ff00'; i.dispatchEvent(new Event('input', { bubbles: true })) });
+    out.reset.tweaked = await page.evaluate(() => draft.layers[0].params.flash_color);
+    const btn = row.locator('.tonereset');
+    out.reset.shown = await btn.isVisible();
+    out.reset.text = (await btn.textContent()).trim();
+    const bb = await btn.boundingBox(); out.reset.size = [Math.round(bb.width), Math.round(bb.height)];
+    if (dir) { await btn.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${dir}/fireworks-tweaked-screen.png` }) }
+    await btn.click();
+    await page.waitForTimeout(200);
+    out.reset.after = await page.evaluate(() => 'flash_color' in draft.layers[0].params);
+    out.reset.value = await page.locator('#layerPanel .prm', { has: page.locator('.lbl', { hasText: 'Burst flash colour' }) }).locator('input[type=color]').inputValue();
+    out.reset.left = await page.locator('#layerPanel .tonereset:visible').count();
+    // a list of colours: removing a stop counts as a change too
+    await page.evaluate(() => { const L = blankLayer(); L.effect = 'rainbow'; L.params = {};
+      draft = { name: 'rb', brightness: 1, layers: [L] }; draftId = null; norm(); sel = 0; panel = 'source'; renderEditor() });
+    await page.waitForTimeout(200);
+    await page.locator('#layerPanel .cols .x').first().click();
+    out.reset.listShown = await page.locator('#layerPanel .tonereset:visible').count();
+    out.reset.listText = (await page.locator('#layerPanel .tonereset').first().textContent()).trim();
+    if (dir) { await page.locator('#layerPanel .tonereset').first().scrollIntoViewIfNeeded(); await page.screenshot({ path: `${dir}/rainbow-tweaked-screen.png` }) }
+    await page.locator('#layerPanel .tonereset').first().click();
+    await page.waitForTimeout(200);
+    out.reset.listAfter = await page.evaluate(() => draft.layers[0].params.colors === undefined);
+    const w = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    if (w[0] > w[1]) out.overflow.push('reset: ' + w.join('/'));
   } catch (e) { out.errors.push('script: ' + e.message) }
   await browser.close();
   console.log(JSON.stringify(out));
