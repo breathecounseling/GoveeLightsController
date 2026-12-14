@@ -763,7 +763,7 @@ slow fills, hi-hats to small sparkles, snares to short white snaps, and drops ar
   and `GET /api/music/live` says `"basic": true` so the Music map asks for that page to be
   reopened.
 * **Telling the drums from the bass and the guitar** (`goveelights/web/music.js`, the same
-  rules live and in song maps). A *kick* needs the low end (20-150 Hz) to rise at least 7 dB
+  rules live and in song maps). A *kick* needs the low end (20-120 Hz) to rise at least 7 dB
   more than the body (150-1000 Hz) does (a guitar chug or a bright bass note lifts the body
   more), and then to die away: the low end's peak level per ~20 ms block (two cascaded
   120 Hz low-passes, `LowEnv`) must fall at least 0.04 dB/ms over the next ~85 ms (a tight
