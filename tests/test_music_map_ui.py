@@ -42,6 +42,7 @@ class MusicMapInTheBrowser(unittest.TestCase):
         self.assertEqual(out["errors"], [], out)
         self.assertEqual(out["overflow"], [], out)
         self.assertEqual(out["small"], [], out)
+        self.assertTrue(out["ticks"] and min(out["ticks"]) >= 24, out["ticks"])    # tick boxes big enough to see and hit
         self.assertEqual(out["steps"], ["open", "meters", "saved", "closed", "reset", "tap along"], out)
         # 1. the sheet
         self.assertEqual(out["rowButtons"], ["🎛 Music map", "⏱ Lights early / late"])

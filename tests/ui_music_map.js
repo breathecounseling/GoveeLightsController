@@ -88,6 +88,9 @@ const { chromium } = require('playwright');
     let s = await settings();
     out.afterTry = {move: s.map.Peak.move, saved: s.saved};
     await touch('.mmw button', 'music map');
+    await touch('.mmw label.hck', 'music map toggles');
+    out.ticks = await page.evaluate(() => [...document.querySelectorAll('.mmw label.hck input[type=checkbox]')].filter(b => b.offsetParent !== null)
+      .map(b => Math.round(Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))));
     await width('music map');
     // tap the Accent on the picture
     const pt = await page.evaluate(() => { const i = [...MM.sets.Accent][5]; const r = document.querySelector('#mmHouse').getBoundingClientRect();
