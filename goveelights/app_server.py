@@ -32,6 +32,7 @@ from .cloud import CloudError
 from . import firstrun
 from . import tonight
 from . import schedule as sched
+from . import station as station_mod
 from . import shows_builtin
 from . import winconsole
 
@@ -58,6 +59,7 @@ STATIC = {
     "/favicon.ico": ("icons/icon-192.png", "image/png", 604800),        # browsers ask without a link
 }
 REMOTE_GUIDE = Path(__file__).resolve().parent.parent / "REMOTE.md"
+STATION_GUIDE = Path(__file__).resolve().parent.parent / "docs" / "FM_STATION.md"
 
 # The app's pages and its larger, unchanging-between-visits replies (the effect list, the
 # layout, presets, preview tiles) go out gzipped and with an ETag, marked "private,
@@ -423,6 +425,13 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             if action == "icon":                      # home-screen picture for the visitor page
                 return self._send(200, (WEB / "icons" / "apple-touch-icon.png").read_bytes(), "image/png",
                                   cache="public, max-age=604800")
+            if action == "station":                   # the radio station: the frequency, the song on air
+                return self._json({"station": ctl.visitor_station()})
+            if action == "audio":                     # "Listen on your phone": only the song on air (or next)
+                sid = q.get("id", [""])[0]
+                if not ctl.visitor_audio_ok(sid):
+                    return self._json({"error": "not found"}, 404)
+                return self._send_audio(ctl.songs.audio_path(sid))
             if action == "frame":                     # the little live view of the house
                 return self._json({"hex": ctl.visitor_frame()})
             if action == "layout":
@@ -491,6 +500,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 return
             if path == "/guide/remote":               # REMOTE.md, readable on the phone (More -> Security)
                 return self._send(200, self._guide_page(), "text/html; charset=utf-8")
+            if path == "/guide/station":              # docs/FM_STATION.md: the radio station's setup guide
+                return self._send(200, self._guide_page(STATION_GUIDE, "Your radio station"), "text/html; charset=utf-8")
             if path == "/static/qrcode.js":
                 return self._file("vendor/qrcode.js", "text/javascript")
             if path == "/static/music.js":            # Play: listening and song analysis (also the AudioWorklet tap)
@@ -549,6 +560,10 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                     return self._json(ctl.presets.list(), revalidate=True)
                 if path == "/api/songs":              # the songs with a song map
                     return self._json({"songs": ctl.songs.list()})
+                if path == "/api/song/audio":         # a song's sound (the station's WAV), Range requests too
+                    return self._send_audio(ctl.songs.audio_path(q.get("id", [""])[0]))
+                if path == "/api/station":            # the radio station: settings, on air, now / next
+                    return self._json({"ok": True, **ctl.station_view()})
                 if path == "/api/music/settings":
                     return self._json({"ok": True, **ctl.music_settings()})
                 if path == "/api/music/live":         # the Music map's meters
@@ -614,16 +629,17 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             self._json({"error": "not found"}, 404)
 
         @staticmethod
-        def _guide_page() -> bytes:
-            """The remote-access guide (REMOTE.md) as a phone-friendly page."""
+        def _guide_page(guide: Path = REMOTE_GUIDE, title: str = "Use it away from home") -> bytes:
+            """A guide (REMOTE.md, docs/FM_STATION.md) as a phone-friendly page."""
+            name = guide.relative_to(guide.parent.parent).as_posix() if guide is not REMOTE_GUIDE else guide.name
             try:
-                body = render_guide(REMOTE_GUIDE.read_text(encoding="utf-8"))
+                body = render_guide(guide.read_text(encoding="utf-8"))
             except OSError:
-                body = ("<p>This page shows the guide <code>REMOTE.md</code>, which comes in the app's project "
+                body = (f"<p>This page shows the guide <code>{name}</code>, which comes in the app's project "
                         "folder (the git checkout or the download from GitHub). It isn't included when the app "
-                        "is installed with pip: open <code>REMOTE.md</code> from the project folder instead.</p>")
+                        f"is installed with pip: open <code>{name}</code> from the project folder instead.</p>")
             return ("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-                    "<meta name=theme-color content='#0b0e13'><title>Use it away from home</title><style>"
+                    "<meta name=theme-color content='#0b0e13'><title>" + title + "</title><style>"
                     "body{margin:0;background:#0b0e13;color:#e8edf3;font:15px/1.5 system-ui,sans-serif;padding:16px;"
                     "max-width:46em;overflow-wrap:anywhere}a{color:#60a5fa}h1{font-size:1.4em}h2{font-size:1.2em;margin-top:1.6em}"
                     "h3{font-size:1.05em;margin-top:1.3em}code{font:0.92em ui-monospace,Menlo,Consolas,monospace;"
@@ -653,6 +669,47 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                         self.wfile.write(chunk)
             except OSError:              # the phone gave up mid-download: headers are gone, just hang up
                 self.close_connection = True
+
+        def _send_audio(self, p: Path):
+            """A song's WAV, whole or the byte range asked for (the phone's audio player
+            asks for pieces as it plays and seeks)."""
+            try:
+                f = open(p, "rb")
+            except OSError:
+                return self._json({"ok": False, "error": "that song's sound isn't on this computer"}, 404)
+            with f:
+                size = os.fstat(f.fileno()).st_size
+                rng = station_mod.parse_range(self.headers.get("Range"), size)
+                if rng == "bad":
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self._sec_headers()
+                    self.end_headers()
+                    return
+                a, b = rng if rng else (0, size - 1)
+                n = max(0, b - a + 1)
+                self.send_response(206 if rng else 200)
+                self.send_header("Content-Type", "audio/wav")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(n))
+                if rng:
+                    self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+                self.send_header("Cache-Control", "no-store")
+                self._sec_headers()
+                try:
+                    self.end_headers()
+                    f.seek(a)
+                    while n > 0:
+                        chunk = f.read(min(256 * 1024, n))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        n -= len(chunk)
+                except (OSError, ValueError):      # the phone stopped listening mid-piece
+                    self.close_connection = True
+                if n > 0:
+                    self.close_connection = True   # the file got shorter under us: don't leave the reply short
 
         def _stream(self):
             """Server-sent events: the engine's current colours, every frame the engine draws
@@ -781,6 +838,46 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             except Exception as e:                 # noqa: BLE001 - always answer, never drop the connection
                 log.exception("POST %s failed", path)
                 return self._json({"ok": False, "error": f"bad request ({type(e).__name__})"}, 400)
+
+        # -------------------------------------------------------- PUT
+        def do_PUT(self):
+            """PUT /api/song/audio?id=<song>[&part=n&parts=N]: a song's sound as a 16-bit WAV
+            (raw body), for the radio station. Read straight to a file, never all in memory."""
+            u = urlparse(self.path)
+            path = u.path
+            auth.proxied(self)
+            try:
+                ln = int(self.headers.get("Content-Length") or -1)
+            except ValueError:
+                ln = -1
+            if self.headers.get("Transfer-Encoding") is not None:
+                self.close_connection = True
+                return self._json({"ok": False, "error": "Content-Length required"}, 411)
+            if self.headers.get("X-Requested-With") != "lights":     # CSRF guard
+                self.close_connection = True
+                return self._json({"ok": False, "error": "missing request header"}, 403)
+            if not self._guard(path):
+                self.close_connection = True                        # the body is never read
+                return
+            if path != "/api/song/audio":
+                self.close_connection = True
+                return self._json({"error": "not found"}, 404)
+            if ln < 0 or ln > station_mod.UPLOAD_CAP:
+                self.close_connection = True
+                return self._json({"ok": False, "error": "That song's sound is too big (over 120 MB): "
+                                                         "use a shorter song."}, 413)
+            q = parse_qs(u.query)
+            try:
+                r = ctl.uploads.put(q.get("id", [""])[0], self.rfile, ln, q.get("part", [None])[0],
+                                    q.get("parts", [None])[0])
+            except (ValueError, OSError) as e:
+                self.close_connection = True                        # the rest of the body may be unread
+                return self._json({"ok": False, "error": str(e)}, 413 if "too big" in str(e) else 400)
+            except Exception:                      # noqa: BLE001 - always answer
+                log.exception("PUT %s failed", path)
+                self.close_connection = True
+                return self._json({"ok": False, "error": "internal error (see the log)"}, 500)
+            return self._json({"ok": True, **r})
 
         # -------------------------------------------------------- DELETE
         def do_DELETE(self):
@@ -945,6 +1042,10 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 return {"ok": True, **ctl.song_save(b)}
             if a == "song/play":                   # the browser playing a song: where it is
                 return {"ok": True, **ctl.song_play(b)}
+            if a == "station":                     # the radio station's settings (any of them)
+                return {"ok": True, **ctl.station_update(b)}
+            if a == "station/cmd":                 # play / pause / stop / next / prev / play_id
+                return {"ok": True, **ctl.station_cmd(b)}
             if a == "music/settings":              # Lights early / late per source, the music map
                 return {"ok": True, **ctl.music_settings(b)}
             if a == "music/calibrate":             # "Tap along"
