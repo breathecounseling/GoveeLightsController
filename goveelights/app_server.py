@@ -177,6 +177,9 @@ def validate_shows(val) -> None:
         cues = sh.get("cues", [])
         if not isinstance(cues, list) or not all(isinstance(c, dict) for c in cues):
             raise ValueError(f"show '{name}': cues must be a list of objects")
+        for k, c in enumerate(cues):
+            if "only" in c and c["only"] is not None and not isinstance(c["only"], str):
+                raise ValueError(f"show '{name}', cue {k + 1}: 'only on' must be a part of the house's name")
 
 
 def validate_schedule(sch) -> None:
@@ -1200,8 +1203,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 return {"ok": True}
             if a == "show/copy":                  # e.g. copy a built-in show to edit it
                 return {"ok": True, "name": ctl.copy_show(str(b["name"]), str(b.get("as") or ""))}
-            if a == "show/play":
-                if not ctl.play_show(str(b["name"])):
+            if a == "show/play":                  # "from": the cue to start at (0 = the first)
+                if not ctl.play_show(str(b["name"]), start=b.get("from", 0)):
                     raise ValueError("can't start a show while diagnostics or mapping is running")
                 return {"ok": True}
             if a == "pad":

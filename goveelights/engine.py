@@ -118,6 +118,47 @@ class _Still:
         return self.cols
 
 
+class OnlyOn:
+    """What is on the house while a show cue plays only on part of it (cue "only": a run
+    or zone name): the look that was on carries on everywhere else (`base`), and each part
+    shows its own cue's look (`parts`: [name, scene], later ones on top). A new cue on a part
+    already covered by an earlier one replaces it; a whole-house cue ends them all (the
+    engine then holds a plain scene again). The newest part comes in with the cue's
+    transition, over that part only."""
+
+    def __init__(self, base, parts: list, fade: tuple | None = None):
+        self.base, self.parts, self.fade = base, parts, fade      # fade: (start t, seconds, mix fn)
+
+    @classmethod
+    def over(cls, current, scene, name: str, layout, start: float, fade_s: float, mix) -> "OnlyOn":
+        new = set(layout.layer_indices(name))
+        if isinstance(current, OnlyOn):
+            base = current.base
+            parts = [pt for pt in current.parts if not set(layout.layer_indices(pt[0])) <= new]
+        else:
+            base, parts = current, []
+        parts.append([name, scene])
+        return cls(base, parts, (start, fade_s, mix) if fade_s > 0 else None)
+
+    def render(self, t, layout, master=None, audio=None):
+        out = (list(self.base.render(t, layout, master, audio)) if self.base is not None
+               else [(0.0, 0.0, 0.0)] * layout.n)
+        fade, before = self.fade, None
+        for k, (name, sc) in enumerate(self.parts):
+            if fade is not None and k == len(self.parts) - 1:
+                f = (t - fade[0]) / fade[1]
+                if f >= 1:
+                    self.fade = fade = None
+                else:
+                    before = list(out)
+            cols = sc.render(t, layout, master, audio)
+            for i in layout.layer_indices(name):
+                out[i] = cols[i]
+        if before is not None:
+            out = fade[2](before, out, max(0.0, (t - fade[0]) / fade[1]))
+        return out
+
+
 class FrameGovernor:
     """Automatic frame rate for a slow computer (a Raspberry Pi, an old laptop).
 
@@ -284,8 +325,10 @@ class Engine:
     TRANSITIONS = ["cut", "crossfade", "wipe", "wipe-back", "rise", "iris", "flash", "black"]
 
     def set_scene(self, scene: Scene | None, fade_s: float = 0.0, continuous: bool = False,
-                  transition: str = "crossfade", speed: float | None = None):
-        """continuous=True: an edited version of the playing scene (keeps motion state).
+                  transition: str = "crossfade", speed: float | None = None, only: str | None = None):
+        """only: a run or zone name: the scene plays there only and what is on carries on
+        everywhere else (OnlyOn; a show cue's "only on"); its transition is over that part.
+        continuous=True: an edited version of the playing scene (keeps motion state).
         transition: how the old scene gives way to the new one over fade_s seconds.
         speed: the incoming look's own speed (master["speed"] becomes it); during a
         crossfade the outgoing look keeps the speed it had until it has faded out.
@@ -294,6 +337,11 @@ class Engine:
             fade_s = 0.0
         self.transition = transition if transition in self.TRANSITIONS else "crossfade"
         with self._lock:
+            if only and scene is not None:
+                kind = self.transition
+                scene = OnlyOn.over(self.scene, scene, str(only), self.layout, self.now(), fade_s,
+                                    lambda a, b, f: self._transition(a, b, f, kind))
+                fade_s, continuous = 0.0, False
             if continuous and scene is not None:
                 # copy the effect memory if the old scene keeps rendering in a fade
                 scene.adopt_state(self.scene, copy=fade_s > 0 and self.scene is not None)
@@ -391,9 +439,9 @@ class Engine:
             cols = [(min(1.0, max(0.0, c[0])), min(1.0, max(0.0, c[1])), min(1.0, max(0.0, c[2]))) for c in cols]
         return cols
 
-    def _transition(self, old, new, f):
-        """Mix old → new at progress f (0..1) in the current transition style."""
-        kind, px = self.transition, self.layout.pixels
+    def _transition(self, old, new, f, kind: str | None = None):
+        """Mix old → new at progress f (0..1) in the current transition style (or `kind`)."""
+        kind, px = kind or self.transition, self.layout.pixels
         lerp = lambda a, b, k: (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k)  # noqa: E731
         if kind in ("wipe", "wipe-back", "rise", "iris"):
             soft = 0.15

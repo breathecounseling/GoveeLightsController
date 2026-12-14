@@ -1290,7 +1290,7 @@ class Controller:
     # ---------------------------------------------------- interruptions
     def start_interrupt(self, d: dict, seconds: float, label: str, force_live: bool = False,
                         fade: float = 0.3, transition: str = "crossfade", resume_show: bool = False,
-                        look: str | None = None) -> bool:
+                        look: str | None = None, only: str | None = None) -> bool:
         """Play a scene for a while (celebration, countdown), then put back what was playing.
         resume_show: a running show is paused, not ended, and picks up again afterwards.
         look: the preset id it plays (a show cue, a visitor's pick), which then plays at its
@@ -1321,7 +1321,7 @@ class Controller:
             self.interrupt["label"] = label
             for k in ("show", "visitor", "scoreboard", "event"):
                 self.interrupt.pop(k, None)
-            self.engine.set_scene(sc, fade, transition=transition,
+            self.engine.set_scene(sc, fade, transition=transition, only=only,
                                   speed=self._enter_look(self._preset_look(look) if look else self._other_look()))
             self.playing = {"kind": "event", "name": label}
             if force_live:
@@ -1367,7 +1367,7 @@ class Controller:
         self.interrupt = {"scene": st["scene"], "playing": st["playing"], "live": st["live"],
                           "label": rs.get("label") or f"Show: {show['name']}", "show": show, "look": st.get("look")}
         self.interrupt["until"] = self._show_until(show, cues)
-        self.engine.set_scene(sc, 1.5, transition=cue.get("transition", "crossfade"),
+        self.engine.set_scene(sc, 1.5, transition=cue.get("transition", "crossfade"), only=self._cue_only(cue),
                               speed=self._enter_look(self._cue_look(cue)))
         self.playing = {"kind": "event", "name": self.interrupt["label"]}
         log.info("show %s resumes after the interruption", show["name"])
@@ -1436,6 +1436,13 @@ class Controller:
         return [c for c in (show or {}).get("cues", []) if shows_builtin.cue_ok(c)]
 
     @staticmethod
+    def _cue_only(cue: dict) -> str | None:
+        """A cue's "only": the part of the house it plays on (the rest keeps what was on);
+        None: the whole house."""
+        v = cue.get("only")
+        return v if isinstance(v, str) and v and v != "all" else None
+
+    @staticmethod
     def _cue_secs(cue: dict) -> float:
         try:
             secs = max(1.0, float(cue.get("seconds", 20)))
@@ -1485,11 +1492,15 @@ class Controller:
             return float(st.get("stop_at") or 10 ** 12)
         return st["next_at"] + rest + 3
 
-    def play_show(self, name: str, manual: bool = True, force_live: bool | None = None) -> bool:
+    def play_show(self, name: str, manual: bool = True, force_live: bool | None = None, start: int = 0) -> bool:
+        """start: the cue to begin at (0: the first; Shows -> "▶ from this cue")."""
         show = self.show_def(name)
         cues = self._show_cues(show)
         if not cues:
             raise ValueError(f"show {name!r} has no cues")
+        if isinstance(start, bool) or not isinstance(start, int) or not 0 <= start < len(cues):
+            raise ValueError(f"show {name!r} has no cue {start + 1 if isinstance(start, int) else start!r}"
+                             f" (it has {len(cues)})")
         if manual:
             self._tests_stop("you picked something")
             with self.lock:
@@ -1497,17 +1508,19 @@ class Controller:
             self._manual()
         now = time.time()
         anchor, aidx = self._show_anchor(cues, now)
-        st = {"name": name, "idx": 0, "loop": (show or {}).get("end") == "loop", "anchor": anchor,
+        if start and aidx is not None and start > aidx:
+            anchor = None                             # started past the countdown: no moment to keep
+        st = {"name": name, "idx": start, "loop": (show or {}).get("end") == "loop", "anchor": anchor,
               "anchor_idx": aidx, "owns": anchor, "next_at": None}
-        first = cues[0]
+        first = cues[start]
         with self.lock:
             ok = self.start_interrupt(self._cue_scene(first, st, now), 10 ** 12, f"Show: {name}",
                                       force_live=manual if force_live is None else force_live,
                                       fade=float(first.get("fade", 1.5)),
                                       transition=first.get("transition", "crossfade"),
-                                      look=self._cue_look(first).get("id"))
+                                      look=self._cue_look(first).get("id"), only=self._cue_only(first))
             if ok:
-                st["next_at"] = self._cue_end(st, cues, 0, now)
+                st["next_at"] = self._cue_end(st, cues, start, now)
                 self.interrupt["show"] = st
                 self.interrupt["until"] = self._show_until(st, cues)
         return ok
@@ -1543,7 +1556,7 @@ class Controller:
         try:
             sc = Scene.from_dict(self._cue_scene(cue, st, now), self.user_palettes)
             self.engine.set_scene(sc, float(cue.get("fade", 1.5)), transition=cue.get("transition", "crossfade"),
-                                  speed=self._enter_look(self._cue_look(cue)))
+                                  speed=self._enter_look(self._cue_look(cue)), only=self._cue_only(cue))
         except (OSError, ValueError, KeyError, TypeError) as e:
             log.warning("show cue %s failed: %s", cue, e)
         st["next_at"] = self._cue_end(st, cues, nxt, now)
