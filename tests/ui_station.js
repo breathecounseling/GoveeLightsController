@@ -297,7 +297,7 @@ const fs = require('fs');
     await mp.evaluate(() => localStorage.setItem('micInput', JSON.stringify({ id: 'gone', label: 'Old USB mic' })));
     await mp.click('#listenBtn');
     await mp.waitForFunction(() => LS.on, null, { timeout: 8000 });
-    await mp.waitForFunction(() => /usual microphone/.test($('listenNote').textContent), null, { timeout: 8000 }).catch(() => {});
+    await mp.waitForFunction(() => /usual microphone/.test($("listenNote").textContent), null, { timeout: 8000 }).catch(() => {});
     out.micFallback = await mp.evaluate(() => ({ asked: window.__gum.map(c => c.audio && c.audio.deviceId ? c.audio.deviceId.exact : null), note: $('listenNote').textContent }));
     await mp.click('#listenBtn');
     await mp.close();

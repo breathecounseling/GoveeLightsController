@@ -1756,7 +1756,7 @@ function listenTick(){
     const bars = f ? '<span class="spec" aria-hidden="true">' + f.bands.map(v => `<i style="height:${Math.round(3 + v * 15)}px"></i>`).join('') + '</span>' : '';
     const what = f ? [f.vocal > 0.4 && 'singing', f.harmonic > 0.45 && 'chords', f.percussive > 0.3 && 'drums'].filter(Boolean).join(' · ') : '';
     listenNote(paused ? 'The browser is holding the audio paused. Tap Listen again (twice) to retry.'
-      : `Listening · ${L.bpm ? Math.round(L.half ? L.bpm / 2 : L.bpm) + ' BPM' : 'finding the beat…'} ${bars}${what ? ' <span class="dim">' + what + '</span>' : ''}${L.noWake && L.src !== 'pc' ? ' · keep the screen on' : ''}`) }
+      : `Listening · ${L.bpm ? Math.round(L.half ? L.bpm / 2 : L.bpm) + ' BPM' : 'finding the beat…'} ${bars}${what ? ' <span class="dim">' + what + '</span>' : ''}${L.noWake && L.src !== 'pc' ? ' · keep the screen on' : ''}${L.src === 'mic' && MIC.fellBack ? ' <span class="dim">· the input you picked (' + esc((micChoice() || {}).label || 'another input') + ') isn’t there, so this is the usual microphone</span>' : ''}`) }
 }
 /* Half time (music.js halfTimeParity): the onsets put a 75 BPM groove at 150 (the eighths
    are the densest pulse); when the kicks and snares heard keep to every other beat of that
