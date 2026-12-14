@@ -34,12 +34,15 @@
                 Strength = flux / a slowly decaying peak of that flux.
      harmonic / percussive   from harmonic/percussive separation (HPSS, FitzGerald 2010),
                 150 Hz-5 kHz. Realtime it is causal: harmonic = the median across time of the
-                last 9 frames (about 190 ms, never above the current frame), weighted by how
-                tonal it is (1 - spectral flatness), so a new held chord reaches it about
-                100 ms late; percussive = the median across 1/3-octave bands of their rise
+                last 9 frames (about 190 ms, never above the current frame), its own level
+                auto-ranged (like a band) x its share of the whole sound (40 dB or more under
+                it reads 0: the window leakage of a bass line or kick tails, not a pad) x how
+                tonal it is (low spectral flatness, or most of its energy in 4+ clear spectral
+                peaks, which a room's noise floor doesn't hide), so a new held chord reaches it
+                about 100 ms late; percussive = the median across 1/3-octave bands of their rise
                 since the last frame (a drum lifts every band at once, a new note only a
                 few), so drums reach it at once. Offline (songs) the medians are centred
-                (soft masks between a time median and a frequency median).
+                (soft masks between a time median and a frequency median), the rest alike.
      vocal      a lead voice, looked for in the moving part of the harmonic spectrum (minus
                 90% of its 1.5 s average, so held chords and pads under a singer fade out of
                 it): its spectral peaks (80-4000 Hz, weighted by amplitude) mostly explained
@@ -277,6 +280,34 @@ function flatness(mag, lo, hi){
   for (let k = lo; k <= hi; k++){ const m = mag[k] + 1e-9; g += Math.log(m); a += m; n++ }
   return n && a > 0 ? Math.exp(g / n) / (a / n) : 1;
 }
+/* The median of mag over bins k-w..k+w (within lo..hi): the local floor a spectral peak
+   stands on (noise, or the valleys between a chord's partials). */
+const FLOOR_BUF = new Float64Array(33);
+function localFloor(mag, k, lo, hi, w = 8){
+  let n = 0; for (let j = Math.max(lo, k - w); j <= Math.min(hi, k + w); j++) FLOOR_BUF[n++] = mag[j];
+  return median(FLOOR_BUF, n);
+}
+/* How tonal a spectrum is, 0..1: the share of its energy (bins lo..hi) in spectral peaks
+   standing at least 12 dB over their local floor (with the bin either side), counted
+   when there are at least 4 of them (a chord, a pad, a voice's harmonics; not a drum's one
+   ringing body tone). Notes, chords and pads are mostly such peaks; noise, drums and room
+   hiss hardly have any, and a noise floor under the music doesn't hide the peaks (as it
+   fills the valleys a global flatness measure would look at). */
+function peakShare(mag, lo, hi){
+  let all = 0, pk = 0, np = 0;
+  for (let k = lo; k <= hi; k++) all += mag[k] * mag[k];
+  if (all <= 1e-18) return 0;
+  for (let k = Math.max(lo, 1); k <= hi; k++){
+    const m = mag[k]; if (m <= mag[k - 1] || m < mag[k + 1]) continue;
+    if (m < 4 * localFloor(mag, k, lo, hi)) continue;
+    pk += m * m + mag[k - 1] * mag[k - 1] + (k + 1 <= hi ? mag[k + 1] * mag[k + 1] : 0); np++;
+  }
+  return np < 4 ? 0 : Math.min(1, pk / all);
+}
+/* How tonal the sustained part is, 0..1: low spectral flatness, or (when a noise floor
+   fills the valleys between the partials: a quiet song in a room) most of its energy in
+   clear spectral peaks. */
+const tonalOf = (hm, lo, hi) => Math.max(clamp01((0.55 - flatness(hm, lo, hi)) / 0.4), clamp01((peakShare(hm, lo, hi) - 0.3) / 0.35));
 function chromaOf(mag, S, out){
   out.fill(0);
   const [lo, hi] = S.chroma, hz = S.hz;
@@ -290,6 +321,11 @@ function chromaOf(mag, S, out){
   }
   return out;
 }
+/* How much of the whole sound the sustained part is, 0..1: 40 dB or more under it reads 0
+   (the window leakage of a loud bass line or kick tails into 150 Hz+, not a pad), 25 dB
+   under it or closer 1. The harmonic level is its own auto-ranged level times this, so a
+   pad under a loud bass still reads, but a bass line alone is not strings. */
+const ownShare = (ehDb, totDb) => clamp01((ehDb - totDb + 40) / 15);
 function normMax(v){ let m = 0; for (let i = 0; i < v.length; i++) if (v[i] > m) m = v[i]; if (m > 0) for (let i = 0; i < v.length; i++) v[i] /= m; return v }
 
 /* Spectral centroid of 60 Hz-16 kHz mapped to 0..1 (250 Hz -> 0, 8 kHz -> 1, log). */
@@ -429,7 +465,7 @@ class Listener {
     this.rise = {}; this.pPeak = 6;
     this.M = 9; this.ring = new Float64Array(this.M * this.hw); this.rn = 0;
     this.hm = new Float64Array(B); this.steady = new Float64Array(B); this.lead = new Float64Array(B); this.tmp = new Float64Array(17);
-    this.bst = BANDS.map(() => ({})); this.lst = {}; this.est = {};
+    this.bst = BANDS.map(() => ({})); this.lst = {}; this.est = {}; this.hst = {};
     this.det = {kick: new Onsets({floor: 0.25, k: 1.6, gap: 0.12}), snare: new Onsets({floor: 4, k: 1.6, gap: 0.12}),
                 hat: new Onsets({floor: 0.12, k: 1.5, gap: 0.06})};
     this.ch = new Float64Array(12); this.chLong = new Float64Array(12); this.chLongW = 0; this.keyAt = 0; this.key = null; this.keyR = 0;
@@ -535,11 +571,12 @@ class Listener {
       const H = Math.min(median(tmp, have), mag[k]);
       hm[k] = H; eh += H * H;
     }
-    const tonal = clamp01((0.55 - flatness(hm, h0, h1)) / 0.4);
+    const tonal = tonalOf(hm, h0, h1);
     const rise = median(td.slice(), td.length);
     this.pPeak = Math.max(rise, this.pPeak * Math.exp(-dt / 4), 6);
     const pr = loud(totDb) > 0 ? clamp01(rise / this.pPeak) : 0;
-    o.harmonic = follow(o.harmonic, loud(dB(eh)) * tonal, dt, 0.08, 0.3);
+    const ehDb = dB(eh), hl = ehDb < SILENT_DB ? 0 : dbRange(this.hst, ehDb, dt, 24, 1.0, -60) * ownShare(ehDb, totDb);
+    o.harmonic = follow(o.harmonic, hl * tonal, dt, 0.08, 0.3);
     o.percussive = follow(o.percussive, pr, dt, 0.005, 0.3);
     // voice: looked for in what moves (the harmonic part minus its slow average), so steady
     // chords and pads under a singer don't hide the voice's harmonics
@@ -751,7 +788,7 @@ async function analyseSong(x, sr, opt){
       const P = median(tmp, q), mk = fr[base + k], h2 = H * H, p2 = P * P, w = h2 + p2 > 0 ? h2 / (h2 + p2) : 0.5;
       eh += mk * mk * w; ep += mk * mk * (1 - w); hm[k] = mk * w;
     }
-    eH[c] = dB(eh); eP[c] = dB(ep); tonalA[c] = clamp01((0.55 - flatness(hm, h0, h1)) / 0.4);
+    eH[c] = dB(eh); eP[c] = dB(ep); tonalA[c] = tonalOf(hm, h0, h1);
     vDb[c] = leadPart(hm, steady, lead, S.hpss, 1 - Math.exp(-1 / FPS / 1.5));
     voiceOf(lead, S, vo); vEx[c] = vo.excess; vF0[c] = vo.f0; vFm[c] = vo.formant;
     chromaOf(hm, S, ch); for (let i = 0; i < 12; i++) chroma[c * 12 + i] = ch[i];
@@ -795,7 +832,12 @@ async function analyseSong(x, sr, opt){
   for (let i = 0; i < nf; i++){ const r = new Array(8); for (let b = 0; b < 8; b++) r[b] = r3(bandV[i * 8 + b]); bands.push(r) }
   const harmonic = new Float64Array(nf), percussive = new Float64Array(nf);
   const rTop = Math.max(6, pct(riseA, 0.98));
-  for (let i = 0; i < nf; i++){ harmonic[i] = loud(eH[i]) * tonalA[i]; percussive[i] = loud(totDb[i]) > 0 ? clamp01(riseA[i] / rTop) : 0 }
+  // harmonic: the sustained part's own level over the song (auto-ranged like a band) x its
+  // share of the whole sound (ownShare) x how tonal it is, as live
+  const ehHi = Math.max(-60, pct(eH, 0.99)), ehSpan = Math.max(24, ehHi - Math.max(pct(eH, 0.1), ehHi - 36));
+  for (let i = 0; i < nf; i++){
+    harmonic[i] = eH[i] < SILENT_DB ? 0 : clamp01((eH[i] - (ehHi - ehSpan)) / ehSpan) * ownShare(eH[i], totDb[i]) * tonalA[i];
+    percussive[i] = loud(totDb[i]) > 0 ? clamp01(riseA[i] / rTop) : 0 }
   const hS = movMean(harmonic, 3); release(percussive, 0.3);
   // vocal: voice measures, pitch motion over +-0.3 s, gated by drums
   const vocal = new Float64Array(nf), hh = [];
@@ -1040,7 +1082,7 @@ function tapOffset(taps, beats){
 
 const API = {BANDS, BAND_NAMES, KEY_NAMES, FPS, SILENT_DB, HIT_SHIFT, fft, RealFFT, setup, voiceOf, chromaOf, keyOf, brightness,
              Listener, Onsets, pitchMotion, analyseSong, tempoOf, beatDP, tempoFromBeats, pickPeaks, sectionsOf, decodeMono,
-             tapOffset, nearest, median, LowEnv, kickFade};
+             tapOffset, nearest, median, LowEnv, kickFade, peakShare, flatness};
 if (typeof module === 'object' && module.exports) module.exports = API;
 else if (typeof registerProcessor !== 'function') G.Music = API;
 

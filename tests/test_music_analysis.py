@@ -245,6 +245,48 @@ console.log(JSON.stringify({drops: fr.filter(f => f.drop).map(f => f.t), section
         self.assertGreater(out["e"][2], out["e"][1])
 
 
+    def test_a_bass_line_is_not_a_pad(self):
+        """Strings & pads (harmonic) ignore a bass line and kick tails, rise when a pad comes
+        in, and read alike live and in a song map."""
+        out = node("""
+const S = 10, res = {};
+const sigs = {bass: (x, sr) => Y.bassline(x, sr, 120, 0.5, S, 0.3), drums: (x, sr) => Y.drums(x, sr, 120, 0.5, S),
+              drumsBass: (x, sr) => { Y.drums(x, sr, 120, 0.5, S); Y.bassline(x, sr, 120, 0.5, S, 0.3) },
+              drumsBassPad: (x, sr) => { Y.drums(x, sr, 120, 0.5, S); Y.bassline(x, sr, 120, 0.5, S, 0.3); Y.pad(x, sr, 0, S, 0.08) },
+              pad: (x, sr) => Y.pad(x, sr, 0, S, 0.1)};
+for (const [k, f] of Object.entries(sigs)){
+  const x = Y.buf(48000, S); f(x, 48000);
+  const fr = Y.listen(M, x, 48000).filter(q => q.t > 2);
+  const y = Y.buf(32000, S); f(y, 32000); const m = await M.analyseSong(y, 32000, {}), h = m.frames.harmonic.slice(100);
+  res[k] = {live: fr.reduce((s, q) => s + q.harmonic, 0) / fr.length, song: h.reduce((a, b) => a + b, 0) / h.length};
+}
+console.log(JSON.stringify(res))""", timeout=240)
+        for k in ("bass", "drums", "drumsBass"):
+            for w in ("live", "song"):
+                self.assertLess(out[k][w], 0.15, (k, w, out))
+        for w in ("live", "song"):
+            self.assertGreater(out["pad"][w], 0.6, (w, out))
+            self.assertGreater(out["drumsBassPad"][w], out["drumsBass"][w] + 0.25, (w, out))
+
+    def test_quiet_music_in_a_room_keeps_its_strings_and_voice(self):
+        """Drums, a pad and a voice played 35 dB down with room hiss 15 dB under them (music
+        in the background on a phone): the sustained part and the voice still read, not just
+        the drums."""
+        out = node("""
+const sr = 48000, S = 12, res = [];
+for (const [g, hiss] of [[1, 0], [0.018, 0.0005]]){
+  const x = Y.buf(sr, S); Y.drums(x, sr, 120, 0.25, S); Y.pad(x, sr, 0, S, 0.08); Y.vocal(x, sr, 4, S, 0.15);
+  for (let i = 0; i < x.length; i++) x[i] *= g; if (hiss) Y.noise(x, sr, hiss, 5);
+  const fr = Y.listen(M, x, sr).filter(f => f.t > 5), avg = n => fr.reduce((s, f) => s + f[n], 0) / fr.length;
+  res.push({harmonic: avg('harmonic'), vocal: avg('vocal'), kicks: fr.filter(f => f.kick).length});
+}
+console.log(JSON.stringify(res))""", timeout=180)
+        clean, quiet = out
+        self.assertGreater(quiet["harmonic"], 0.6 * clean["harmonic"], out)
+        self.assertGreater(quiet["harmonic"], 0.4, out)
+        self.assertGreater(quiet["vocal"], 0.6 * clean["vocal"], out)
+        self.assertGreaterEqual(quiet["kicks"], clean["kicks"] - 1, out)
+
     def test_no_drop_between_two_songs(self):
         """Silence or room hiss between two songs is not a breakdown: the next song's first
         kick is not a drop. (A breakdown with music in it still is: the test above.)"""
