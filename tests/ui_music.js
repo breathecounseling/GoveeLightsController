@@ -117,6 +117,14 @@ const { chromium } = require('playwright');
     await page.waitForTimeout(400);
     out.paused = await page.evaluate(() => ({ btn: $('songPlay').textContent, note: $('songNote').textContent }));
     if (shots) await page.locator('#musCard').screenshot({ path: `${shots}/7b-paused.png` }).catch(e => out.errors.push('shot: ' + e.message));
+    // the Music map's Hearing line says a paused song is holding the house
+    await page.click('#musicRow button:first-child');
+    await page.waitForSelector('#sheet.on .mmw', { timeout: 5000 });
+    await page.waitForFunction(() => /paused/.test(document.querySelector('#mmNow').textContent), null, { timeout: 4000 }).catch(() => {});
+    out.pausedMap = await page.evaluate(() => document.querySelector('#mmNow').textContent);
+    if (shots) await page.screenshot({ path: `${shots}/7c-paused-music-map.png` }).catch(e => out.errors.push('shot: ' + e.message));
+    await page.click('#sheet h3 button');
+    await page.waitForTimeout(200);
     await page.evaluate(() => { const a = $('songAudio'); a.currentTime = 12 });
     await page.waitForTimeout(500);
     // paused and left for a minute: the page lets go (the look plays again) and says so

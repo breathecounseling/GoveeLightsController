@@ -178,6 +178,7 @@ class MusicInTheBrowser(unittest.TestCase):
         self.assertTrue(any(not p["playing"] and abs(p["pos"] - 12) < 0.1 for p in posts))   # and a seek
         self.assertEqual(out["paused"]["btn"], "▶ Play")
         self.assertIn("Paused: the house holds still", out["paused"]["note"])
+        self.assertIn("is paused, so the house holds still for it", out["pausedMap"])   # the Music map's Hearing line
         lapsed = out["lapsed"]                                          # paused and left for a minute
         self.assertFalse(lapsed["posting"], lapsed)
         self.assertEqual(lapsed["posts"][-1], {"stop": True}, lapsed)   # the lights let go at once

@@ -89,6 +89,7 @@ const { chromium } = require('playwright');
     out.afterTry = {move: s.map.Peak.move, saved: s.saved};
     await touch('.mmw button', 'music map');
     await touch('.mmw label.hck', 'music map toggles');
+    if (shots){ await page.evaluate(() => $('mmDrops').scrollIntoView({ block: 'center' })); await shot('music-map-toggles'); await page.evaluate(() => $('mmHouse').scrollIntoView({ block: 'start' })); await page.waitForTimeout(200) }
     out.ticks = await page.evaluate(() => [...document.querySelectorAll('.mmw label.hck input[type=checkbox]')].filter(b => b.offsetParent !== null)
       .map(b => Math.round(Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))));
     await width('music map');
