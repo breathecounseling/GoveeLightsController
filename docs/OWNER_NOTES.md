@@ -193,6 +193,46 @@ the hi-hats, and a drop flashes the whole house.
 * Listening: the same **Tap along** works once the BPM shows; **Early / late** appears while
   listening.
 
+Your words: "different parts of the house react to bass, strings, vocal... However the pros
+do it." Concert lighting gives every light its own instrument, and now the house does too:
+
+* **The Accent** (facing down) pulses with the **bass and kick drum**.
+* **The Eaves** (facing the street) glow with the **singing**, in the colour of the song's key.
+* **The Peak** fills its zigzag rows from the bottom with the **strings, pads and keys**.
+* **The Tip** sparkles on the **hi-hats**.
+* Every **drop** flashes the whole house.
+
+**To play it:** Play → *Concert: whole band* (or *Concert: bass drop*, *Concert: vocals out
+front*, *Concert: strings and sparkle*, *Spectrum on the eaves*, *Dance party pro*; they're
+under the Music filter). Then give it music:
+
+1. **Best: play the song from the app.** The song is worked out ahead of time, so the lights
+   know every kick, chorus and drop before it comes and are exactly on time. Play it on the
+   PC's speakers or the phone.
+2. **Or listen:** Play → 🎤 **Listen**, with the phone near the speakers.
+
+**Change who plays what:** Play → 🎛 **Music map**. Tap a part of the house (on the picture
+or the buttons under it), then choose what it **listens to** (Bass & kick, Vocals, Strings &
+pads, Hi-hats, Snare, Brightness, Loudness, Spectrum), how it **moves** (Glow, Pulse, Fill up,
+Sparkle, Chase, Spectrum bars) and its **colours**, or tick *Colour follows the song's key*.
+The house changes as you tap; the bar under each part shows what it hears right now.
+**Save** keeps it; closing without saving puts back what you had; **Reset to default** (tap
+twice) goes back to the list above.
+
+**If the lights are early or late:** Play → ⏱ **Lights early / late**. Start the music, tap
+the big button exactly with the beat 8 times, and it sets itself. Songs from the app, the
+PC's sound and the phone's microphone each have their own setting (Bluetooth speakers
+make the sound late; this fixes that). You can also slide them by hand: lights after the
+beat → slide right.
+
+Good to know:
+* Without music, these looks dance to a made-up song on the tempo, so they still look
+  right in the previews and with the phone locked.
+* An iPhone can't share the sound it is playing with a web page: on the iPhone use
+  🎤 Listen or play the song from the app.
+* Your songs are kept in `user_songs` next to the app (never uploaded anywhere); a song is
+  only deleted when you delete it.
+
 ## Make your own look in 5 steps
 
 Everything here is on your phone, in **Create**. Tap **Go live** (top right) first if you want

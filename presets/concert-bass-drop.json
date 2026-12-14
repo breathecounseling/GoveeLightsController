@@ -1,0 +1,57 @@
+{
+  "name": "Concert: bass drop",
+  "tags": [
+    "Music",
+    "Party"
+  ],
+  "layers": [
+    {
+      "effect": "drop_hit",
+      "params": {
+        "colors": [
+          "#ff0060",
+          "#ffb000",
+          "#00e0ff",
+          "#8a2cff"
+        ],
+        "build": 8,
+        "burst": 2.5,
+        "rest": 0.3
+      },
+      "mod": {
+        "rest": {
+          "source": "energy",
+          "depth": 0.4,
+          "idle": true
+        }
+      }
+    },
+    {
+      "effect": "kick_bloom",
+      "target": "Accent",
+      "blend": "lighten",
+      "params": {
+        "colors": [
+          "#ff0040",
+          "#ff6a00",
+          "#b000ff"
+        ],
+        "decay": 0.28,
+        "size": 1.1,
+        "floor": 0.03
+      }
+    },
+    {
+      "effect": "snare_snap",
+      "target": [
+        "Eaves"
+      ],
+      "blend": "add",
+      "opacity": 0.55,
+      "params": {
+        "which": "every run",
+        "fade": 0.1
+      }
+    }
+  ]
+}

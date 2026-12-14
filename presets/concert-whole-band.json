@@ -1,0 +1,24 @@
+{
+  "name": "Concert: whole band",
+  "tags": [
+    "Music",
+    "Party"
+  ],
+  "layers": [
+    {
+      "effect": "music_map",
+      "params": {
+        "follow": "my music map"
+      },
+      "fx": [
+        {
+          "type": "glow",
+          "params": {
+            "radius": 1,
+            "amount": 0.3
+          }
+        }
+      ]
+    }
+  ]
+}

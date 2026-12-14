@@ -1,0 +1,55 @@
+{
+  "name": "Concert: strings and sparkle",
+  "tags": [
+    "Music"
+  ],
+  "layers": [
+    {
+      "effect": "chroma_wash",
+      "target": [
+        "Eaves",
+        "Accent"
+      ],
+      "params": {
+        "spread": 0.1,
+        "glide": 2.5,
+        "level": 0.6
+      },
+      "mod": {
+        "level": {
+          "source": "harmonic",
+          "depth": 0.5,
+          "idle": true
+        }
+      }
+    },
+    {
+      "effect": "string_swell",
+      "target": "Peak",
+      "params": {
+        "colour": "my colours",
+        "colors": [
+          "#2040ff",
+          "#00c8ff",
+          "#c0f8ff"
+        ],
+        "rise": 0.6,
+        "fall": 1.5
+      }
+    },
+    {
+      "effect": "hat_sparkle",
+      "target": "Peak",
+      "blend": "lighten",
+      "params": {
+        "colors": [
+          "#ffffff",
+          "#e0f4ff"
+        ],
+        "density": 1.2,
+        "fade": 0.12,
+        "floor": 0
+      }
+    }
+  ]
+}

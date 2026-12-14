@@ -336,6 +336,8 @@ GOLDEN = {
     "tree-lighting-ceremony": "47b6d99df2733e9f", "twin-coasters": "40681a32a8acca37", "valentines-glow": "e88d2b7fbb7e77e4",
     "valentines-hearts": "4b00253a140b374f", "valentines-meet-at-the-apex": "4ce41ee6ad7ac275", "warm-white": "e1ba6a0b3f40d0a7",
     "winter-elegance": "2568f47dc9a8fc83", "winter-sparkle": "2c9d80f01284d892",
+    "concert-whole-band": "d8ff6192beaf92ce", "concert-bass-drop": "2c59d30170981d95", "concert-vocals-out-front": "7608beff8903c5c1",
+    "concert-strings-and-sparkle": "1e042e85b071d686", "spectrum-on-the-eaves": "c56acb510ff5f5ed", "dance-party-pro": "37b25767fd338fa9",
 }
 
 

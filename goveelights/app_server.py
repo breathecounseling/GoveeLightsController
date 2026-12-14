@@ -64,6 +64,7 @@ REMOTE_GUIDE = Path(__file__).resolve().parent.parent / "REMOTE.md"
 # no-cache": the phone keeps a copy but asks every time, and the answer is a tiny "not
 # modified" when nothing changed. So a repeat open is a few kB instead of most of a MB, and
 # the page is never stale (an app.html edit changes its ETag: mtime and size).
+SONG_LIMIT = 8_500_000                   # POST /api/song: a song map (audio.SONG_MAX_BYTES, as sent)
 STREAM_FPS = 20.0                        # the phone's live preview: at most this many frames a second
 REVALIDATE = "private, no-cache"
 GZIP_MIN = 1024                         # smaller replies aren't worth compressing
@@ -546,6 +547,12 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                     return self._json(ctl.thumbnail(ctl.presets.get(pid), (pid, meta["mtime"])), revalidate=True)
                 if path == "/api/presets":
                     return self._json(ctl.presets.list(), revalidate=True)
+                if path == "/api/songs":              # the songs with a song map
+                    return self._json({"songs": ctl.songs.list()})
+                if path == "/api/music/settings":
+                    return self._json({"ok": True, **ctl.music_settings()})
+                if path == "/api/music/live":         # the Music map's meters
+                    return self._json({"ok": True, **ctl.music_live()})
                 if path == "/api/preset":
                     return self._json(ctl.presets.get(q.get("id", [""])[0]), revalidate=True)
                 if path == "/api/preset/colours":     # Play -> Colours: the look, and whether it has an original
@@ -693,7 +700,7 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             vis = self._visitor(path)
             auth.refresh()
             small = vis is not None or not auth.authorized(self)   # visitors, logins, strangers
-            limit = 10_000 if small else 1_000_000
+            limit = 10_000 if small else SONG_LIMIT if path == "/api/song" else 1_000_000
             if self.headers.get("Transfer-Encoding") is not None:      # chunked bodies aren't read
                 self.close_connection = True
                 return self._json({"ok": False, "error": "Content-Length required"}, 411)
@@ -774,6 +781,29 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             except Exception as e:                 # noqa: BLE001 - always answer, never drop the connection
                 log.exception("POST %s failed", path)
                 return self._json({"ok": False, "error": f"bad request ({type(e).__name__})"}, 400)
+
+        # -------------------------------------------------------- DELETE
+        def do_DELETE(self):
+            """DELETE /api/song?id=...: forget a song's map (only ever on the owner's tap)."""
+            u = urlparse(self.path)
+            path = u.path
+            auth.proxied(self)
+            if self.headers.get("Transfer-Encoding") is not None or (self.headers.get("Content-Length") or "0").strip() != "0":
+                self.close_connection = True
+                return self._json({"ok": False, "error": "bad request size"}, 413)
+            if self.headers.get("X-Requested-With") != "lights":     # CSRF guard
+                return self._json({"ok": False, "error": "missing request header"}, 403)
+            if not self._guard(path):
+                return
+            try:
+                if path == "/api/song":
+                    return self._json({"ok": True, **ctl.song_delete(parse_qs(u.query).get("id", [""])[0])})
+            except (KeyError, ValueError, OSError, TypeError) as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
+            except Exception:                      # noqa: BLE001 - always answer
+                log.exception("DELETE %s failed", path)
+                return self._json({"ok": False, "error": "internal error (see the log)"}, 500)
+            return self._json({"error": "not found"}, 404)
 
         def _json(self, obj, code=200, headers=None, revalidate=False):
             """revalidate: a reply the phone may keep and ask about again (ETag, 304)."""
@@ -911,6 +941,14 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 return {"ok": True, "look": ctl.set_look_speed(b)}
             if a == "beat":                        # Play -> Listen: the phone hears the music
                 return {"ok": True, **ctl.beat(b, auth.client_ip(self))}
+            if a == "song":                        # a song map the browser analysed (Play -> Music)
+                return {"ok": True, **ctl.song_save(b)}
+            if a == "song/play":                   # the browser playing a song: where it is
+                return {"ok": True, **ctl.song_play(b)}
+            if a == "music/settings":              # Lights early / late per source, the music map
+                return {"ok": True, **ctl.music_settings(b)}
+            if a == "music/calibrate":             # "Tap along"
+                return {"ok": True, **ctl.music_calibrate(b)}
             if a == "palettes":
                 pals = b["palettes"]
                 if not isinstance(pals, dict) or not all(isinstance(v, list) and v for v in pals.values()):

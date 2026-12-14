@@ -1,0 +1,77 @@
+{
+  "name": "Dance party pro",
+  "tags": [
+    "Music",
+    "Party"
+  ],
+  "layers": [
+    {
+      "effect": "beat_chase",
+      "target": [
+        "Eaves",
+        "Peak"
+      ],
+      "params": {
+        "colors": [
+          "#ff0080",
+          "#00e5ff",
+          "#ffd000",
+          "#7a2cff"
+        ],
+        "background": "#06000c",
+        "spacing": 9,
+        "width": 2.5,
+        "jump": 4.5,
+        "speed": 2,
+        "flip": 8,
+        "decay": 0.22,
+        "hits": 0.4
+      },
+      "mod": {
+        "speed": {
+          "source": "energy",
+          "depth": 0.3,
+          "idle": true
+        }
+      }
+    },
+    {
+      "effect": "kick_bloom",
+      "target": "Accent",
+      "params": {
+        "colors": [
+          "#ff0080",
+          "#00e5ff",
+          "#ffd000",
+          "#7a2cff"
+        ],
+        "decay": 0.25
+      }
+    },
+    {
+      "effect": "hat_sparkle",
+      "target": "Peak",
+      "blend": "lighten",
+      "params": {
+        "density": 1.4
+      }
+    },
+    {
+      "effect": "snare_snap",
+      "blend": "add",
+      "opacity": 0.6,
+      "params": {
+        "which": "take turns",
+        "fade": 0.1
+      }
+    },
+    {
+      "effect": "drop_hit",
+      "blend": "lighten",
+      "params": {
+        "rest": 0,
+        "burst": 2.0
+      }
+    }
+  ]
+}

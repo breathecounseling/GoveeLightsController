@@ -273,8 +273,11 @@ TIP_GOLDEN = {
     "tree-lighting-ceremony": "ed8647da8cc617bd", "twin-coasters": "60157576150ea074", "valentines-glow": "98c88cc925530069",
     "valentines-hearts": "4778d695e540b913", "valentines-meet-at-the-apex": "cffe3a8ea9810eaf", "warm-white": "e253164cd9245bb6",
     "winter-elegance": "be375f7955146719", "winter-sparkle": "36d94014e7c93032",
+    "concert-whole-band": "0ec50376384fe2c1", "concert-bass-drop": "beefa6d13ca5ecb1", "concert-vocals-out-front": "ab47ef3d10ce9bed",
+    "concert-strings-and-sparkle": "441b192334f481b7", "spectrum-on-the-eaves": "eeb8fa5da2d3cbe1", "dance-party-pro": "b750f154eff03984",
 }
 TIP_SAME = {
+    "concert-bass-drop", "concert-whole-band",
     "apex-ripples", "broncos-tug-of-war", "candy-cane", "champagne-fizz", "christmas-twinkle",
     "comets", "falling-waves", "festive-glitter", "fill-the-peak", "glitter-ball",
     "golden-shimmer", "icicles", "lighthouse", "northern-lights", "paparazzi",
