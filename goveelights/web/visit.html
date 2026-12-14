@@ -268,7 +268,8 @@ async function refresh(){
 const R = {st: null, at: 0, on: false, a: null, id: null, loading: false, late: 0, timer: null};
 try { R.late = +localStorage.getItem('radioLate') || 0 } catch (e) {}
 async function radioFetch(){
-  const t0 = performance.now(), s = await get('station'), t1 = performance.now();
+  const t0 = performance.now(), j = await get('station'), t1 = performance.now();
+  const s = j && typeof j === 'object' && 'station' in j ? j.station : j;      // {station: {...} | null}
   R.st = s && s.ok !== false && typeof s.on_air === 'boolean' ? s : null; R.at = (t0 + t1) / 2;
   radioDraw(); radioStep();
 }

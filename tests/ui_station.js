@@ -100,8 +100,9 @@ const fs = require('fs');
     const status = () => page.evaluate(() => document.querySelector('#sheet.on [data-stn="stat"] span, #stnCard [data-stn="stat"] span').textContent);
 
     await page.goto(url, { waitUntil: 'load' });
-    await page.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs && STN.s, null, { timeout: 10000 });
-    await page.locator('#stnCard').scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs, null, { timeout: 10000 });
+    await page.locator('#stnCard').scrollIntoViewIfNeeded();             // (station.js loads once the card is near)
+    await page.waitForFunction(() => STN.s, null, { timeout: 10000 });
     out.card = await page.evaluate(() => ({ stat: document.querySelector('#stnCard [data-stn="stat"] span').textContent, open: $('stnOpen').textContent,
       freq: $('stnFreqT').textContent, nowHidden: document.querySelector('#stnCard [data-stn="nowbox"]').hidden }));
     await width(page, 'card'); await touch(page, '#stnCard button:not([hidden])', 'card');
@@ -288,6 +289,7 @@ const fs = require('fs');
     await mp.evaluate(() => localStorage.setItem('micInput', JSON.stringify({ id: 'gone', label: 'Old USB mic' })));
     await mp.click('#listenBtn');
     await mp.waitForFunction(() => LS.on, null, { timeout: 8000 });
+    await mp.waitForFunction(() => /usual microphone/.test($('listenNote').textContent), null, { timeout: 8000 }).catch(() => {});
     out.micFallback = await mp.evaluate(() => ({ asked: window.__gum.map(c => c.audio && c.audio.deviceId ? c.audio.deviceId.exact : null), note: $('listenNote').textContent }));
     await mp.click('#listenBtn');
     await mp.close();

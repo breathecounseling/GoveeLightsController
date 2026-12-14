@@ -712,19 +712,38 @@ chords, hi-hats):
   `station {on_air, now, next}` (every 2 s) moves the card along; the whole state is fetched
   when that changes and every second while the sheet is open; between fetches the position
   runs on the phone's clock. The station's page code is `web/station.js` (`/static/station.js`,
-  ~7 kB gzipped), loaded only once `/api/status` has a `station` part — a lights computer
-  without one shows "doesn't have the radio station yet", asks nothing of `/api/station` and
-  sends no sound — or when a song's sound is sent. The status line is worked out on the page (on air / paused /
-  off air until the next window — sunset from the schedule's location, by the same formula
-  as `schedule.sun_times` — / stopped inside the window / no songs / `player.error`).
-* **Yard sign.** `printSign()` adds "Tune to <frequency> FM" and the on-air hours once the
+  ~8 kB gzipped), loaded once `/api/status` has a `station` part — at once when the station
+  is `set_up` or `on_air`, otherwise when its card scrolls near (an IntersectionObserver), so a
+  first open stays inside the 225 kB budget; a lights computer without a `station` part shows
+  "doesn't have the radio station yet", asks nothing of `/api/station` and sends no sound — or
+  when a song's sound is sent or the yard sign printed. The status line: on air / paused is
+  worked out on the page (the position runs on between fetches; "On air (no sound)" when the
+  player has no output; a pause's `message`); off air it is the server's own `status` (its
+  clock, the house's sunset, a Stop, "no days are ticked"), falling back to the page's own
+  reckoning (sunset by the same formula as `schedule.sun_times`). A skipped song's `warning`
+  shows under the player.
+* **Yard sign.** `printSign()` (opens the window during the tap; `stnPrintSign(w)` in
+  station.js fills it) adds "Tune to <frequency> FM" and the on-air hours once the
   station has a playlist and a frequency (and prints without the QR code when the visitor
   page is off). The visitor page polls `GET /api/visit/<token>/station` every 5 s and, while
   `on_air`, shows the frequency; **Listen on your phone** plays
   `/api/visit/<token>/audio?id=<now.id>` (Range requests) seeked to `pos` + the time since the
   fetch (half the round trip counted), then every 250 ms evens out the difference with
   `playbackRate` 0.94–1.06 (gain 0.8/s) and seeks when it's over 0.3 s; "Sounds early / late"
-  moves it 50 ms (kept on the phone). Tested within 150 ms over 20 s.
+  moves it 50 ms (kept on the phone). Tested within 150 ms over 20 s against a stub
+  (`tests/test_station_ui.py`), and against the real player in `tests/test_station_e2e.py`.
+  The visitor routes answer `{station: {...} | null}`; the page takes either that or the bare
+  object.
+* **End to end** (`tests/test_station_e2e.py` + `tests/ui_station_e2e.js`, nothing stubbed):
+  the real server, fake boxes for the owner's house, and a `NullPlayer` keeping real time in
+  place of the sound card. Two songs are added through the station sheet (studied in the page,
+  map and WAV uploaded), sunset on air from 10 pm, 88.1 FM; the station's local clock is moved
+  to sunset: it goes on air by itself with *Concert: whole band*, the Accent's flashes land
+  within one frame (0-50 ms after, the station's 70 ms lead included) of the map's kicks
+  against the player's own position, song 2 starts after the 2 s gap, the yard sign says
+  "Tune to 88.1 FM" with the QR code, Listen on your phone stays within 150 ms of the player,
+  and moving the clock past 10 pm lets song 2 finish, then hands the house back to the normal
+  schedule (warm white). `FM_SHOTS=<dir>` saves the owner's screenshots.
 * **Listen with** (an input picker): `enumerateDevices()` audio inputs (named once the
   microphone was allowed); shown with 2 or more; kept in `localStorage.micInput {id, label}`
   (matched by id, then by name); `getUserMedia({audio: {deviceId: {exact}}})`, falling back to

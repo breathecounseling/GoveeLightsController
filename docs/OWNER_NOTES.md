@@ -263,8 +263,8 @@ What the PC does on its own:
 * A song whose sound is missing is skipped (the card says which one). If the sound stops
   (another program grabbed the sound card, a cable pulled), it tries once more from the same
   place, then pauses and says why: tap Play to carry on.
-* No sound output on the PC: the card says "No sound output found on this computer"; the
-  lights still follow the playlist, silently.
+* No sound output on the PC: the card says "No sound output found on this computer" (and
+  "On air (no sound)" while it plays); the lights still follow the playlist, silently.
 * Windows: turn off the system sounds (Settings → System → Sound → More sound settings →
   Sounds: *No Sounds*) so a ding never goes out on the radio.
 

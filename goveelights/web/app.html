@@ -613,7 +613,6 @@ body.hvon{overflow:hidden}
 .cs .csPals button i{display:block;height:14px;border-radius:5px;margin-top:4px}
 .cs .csPals button.on{border-color:var(--blue);background:#132033}
 #csNowBtn{min-height:44px}
-/* 📻 radio station: big, one-handed controls; the state says on air / off air / why */
 .stn [hidden]{display:none!important}
 .stn button,.stn select,.stn input[type=time],.stn input[type=text]{min-height:44px}
 .ststat{display:flex;gap:8px;align-items:flex-start;font-size:15px;font-weight:700;margin:2px 0 8px;overflow-wrap:anywhere}
@@ -1658,8 +1657,7 @@ async function listenToggle(src){
   const fell = src === 'mic' && MIC.fellBack ? ` The input you picked (${esc((micChoice() || {}).label || 'another input')}) isn’t there now, so this is the usual microphone.` : '';
   listenNote(ac.state === 'running' ? fell + (src === 'pc' ? 'Listening to this PC… play some music. You can switch to your music player: keep this tab open.' : 'Listening… play some music.') : 'The browser is holding the audio paused. Tap Listen again (twice) to retry.');
 }
-/* 🎤 Listen with: the input Listen uses when there are several (a radio in the PC's line-in);
-   named once the mic was allowed; remembered as micInput {id, label}. */
+/* 🎤 Listen with (a radio in the PC's line-in): remembered as micInput {id, label}. */
 const MIC = {list: [], fellBack: false};
 function micChoice(){ try { return JSON.parse(store.get('micInput', 'null')) } catch (e) { return null } }
 function micMatch(){ const ch = micChoice(); return ch ? MIC.list.find(d => d.deviceId === ch.id) || MIC.list.find(d => ch.label && d.label === ch.label) || null : null }
@@ -1683,7 +1681,6 @@ function micPickInit(){
   };
   micPickList();
 }
-/* The picked input, or the usual microphone (with a note) when it's unplugged. */
 async function micStream(c){
   MIC.fellBack = false;
   const ch = micChoice(); if (!ch) return navigator.mediaDevices.getUserMedia({audio: c});
@@ -1921,7 +1918,8 @@ async function songImport(file, ui){
 }
 
 // ------------------------------------------------------------- a song's sound (station.js)
-/* station.js: the station's card, sheet and sending of songs' sound, loaded when needed. */
+/* station.js: the station's card, sheet and sending of songs' sound, loaded when needed: at
+   once when the station is set up or on air, else once its card scrolls near (a light first open). */
 let STATION_JS = null;
 function stationJs(){
   if (window.songSendSound) return Promise.resolve();
@@ -1939,16 +1937,20 @@ async function songSound(id, file, prog, expect){
 }
 
 // ------------------------------------------------------------- 📻 the radio station
-/* 📻 Play → Radio station: the code is in station.js (loaded when the status shows a station). */
 const STN = {s: null, at: 0, missing: false, err: '', key: '', plKey: '', importing: false, soundFor: null};
-/* status.station absent: this computer has no station (the card says so); else station.js takes it. */
 function stnStatus(x){
   const none = !x || typeof x !== 'object';
   if (none !== STN.missing){ STN.missing = none; const m = $('stnMissing'); if (m) m.hidden = !none }
   if (none){ STN.s = null; return }
   if (window.stnStatusApply) return window.stnStatusApply(x);
-  stationJs().then(() => window.stnStatusApply(x)).catch(() => {});
+  STN.pending = x;
+  if (x.on_air || x.set_up || STN.near) return stnJsNow();
+  if (!STN.io && window.IntersectionObserver){
+    STN.io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)){ STN.near = true; STN.io.disconnect(); stnJsNow() } }, {rootMargin: '300px'});
+    STN.io.observe($('stnCard'));
+  } else if (!window.IntersectionObserver) stnJsNow();
 }
+function stnJsNow(){ stationJs().then(() => STN.pending && window.stnStatusApply(STN.pending)).catch(() => {}) }
 async function stationSheet(){
   if (STN.missing) return toast('This lights computer doesn’t have the radio station yet: update the app there.', 4000);
   try { await stationJs() } catch (e) { return toast('The radio station part of the app didn’t load (no connection?). Try again.') }
@@ -4203,28 +4205,11 @@ async function saveVisitor(newLink){
   if (newLink && !confirm('Make a new link? Printed signs with the old QR code will stop working.')) return;
   if (await post('visitor', {value: {...v, new_link: !!newLink}})) { EXTRAS.visitor = (await get('extras')).visitor; drawVisitor(); toast('Saved') }
 }
-/* The yard sign: the visitor QR code and, with a station set up, "Tune to 88.1 FM". */
+/* The yard sign (station.js makes it): the visitor QR code and/or "Tune to 88.1 FM". */
 async function printSign(){
-  const url = visitorUrl(), vis = !!(url && EXTRAS.visitor && EXTRAS.visitor.enabled);
   const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print');     // opened during the tap
-  let st = null;
-  if (!STN.missing) try { await stationJs(); st = STN.s || await stnLoad() } catch (e) { st = null }
-  const radio = !!(st && stnSetUp(st));
-  if (!vis && !radio){ w.close(); return toast('Turn the visitor page on and save first, or set up the radio station (a playlist and a frequency)', 4000) }
-  let qr = '';
-  if (vis){
-    try { await needQR() } catch (e) { w.close(); return toast('Could not load the QR code maker; try again') }
-    const q = qrcode(0, 'M'); q.addData(url); q.make(); qr = q.createSvgTag({cellSize: radio ? 10 : 12, margin: 2}).replace('<svg ', '<svg style="max-width:100%;height:auto" ');
-  }
-  const v = EXTRAS.visitor || {}, hours = radio ? stnHours(st) : '';
-  w.document.write(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Light sign</title><body style="font-family:system-ui;text-align:center;padding:32px 16px;margin:0">
-    <h1 style="font-size:min(${radio ? 44 : 54}px,10vw);margin:0">${esc(v.title || (radio ? 'Lights and music' : 'Pick the lights!'))}</h1>
-    ${radio ? `<div id="fm" style="font-size:min(104px,15vw);font-weight:900;line-height:1.02;margin:18px 0 6px;letter-spacing:-.02em">Tune to ${esc(st.frequency)} FM</div>
-    <p style="font-size:26px;margin:0 0 ${vis ? 20 : 8}px">📻 The music for the lights is on your car radio${hours ? `<br><span style="font-size:20px">${esc(hours)}</span>` : ''}</p>` : ''}
-    ${vis ? `<p style="font-size:${radio ? 20 : 24}px">Scan with your phone camera and choose what the house does ✨${radio ? '<br>(or listen on your phone)' : ''}</p>
-    <div id="qr" style="display:inline-block;padding:14px;border:6px solid #111;border-radius:24px">${qr}</div>` : ''}
-    <p style="font-size:20px">${esc(v.message || '')}</p></body>`);
-  w.document.close(); setTimeout(() => w.print(), 400);
+  try { await stationJs() } catch (e) { w.close(); return toast('Could not load the sign maker; try again') }
+  return window.stnPrintSign(w);
 }
 
 // ------------------------------------------------------------- WLED

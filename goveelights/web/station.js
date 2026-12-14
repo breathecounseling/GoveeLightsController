@@ -107,10 +107,13 @@ function stnLine(){
   const s = STN.s;
   if (STN.missing) return ['bad', 'This lights computer doesn’t have the radio station yet: update the app there.'];
   if (!s) return ['', STN.err || 'Checking the radio station…'];
-  const p = s.player || {}, n = s.now;
+  const p = s.player || {}, n = s.now, quiet = p.ok === false ? ' (no sound)' : '';
+  if (s.on_air && n && stnPaused() && s.message) return ['bad', s.message];          // why it paused (the sound stopped…)
+  if (s.on_air && n) return ['air', `${stnPaused() ? 'Paused' : 'On air' + quiet}: ${n.name}, ${mmss(stnPos())} of ${mmss(n.duration)}`];
+  if (s.on_air) return ['air', s.next ? `On air${quiet}: ${s.next.name} is next` : 'On air' + quiet];
+  // off air: the lights computer's own line knows its clock, the house's sunset, a Stop
+  if (typeof s.status === 'string' && s.status) return [p.ok === false || s.message ? 'bad' : '', s.status];
   if (p.ok === false) return ['bad', p.error || 'No sound output found on this computer.'];
-  if (s.on_air && n) return ['air', `${stnPaused() ? 'Paused' : 'On air'}: ${n.name}, ${mmss(stnPos())} of ${mmss(n.duration)}`];
-  if (s.on_air) return ['air', s.next ? `On air: ${s.next.name} is next` : 'On air'];
   if (!(s.playlist || []).length) return ['', 'Off air. Add songs to the playlist to start.'];
   const w = stnWindow(s);
   if (!w) return ['', 'Off air. Press ▶ to start the playlist now, or choose when it goes on air.'];
@@ -123,6 +126,7 @@ const STN_PLAYER = `<div class="ststat" data-stn="stat"><i aria-hidden="true"></
   <div class="stnow" data-stn="nowbox"><div class="dim" style="font-size:12px">Now playing</div><b data-stn="name"></b>
     <div class="sbar" aria-hidden="true"><i data-stn="bar"></i></div><div class="sttime"><span data-stn="pos"></span><span data-stn="dur"></span></div></div>
   <div class="stnext dim" data-stn="next"></div>
+  <p class="help stbad" data-stn="warn" aria-live="polite" hidden></p>
   <div class="stctl" role="group" aria-label="Radio station buttons"><button data-cmd="prev" aria-label="Previous song">⏮</button><button data-cmd="toggle" data-stn="play" class="pri">▶ Play</button><button data-cmd="next" aria-label="Next song">⏭</button><button data-cmd="stop" aria-label="Stop the station">■</button></div>`;
 function stnDraw(){
   const s = STN.s, [kind, text] = stnLine(), n = s && s.now, run = !!(s && s.on_air && n && !stnPaused());
@@ -135,6 +139,8 @@ function stnDraw(){
     q('pos').forEach(e => e.textContent = mmss(p)); q('dur').forEach(e => e.textContent = mmss(d)) }
   const nx = s && s.next ? `Next: ${s.next.name}` : '';
   q('next').forEach(e => { e.textContent = nx; e.hidden = !nx || !(s && s.on_air) });
+  const wn = s && typeof s.warning === 'string' ? s.warning : '';                 // a song skipped (no sound on the PC)…
+  q('warn').forEach(e => { if (e.textContent !== wn) e.textContent = wn; e.hidden = !wn });
   q('play').forEach(e => { const t = run ? '⏸ Pause' : '▶ Play'; if (e.textContent !== t) e.textContent = t; e.setAttribute('aria-label', run ? 'Pause the station' : 'Play the station') });
   document.querySelectorAll('.stctl').forEach(e => e.hidden = !s);
   const f = $('stnFreqT'); if (f) f.textContent = stnSetUp(s) ? `${s.frequency} FM` : 'music for the cars outside';
@@ -432,6 +438,30 @@ async function stnAddSound(id, file){
     await songLoadList();
     stnAddNote(note ? note.replace(/ The song still plays here;[^.]*\./, '') : `“${esc(g ? g.name : songTitle(file.name))}” has its sound now.`);
   } finally { STN.importing = false; STN.plKey = ''; stnProg(null); stnDraw() }
+}
+
+/* The yard sign, in the window w printSign() opened during the tap: the visitor QR code and,
+   with a station set up, "Tune to 88.1 FM" and its hours. */
+async function stnPrintSign(w){
+  const url = visitorUrl(), vis = !!(url && EXTRAS.visitor && EXTRAS.visitor.enabled);
+  let st = null;
+  if (!STN.missing) st = STN.s || await stnLoad();
+  const radio = !!(st && stnSetUp(st));
+  if (!vis && !radio){ w.close(); return toast('Turn the visitor page on and save first, or set up the radio station (a playlist and a frequency)', 4000) }
+  let qr = '';
+  if (vis){
+    try { await needQR() } catch (e) { w.close(); return toast('Could not load the QR code maker; try again') }
+    const q = qrcode(0, 'M'); q.addData(url); q.make(); qr = q.createSvgTag({cellSize: radio ? 10 : 12, margin: 2}).replace('<svg ', '<svg style="max-width:100%;height:auto" ');
+  }
+  const v = EXTRAS.visitor || {}, hours = radio ? stnHours(st) : '';
+  w.document.write(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Light sign</title><body style="font-family:system-ui;text-align:center;padding:32px 16px;margin:0">
+    <h1 style="font-size:min(${radio ? 44 : 54}px,10vw);margin:0">${esc(v.title || (radio ? 'Lights and music' : 'Pick the lights!'))}</h1>
+    ${radio ? `<div id="fm" style="font-size:min(104px,15vw);font-weight:900;line-height:1.02;margin:18px 0 6px;letter-spacing:-.02em">Tune to ${esc(st.frequency)} FM</div>
+    <p style="font-size:26px;margin:0 0 ${vis ? 20 : 8}px">📻 The music for the lights is on your car radio${hours ? `<br><span style="font-size:20px">${esc(hours)}</span>` : ''}</p>` : ''}
+    ${vis ? `<p style="font-size:${radio ? 20 : 24}px">Scan with your phone camera and choose what the house does ✨${radio ? '<br>(or listen on your phone)' : ''}</p>
+    <div id="qr" style="display:inline-block;padding:14px;border:6px solid #111;border-radius:24px">${qr}</div>` : ''}
+    <p style="font-size:20px">${esc(v.message || '')}</p></body>`);
+  w.document.close(); setTimeout(() => w.print(), 400);
 }
 
 // the Play card's player, now that this has loaded
