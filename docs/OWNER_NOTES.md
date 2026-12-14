@@ -155,43 +155,8 @@ The effect creator audit found ways to lose work in Create; they are fixed:
   silently). Your own copy of a built-in is *Save as my version*; *Restore the original*
   removes it. Your presets live in `user_presets/`; the built-ins in `presets/` are never
   written.
+
 ## Make the house dance to a song (Dec 2026)
-
-Everything is on **Play → Music**. Pick a look that follows the music first (the whole-house
-**Music map**, or *Music pulse* / *Party beat*), then give it music one of three ways:
-
-1. **🎵 Pick a song file** (best, exactly in time). On the PC or the phone, pick an MP3, M4A
-   or WAV. The app studies it once (a bar fills up: a few seconds on the PC, 10-20 seconds on
-   the phone): where the beats, kicks, snares and hi-hats are, where someone sings, the
-   chords, the quiet parts and the drops. Only that study goes to the lights computer, not
-   the song. Press **▶ Play**: the song plays from that device and the house dances to it
-   with no delay, because the lights already know what's coming. Seek and pause as you
-   like. Picking the same file again later skips the study.
-   * Keep the screen on while it plays. If the phone locks, the music may keep going but the
-     lights stop following within 2 seconds. **For a long show, play the songs on the PC.**
-   * **Songs already studied** lists them; **Forget** removes a study (it asks first; your
-     song file is never touched).
-2. **🖥 Listen to this PC** (only on the computer, in Chrome or Edge). For Spotify, YouTube
-   or anything else playing on the PC. Chrome asks what to share: pick **Entire screen**
-   and tick **Share system audio** at the bottom (or pick the music's tab and tick **Share
-   tab audio**). Only the sound is used; nothing of the screen is kept or sent. If you
-   forget the tick, the app says so. An iPhone can't do this (Apple doesn't let a web page
-   hear the phone's own sound); use the song file or the microphone there.
-3. **🎤 Listen** (the phone's microphone, near the speaker). Works with any music, a band or
-   a party, but it hears the room, so it's a little behind and less exact than the other two.
-
-What the house does with it (the Music map's standard set-up): the **Accent** pulses on the
-bass and kick drum, the **Eaves** glow with the singing (colour from the song's key), the
-**Peak** zigzag fills up from the bottom with the chords and strings, the **Tip** sparkles on
-the hi-hats, and a drop flashes the whole house.
-
-**If the lights are early or late:**
-* Song: while it plays, tap **👆 Tap along** and tap the big button on every beat you *hear*
-  (about 10 taps, don't watch the lights), then **Set the timing**. Bluetooth speakers are
-  about a fifth of a second behind; this finds that. Or move **Early / late** under the song
-  yourself (right = lights earlier).
-* Listening: the same **Tap along** works once the BPM shows; **Early / late** appears while
-  listening.
 
 Your words: "different parts of the house react to bass, strings, vocal... However the pros
 do it." Concert lighting gives every light its own instrument, and now the house does too:
@@ -200,38 +165,61 @@ do it." Concert lighting gives every light its own instrument, and now the house
 * **The Eaves** (facing the street) glow with the **singing**, in the colour of the song's key.
 * **The Peak** fills its zigzag rows from the bottom with the **strings, pads and keys**.
 * **The Tip** sparkles on the **hi-hats**.
-* Every **drop** flashes the whole house.
+* When the song goes quiet the house hushes, and every **drop** flashes the whole house white.
 
-**To play it:** Play → *Concert: whole band* (or *Concert: bass drop*, *Concert: vocals out
-front*, *Concert: strings and sparkle*, *Spectrum on the eaves*, *Dance party pro*; they're
-under the Music filter). Then give it music:
+Everything is on **Play → Music**, in three steps.
 
-1. **Best: play the song from the app.** The song is worked out ahead of time, so the lights
-   know every kick, chorus and drop before it comes and are exactly on time. Play it on the
-   PC's speakers or the phone.
-2. **Or listen:** Play → 🎤 **Listen**, with the phone near the speakers.
+**1 · Give it music** (one of three buttons):
 
-**Change who plays what:** Play → 🎛 **Music map**. Tap a part of the house (on the picture
-or the buttons under it), then choose what it **listens to** (Bass & kick, Vocals, Strings &
-pads, Hi-hats, Snare, Brightness, Loudness, Spectrum), how it **moves** (Glow, Pulse, Fill up,
-Sparkle, Chase, Spectrum bars) and its **colours**, or tick *Colour follows the song's key*.
-The house changes as you tap; the bar under each part shows what it hears right now.
-**Save** keeps it; closing without saving puts back what you had; **Reset to default** (tap
-twice) goes back to the list above.
+* **🎵 Play a song** (best, exactly in time). On the PC or the phone, pick an MP3, M4A or
+  WAV. The app studies it once (a bar fills up: a few seconds on the PC, 10-20 seconds on the
+  phone): the beats, kicks, snares and hi-hats, where someone sings, the chords, the quiet
+  parts and the drops. Only that study goes to the lights computer, never the song. Press
+  **▶ Play**: the song plays from that device and the house knows every beat before it
+  comes. Pause holds the house still; seeking jumps the lights with it. Picking the same
+  file again later skips the study.
+  * Keep the screen on while it plays. If the phone locks, the music may keep going but the
+    lights stop following within 2 seconds. **For a long show, play the songs on the PC.**
+  * **Songs already studied** lists them; **Forget** removes a study (it asks first; your
+    song file is never touched).
+* **🖥 Listen to this PC** (only shows on the computer, in Chrome or Edge). For Spotify,
+  YouTube or anything else playing on the PC. Chrome asks what to share: pick **Entire
+  screen** and tick **Share system audio** at the bottom (or pick the music's tab and tick
+  **Share tab audio**). Only the sound is used; nothing of the screen is kept or sent. If you
+  forget the tick, the app says so.
+* **🎤 Listen** (the phone's microphone, near the speakers). Works with any music, a band or a
+  party. It hears the room, so it's a touch less exact than a song file; once the drums are
+  steady the lights flash on the beat itself rather than when the microphone hears it.
 
-**If the lights are early or late:** Play → ⏱ **Lights early / late**. Start the music, tap
-the big button exactly with the beat 8 times, and it sets itself. Songs from the app, the
-PC's sound and the phone's microphone each have their own setting (Bluetooth speakers
-make the sound late; this fixes that). You can also slide them by hand: lights after the
-beat → slide right.
+**2 · Pick a look:** *Concert: whole band* (the set-up above), *Concert: bass drop*, *Concert:
+vocals out front*, *Concert: strings and sparkle*, *Spectrum on the eaves* or *Dance party
+pro*. The one playing is lit up. More are under the Music filter in Play (*Music pulse*,
+*Party beat*...).
+
+**3 · Fine-tune** (only if you want to):
+
+* **🎛 Music map** changes who plays what. Tap a part of the house (on the picture or the
+  buttons under it), then choose what it **listens to** (Bass & kick, Vocals, Strings & pads,
+  Hi-hats, Snare, Brightness, Loudness, Spectrum), how it **moves** (Glow, Pulse, Fill up,
+  Sparkle, Chase, Spectrum bars) and its **colours**, or tick *Colour follows the song's key*.
+  The house changes as you tap; the bar under each part shows what it hears right now.
+  **Save** keeps it; closing without saving puts back what you had; **Reset to default** (tap
+  twice) goes back to the list above.
+* **⏱ Lights early / late** if the flashes come before or after the beat you hear. Start the
+  music, then **Tap along**: tap the big button exactly with the beat 8 times (listen, don't
+  watch the lights) and it sets itself; doing it again gives the same answer. Songs from the
+  app, the PC's sound and the phone's microphone each have their own setting (Bluetooth
+  speakers make the sound about a fifth of a second late; this fixes that). You can also
+  slide them by hand: lights after the beat → slide right.
 
 Good to know:
-* Without music, these looks dance to a made-up song on the tempo, so they still look
-  right in the previews and with the phone locked.
-* An iPhone can't share the sound it is playing with a web page: on the iPhone use
-  🎤 Listen or play the song from the app.
-* Your songs are kept in `user_songs` next to the app (never uploaded anywhere); a song is
-  only deleted when you delete it.
+* **An iPhone can't share the sound it is playing** with a web page (Apple doesn't allow
+  it), so there's no "Listen to this phone": on the iPhone use 🎵 Play a song or 🎤 Listen.
+* Without music, these looks dance to a made-up song on the tempo, so they still look right
+  in the previews and with the phone locked.
+* Your songs' studies are kept in `user_songs` next to the app (never uploaded anywhere); one
+  is only deleted when you tap Forget.
+* The microphone needs the secure (https) address from REMOTE.md on a phone.
 
 ## Make your own look in 5 steps
 

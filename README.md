@@ -637,8 +637,10 @@ password under More → Security, or with `python -m goveelights set-password`.
 
 **Listen to the music (beat sync):** Play → **Music** → **🎤 Listen** (the phone's
 microphone), **🖥 Listen to this PC** (desktop Chrome/Edge: the sound the computer itself is
-playing), or **🎵 Pick a song file** (below). The house keeps time with the music and each
-part can follow a different part of it (bass, singing, chords, hi-hats):
+playing), or **🎵 Play a song** (below); then **2 · Pick a look** (*Concert: whole band* and
+friends) and, if needed, **3 · Fine-tune** (🎛 Music map, ⏱ Lights early / late). The house
+keeps time with the music and each part can follow a different part of it (bass, singing,
+chords, hi-hats):
 * The browser does the listening (Web Audio, nothing is recorded or uploaded), in
   `goveelights/web/music.js` (no dependencies; runs in the page, as an AudioWorklet tap
   and in node for the tests). Raw samples come from an AudioWorklet (`/static/music.js`
@@ -682,15 +684,15 @@ part can follow a different part of it (bass, singing, chords, hi-hats):
   second of song, ~1.6 MB for 4 minutes) — never the sound. A file picked again (same
   name and size) reuses its study. Then the song plays in the page (`<audio>`, PC speakers
   or the phone) and the page posts where it is (`POST /api/song/play {id, pos, playing,
-  rate}`) 4 times a second and on play/pause/seek; the lights look the music up in the map
+  rate, rtt}`) 4 times a second and on play/pause/seek, and once more when the audio clock
+  really starts moving; the lights look the music up in the map
   ahead of time, so there is no microphone lag. A locked phone stops the page, so the
   lights stop following: play long shows from the PC. **Songs already studied** lists
   them; **Forget** (after a confirmation) removes a study (`DELETE /api/song?id=`).
-* **Tap along** (shows while listening or while a song plays): tap the big button on every
-  beat you hear for ~10 beats; the median gap between your taps and the beats the lights
-  use moves that source's timing (`POST /api/music/settings {offset_ms: {mic|pc|song}}`).
-  Bluetooth speakers lag ~0.2 s; this is how a song's timing finds that.
-* **Early / late** (shows while listening, saved): the lights run this far ahead of the music to make
+* **Tap along** lives in **⏱ Lights early / late** (see *Concert sync* below): 8 taps on the
+  beat you hear set that kind of music's timing on the PC. Bluetooth speakers lag ~0.2 s;
+  this is how a song's timing finds that.
+* **Early / late** (⏱ Lights early / late, saved per kind of music): the lights run this far ahead of the music to make
   up for the microphone, a frame of rendering and the Govee controllers (default +70 ms).
   If the house flashes after the kick, move it right; before the kick, left. When a heavy
   preset makes the app drop to 15 or 12 frames a second, it adds the longer half frame by
@@ -764,8 +766,9 @@ slow fills, hi-hats to small sparkles, snares to short white snaps, and drops ar
   most 300 songs). `GET /api/songs` lists them; `DELETE /api/song?id=` forgets one (only on
   your tap). While the browser plays the song it posts `POST /api/song/play {id, pos, playing,
   rate}` every quarter second and on play / pause / seek; the PC runs the song's clock itself
-  between updates (errors up to 0.25 s are slewed away at no more than 2 % faster or slower,
-  bigger ones are a seek and jump) and every frame reads the map at the position the lights
+  between updates (errors up to 0.25 s are slewed away at no more than 10 % faster or slower,
+  bigger ones are a seek and jump; for 1 s after a start or a seek, errors over 15 ms are taken
+  at once, because the browser's audio clock reads a few tens of ms off while its player starts) and every frame reads the map at the position the lights
   show (frame lookups are one index; hits, beats, sections and drops are found from a
   per-frame index), so the lights are on time with no microphone in the way. A playing song
   wins over the listening phones and hands back to them 2 s after its last update; its tempo
@@ -806,6 +809,23 @@ slow fills, hi-hats to small sparkles, snares to short white snaps, and drops ar
   strings & pads, drums, brightness, how big the song is, the middle and the treble
   (`modulation.SOURCES`: `sub kick snare hat vocal harmonic percussive bright energy mid
   high`; hits flash and fall like the beat). An unknown source is refused when a scene loads.
+* **Keeping the beat tight.** A microphone hears a kick ~0.1 s late, so the lights don't wait
+  for it: once a kick or snare has come on the beat grid two beats running (or every other
+  beat), the PC predicts the next one and flashes on the beat itself (a *flywheel*; a missed
+  hit is predicted at most once, so a breakdown goes quiet). Listening counts as music while
+  the sound is tonal (held chords, singing) even with no drums, so a breakdown hushes the
+  house instead of falling back to the made-up song. A paused song holds the house still (all
+  music levels at zero) for 2 s and the page keeps saying "paused" once a second; the end of
+  the song hands back to the microphone at once. Song maps also mark a drop where the bass
+  comes back with a kick after 2 s or more far under its best, and start a section there.
+* **Tested end to end** (`tests/test_music_e2e.py`, skipped without Playwright): a made-up
+  30 s, 120 BPM song (`tests/music_song.py`: kicks, snares on 2 and 4, eighth-note hats,
+  a C-G-Am-F pad, sung phrases, a breakdown at 20 s and a drop at 24 s) is played into
+  Chromium's fake microphone and then picked as a song file, and the frames sent to the
+  house are checked: the Accent pulses on the kicks, the Tip sparkles with the hats, the
+  Eaves rise with the voice, the Peak follows the pad, the breakdown hushes and the drop
+  flashes white; with the song file the kicks land within one frame (50 ms), pause holds
+  still and seek jumps.
 * **What can't be done:** an iPhone can't share the sound it is playing with a web page, so
   on an iPhone use 🎤 Listen (the microphone) or play the song from the app; the PC's own
   sound needs the PC's browser.
