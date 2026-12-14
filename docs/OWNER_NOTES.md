@@ -176,8 +176,9 @@ Everything is on **Play → Music**, in three steps.
   phone): the beats, kicks, snares and hi-hats, where someone sings, the chords, the quiet
   parts and the drops. Only that study goes to the lights computer, never the song. Press
   **▶ Play**: the song plays from that device and the house knows every beat before it
-  comes. Pause holds the house still; seeking jumps the lights with it. Picking the same
-  file again later skips the study.
+  comes. Pause holds the house still for up to a minute; after that the look plays again
+  (press Play and the lights follow the song again). Seeking jumps the lights with it.
+  Picking the same file again later skips the study. Songs up to 17 minutes long fit.
   * Keep the screen on while it plays. If the phone locks, the music may keep going but the
     lights stop following within 2 seconds. **For a long show, play the songs on the PC.**
   * **Songs already studied** lists them; **Forget** removes a study (it asks first; your
@@ -193,7 +194,8 @@ Everything is on **Play → Music**, in three steps.
 
 **2 · Pick a look:** *Concert: whole band* (the set-up above), *Concert: bass drop*, *Concert:
 vocals out front*, *Concert: strings and sparkle*, *Spectrum on the eaves* or *Dance party
-pro*. The one playing is lit up. More are under the Music filter in Play (*Music pulse*,
+pro*. The one playing is lit up. If you start a song or Listen while a look that ignores
+music is on, the card says so and offers **▶ Concert: whole band** in one tap. More are under the Music filter in Play (*Music pulse*,
 *Party beat*...).
 
 **3 · Fine-tune** (only if you want to):
@@ -217,6 +219,14 @@ Good to know:
   it), so there's no "Listen to this phone": on the iPhone use 🎵 Play a song or 🎤 Listen.
 * Without music, these looks dance to a made-up song on the tempo, so they still look right
   in the previews and with the phone locked.
+* The Accent flashes on the **kick drum**, not on bass notes or guitar: a bass line or a low
+  guitar chord on its own doesn't flash it (the very first note out of silence sometimes
+  does). Big booming kicks (808s) count.
+* Slow songs: a groove at 75 BPM with the snare on 3 stays 75, it isn't doubled to 150.
+* Between two songs, the silence and the next song starting don't flash the house as a drop.
+* If the Music map says a phone's Lights page is **out of date**, close the Lights page on
+  that phone and open it again: until then singing and strings stay dark on the house (that
+  old page only sends loudness and bass).
 * Your songs' studies are kept in `user_songs` next to the app (never uploaded anywhere); one
   is only deleted when you tap Forget.
 * The microphone needs the secure (https) address from REMOTE.md on a phone.

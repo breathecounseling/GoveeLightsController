@@ -757,7 +757,31 @@ slow fills, hi-hats to small sparkles, snares to short white snaps, and drops ar
   out from those (its beats are the kicks). `audio.synthetic()` makes up the same keys (kick
   on the beat, snare on 2 and 4, hats on the eighths, a singer with vibrato in four-bar
   phrases, a swelling pad, C-G-Am-F chords, a drop every 64 beats) without changing its
-  older keys, so previews and tiles look right and no recorded frame moved.
+  older keys, so previews and tiles look right and no recorded frame moved. An update from
+  an older phone's page (only `level` and `bass`) leaves `vocal` and `harmonic` at 0 (the
+  parts listening to singing or strings stay dark rather than all following the loudness),
+  and `GET /api/music/live` says `"basic": true` so the Music map asks for that page to be
+  reopened.
+* **Telling the drums from the bass and the guitar** (`goveelights/web/music.js`, the same
+  rules live and in song maps). A *kick* needs the low end (20-150 Hz) to rise at least 7 dB
+  more than the body (150-1000 Hz) does (a guitar chug or a bright bass note lifts the body
+  more), and then to die away: the low end's peak level per ~20 ms block (two cascaded
+  120 Hz low-passes, `LowEnv`) must fall at least 0.04 dB/ms over the next ~85 ms (a tight
+  kick: 0.05-0.09), or fall at all after jumping at least 10 dB out of the low end that was
+  there (an 808 or a big room: a 0.13-0.3 s boom; a bass note rises only 3-7 dB out of the
+  last one). Live, a kick is therefore reported ~85 ms after it sounds (with its own time;
+  the flywheel below keeps the flash on the beat). It must also be within 9 dB of the kicks
+  around it (live: a level that jumps to each kick's peak and sinks 2 dB a second; songs:
+  the kicks within 2 s), which drops bass notes between the kicks. A *snare* needs its
+  rattle (2.5-10 kHz) to rise with real energy against the body's rise (at least -11 dB
+  live, -6.5 dB in songs). A held E2 power chord, a palm-muted chug or an eighth-note bass
+  line alone gives no kicks and no snares (the first note of a bass line out of silence may
+  read as an 808). *Strings & pads* (`harmonic`) is the harmonic half's level on its own
+  range, times its share of all the sound (-40 dB of it: nothing, -25 dB: all) and how tonal
+  the spectrum is (flat like noise: 0; four or more peaks 12 dB over their neighbourhood:
+  1), so a bass line or drums alone read ~0 and a quiet song in a noisy room keeps its
+  chords. *Half time:* when the drums fall on every other grid beat with hats between, the
+  slower tempo is the beat (a 75 BPM groove is 75, not 150), in songs and while listening.
 * **Song maps (the pro way, like xLights timing tracks).** The browser decodes a song file,
   analyses all of it ahead of time at 50 frames a second and uploads the map
   (`POST /api/song`, at most 8 MB: frames of bands / vocal / harmonic / percussive / bright /
@@ -810,23 +834,44 @@ slow fills, hi-hats to small sparkles, snares to short white snaps, and drops ar
   strings & pads, drums, brightness, how big the song is, the middle and the treble
   (`modulation.SOURCES`: `sub kick snare hat vocal harmonic percussive bright energy mid
   high`; hits flash and fall like the beat). An unknown source is refused when a scene loads.
-* **Keeping the beat tight.** A microphone hears a kick ~0.1 s late, so the lights don't wait
-  for it: once a kick or snare has come on the beat grid two beats running (or every other
-  beat), the PC predicts the next one and flashes on the beat itself (a *flywheel*; a missed
-  hit is predicted at most once, so a breakdown goes quiet). Listening counts as music while
-  the sound is tonal (held chords, singing) even with no drums, so a breakdown hushes the
-  house instead of falling back to the made-up song. A paused song holds the house still (all
-  music levels at zero) for 2 s and the page keeps saying "paused" once a second; the end of
-  the song hands back to the microphone at once. Song maps also mark a drop where the bass
-  comes back with a kick after 2 s or more far under its best, and start a section there.
+* **Keeping the beat tight.** A microphone hears a kick ~0.1-0.2 s late, so the lights don't
+  wait for it: the PC predicts the next hit from the drum's bar pattern and flashes on the
+  beat itself (a *flywheel*, `audio._flywheel`): a hit is due on a beat when the drum was
+  heard on each of the last four beats, or on this beat a bar and two bars ago while nothing
+  heard in the bar before went missing in the last bar (a kick on 1 and 3 is predicted on 1
+  and 3, never on 2 and 4; a missed hit is predicted at most once, so a breakdown goes
+  quiet). Listening counts as music while the sound is tonal (held chords, singing) even
+  with no drums, so a breakdown hushes the house instead of falling back to the made-up
+  song. A paused song holds the house still (all music levels at zero) while the page keeps
+  saying "paused" once a second, for at most a minute (`SONG_PAUSE_HOLD`): then the look
+  plays again, the page stops saying so and tells you, and the Music map's *Hearing* line
+  says when a paused song is holding the house. The end of the song hands back to the
+  microphone at once. Song maps also mark a drop where the bass comes back with a kick after
+  2 s or more far under its best, and start a section there. A drop is never a song
+  starting: live, the low stretch before it must have had music in it (the whole sound
+  within 20 dB of its recent best for 60 % of the time), and the PC ignores a drop within
+  2 s of the phone hearing no music (`DROP_QUIET_S`); a silent bar in a song map isn't a
+  breakdown either.
+* **When nothing follows the music.** `GET /api/status` says `look_music`: whether the look
+  playing has a Music effect, the *Beat & loudness* extra or a setting that moves with the
+  music. When a song plays or Listen starts and it doesn't, the Music card offers *▶ Concert:
+  whole band* in one tap. While a song is loaded the microphone's note is hidden.
+* **Song length.** The page refuses a song longer than 17 minutes before studying it, and
+  checks the map against the same 8 MB the PC keeps before sending (whole numbers stay
+  integers in the kept map, so it is about the size sent).
 * **Tested end to end** (`tests/test_music_e2e.py`, skipped without Playwright): a made-up
-  30 s, 120 BPM song (`tests/music_song.py`: kicks, snares on 2 and 4, eighth-note hats,
-  a C-G-Am-F pad, sung phrases, a breakdown at 20 s and a drop at 24 s) is played into
+  35 s, 120 BPM track (`tests/music_song.py`: kicks, snares on 2 and 4, eighth-note hats,
+  a C-G-Am-F pad, sung phrases, a plucked bass on the eighths at 16-20 s, a breakdown at
+  20 s, a drop at 24 s, then 3 s of silence and the next song at 33 s) is played into
   Chromium's fake microphone and then picked as a song file, and the frames sent to the
-  house are checked: the Accent pulses on the kicks, the Tip sparkles with the hats, the
-  Eaves rise with the voice, the Peak follows the pad, the breakdown hushes and the drop
-  flashes white; with the song file the kicks land within one frame (50 ms), pause holds
-  still and seek jumps.
+  house are checked: the Accent pulses on the kicks, timed from when the microphone opened
+  (within 0.1 s) and dark between them where the bass plays, the Tip sparkles with the
+  hats, the Eaves rise with the voice, the Peak follows the pad, the breakdown hushes, the
+  drop flashes white and the next song after the silence doesn't; with the song file the
+  kicks land within one frame (50 ms) and none on a bass note, pause holds still and seek
+  jumps. `tests/test_music_analysis.py` checks the hits on their own: kicks with a tight
+  or a long boom, under a pad and a voice, over a bass line, a plucked bass or guitar
+  chugs, and none from those alone.
 * **What can't be done:** an iPhone can't share the sound it is playing with a web page, so
   on an iPhone use 🎤 Listen (the microphone) or play the song from the app; the PC's own
   sound needs the PC's browser.
