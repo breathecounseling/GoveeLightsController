@@ -151,9 +151,65 @@ const { chromium } = require('playwright');
     await tap('#surL .chip:has-text("Colours")');
     await tap('#surGo'); await tap('#surGo');
     await scan('surprise'); await shot('14-surprise');
-    out.surprise = await page.evaluate(() => ({ recent: SUR.recent.length, locked: [...SUR.locks], pal: draft.layers[0].palette, cols: draft.layers[0].params.colors }));
+    // the colours of a layer, whichever colour settings its look has
+    const colsOf = 'L => EFX[L.effect].params.filter(isColour).flatMap(p => [].concat(val(L, p)))';
+    out.surprise = await page.evaluate(f => { const colsOf = eval(f); return { recent: SUR.recent.length, locked: [...SUR.locks], pal: draft.layers[0].palette, cols: colsOf(draft.layers[0]) } }, colsOf);
     await tap('#surK');
     out.steps.push('advanced');
+
+    // ---------------------------------------------------- the review's fixes
+    // Surprise me with Colours locked, 40 rolls from the Broncos look: every roll keeps them
+    out.surpriseRolls = await page.evaluate(f => { const colsOf = eval(f), keep = JSON.parse(JSON.stringify(draft)), want = colsOf(keep.layers[0])[0], bad = [];
+      for (let k = 0; k < 40; k++){ draft = JSON.parse(JSON.stringify(keep)); randomize(); const c = colsOf(draft.layers[0]);
+        if (c[0] !== want) bad.push(draft.layers[0].effect + ':' + (c[0] || 'none')) }
+      draft = keep; renderEditor(); push(); return { want, bad } }, colsOf);
+    // opening Paint in the big view and leaving without painting adds no layer
+    await page.evaluate(() => { newScene() }); await wait(400);
+    await tap('#pv'); await page.waitForSelector('#hv.on'); await wait(400);
+    out.stageH = await page.evaluate(() => { hvZoom(false); hvRender(); const ys = HV.g.pts.map(p => p[1]); return { stage: Math.round($('hvStage').getBoundingClientRect().height), house: Math.round(Math.max(...ys) - Math.min(...ys)) } });
+    await shot('16-big-view-sized');
+    await tap('#hvMode button[data-v="paint"]');
+    await tap('#hvMode button[data-v="look"]');
+    await tap('#hvMode button[data-v="paint"]');
+    await tap('#hvClose');
+    out.paintLeft = await page.evaluate(() => draft.layers.map(L => L.effect));
+    // a pinch never counts as a tap on the house
+    out.pinchTap = await page.evaluate(async () => { hvOpen('pick'); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const L = draft.layers[sel], before = JSON.stringify(L.target), c = $('hvc'), r = c.getBoundingClientRect(), i = LAYOUT.target_idx['Porch'][3];
+      const at = (id, type, x, y) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y, bubbles: true, isPrimary: id === 1, pointerType: 'touch' }));
+      const x = r.left + HV.g.pts[i][0], y = r.top + HV.g.pts[i][1];
+      at(1, 'pointerdown', x, y); at(2, 'pointerdown', x + 80, y); at(2, 'pointermove', x + 140, y); at(2, 'pointerup', x + 140, y); at(1, 'pointerup', x + 2, y);
+      const after = JSON.stringify(L.target); hvClose(); return { before, after } });
+    // an extra's setting can move by itself (Glow: …)
+    await page.evaluate(() => { draft.layers[0].fx.push({ type: 'glow', params: {}, mod: {}, enabled: true }); changed(true) }); await wait(400);
+    await page.evaluate(() => { const s = [...document.querySelectorAll('#ed-how details')].find(d => /Advanced/.test(d.textContent)); s.open = true; s.scrollIntoView({ block: 'start' }) });
+    await wait(300);
+    out.fxMoves = await page.evaluate(() => [...document.querySelectorAll('#ed-how .mlist button span')].map(s => s.textContent).filter(t => /^Glow: /.test(t)));
+    await tap(page.locator('#ed-how .mlist button', { hasText: 'Glow:' }).first());
+    out.fxModTitle = await page.evaluate(() => document.getElementById('sheetTitle').textContent);
+    out.fxMod = await page.evaluate(() => Object.keys(draft.layers[0].fx[0].mod || {}).length);
+    await page.evaluate(() => closeSheet()); await wait(300);
+    // retargeting keeps a Stencil or Darken; only the adding mixes switch to Cover
+    out.blendKept = await page.evaluate(() => { const res = {};
+      ['mask', 'multiply', 'add'].forEach(m => { draft.layers.push(blankLayer('gradient', { blend: m })); sel = draft.layers.length - 1; setTarget(draft.layers[sel], 'Peak'); res[m] = draft.layers[sel].blend; draft.layers.pop(); sel = 0 });
+      changed(true); return res });
+    // This phone while a show plays: asked first, in the page
+    out.houseOff = await page.evaluate(() => { $('toast').classList.remove('show'); const was = [ST.live, ST.interrupt]; ST.live = true; ST.interrupt = { label: 'Touchdown!' }; showOn(false);
+      const r = { title: $('sheetTitle').textContent, open: $('sheet').classList.contains('on'), text: $('sheetBody').textContent.replace(/\s+/g, ' ').trim(), label: $('soPhone').textContent.trim() };
+      [ST.live, ST.interrupt] = was; return r });
+    await wait(500); await scan('turn the house off'); await shot('17-house-off-ask');
+    await tap('#soKeep');
+    // the cost chip reads the draft's own cost first
+    out.cost = await page.evaluate(() => { lastSceneCost = { cost_ms: 40, budget_ms: 50 }; costUI(); const heavy = $('costChip').textContent;
+      lastSceneCost = { cost_ms: 5, budget_ms: 50 }; costUI(); const light = $('costChip').textContent; lastSceneCost = null; costUI(); return [heavy, light] });
+    // text and time boxes are 44 px tall (New Year's ball drop: "Lands at (HH:MM)", "Message")
+    await page.evaluate(() => { newScene(); draft.layers[0] = blankLayer('ball_drop'); changed(true) }); await wait(500);
+    await page.evaluate(() => document.querySelectorAll('#s-create details').forEach(d => d.open = true));
+    await wait(300);
+    out.textBoxes = await page.evaluate(() => [...document.querySelectorAll('#s-create .prm input[type=text], #s-create .prm input[type=number]')].map(i => Math.round(i.getBoundingClientRect().height)));
+    await page.evaluate(() => { $('toast').classList.remove('show'); document.querySelector('#s-create .prm input[type=text]').scrollIntoView({ block: 'center' }) }); await wait(300);
+    await scan('text boxes'); await shot('18-text-boxes');
+    out.steps.push('fixes');
 
     // ---------------------------------------------------- warm white + gold glints
     await page.evaluate(() => { newScene(); draft.layers[0] = blankLayer('solid', { palette: 'Warm white' }); changed(true) }); await wait(500);

@@ -30,6 +30,11 @@ NFL = {
 }
 
 
+LEAGUE_WORDS = {"nfl": "NFL", "nba": "NBA", "nhl": "NHL", "mlb": "MLB", "wnba": "WNBA", "mls": "MLS",
+                "college-football": "college football", "mens-college-basketball": "college basketball",
+                "womens-college-basketball": "college basketball"}
+
+
 def team_palettes(game: dict | None, seen: dict | None = None) -> list[dict]:
     """[{"name", "colors", "mine"}]: the Game day teams (config "game" -> "teams") first,
     with the colours the tracker last saw (`seen`: "league:team" -> game info), then the
@@ -43,7 +48,8 @@ def team_palettes(game: dict | None, seen: dict | None = None) -> list[dict]:
             continue
         cols = ((seen or {}).get(f"{league}:{team}") or {}).get("colors") or []
         cols = [c.lower() for c in cols if isinstance(c, str) and _HEX.match(c)][:2]
-        name = team
+        # "DEN (NBA)": the abbreviation alone is only clear for the NFL teams named below
+        name = f"{team} ({LEAGUE_WORDS.get(league, league.upper())})" if league else team
         if league == "nfl" and team in NFL:
             name = NFL[team][0]
             cols = cols if len(cols) == 2 else NFL[team][1]

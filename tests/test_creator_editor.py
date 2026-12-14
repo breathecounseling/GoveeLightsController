@@ -60,9 +60,9 @@ class Teams(unittest.TestCase):
         seen = {"nba:DEN": {"colors": ["#0E2240", "#FEC524"]}, "nfl:DEN": {"colors": ["#111111", "bad"]}}
         t = team_palettes({"teams": [{"league": "nba", "team": "DEN"}, {"league": "nfl", "team": "DEN"},
                                      {"league": "nhl", "team": "XYZ"}, "junk"]}, seen)
-        self.assertEqual(t[0], {"name": "DEN", "colors": ["#0e2240", "#fec524"], "mine": True})
+        self.assertEqual(t[0], {"name": "DEN (NBA)", "colors": ["#0e2240", "#fec524"], "mine": True})
         self.assertEqual(t[1]["colors"], ["#fb4f14", "#002244"])      # a broken tracker answer: the table
-        self.assertNotIn("XYZ", [x["name"] for x in t])               # no colours known: left out
+        self.assertNotIn("XYZ (NHL)", [x["name"] for x in t])               # no colours known: left out
         self.assertEqual(team_palettes(None)[0]["mine"], False)
 
 

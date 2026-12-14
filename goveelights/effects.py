@@ -64,8 +64,6 @@ COMMON_LABELS = {
     "seed": "Variation", "idle": "Without music", "tempo_mode": "Tempo", "loop_bars": "Loop length (bars)",
     "meter": "Rhythm", "winner": "Who wins",
 }
-# The choices of the shared "axis" param, in plain words (the stored values don't change).
-AXIS_WORDS = {"strip": "along the lights", "run": "each run", "x": "left → right", "y": "bottom → top"}
 
 
 def param_role(name: str, kind: str, label: str = "") -> str:
@@ -83,13 +81,6 @@ def param_role(name: str, kind: str, label: str = "") -> str:
             name in ("rate", "amount") and any(w in low for w in ("per second", "per minute", "/s"))):
         return "density"
     if name in ("level", "brightness", "intensity", "base_level"):
-        return "level"
-    return ""
-    if name == "speed" or name.endswith("_speed"):
-        return "speed"
-    if name in ("density", "stars", "sparks", "glints") or (name == "rate" and "per second" in label.lower()):
-        return "density"
-    if name in ("level", "brightness", "intensity"):
         return "level"
     return ""
 

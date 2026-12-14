@@ -34,7 +34,7 @@ class CreateScreenOnAPhone(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         out = json.loads(res.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [], out)
-        self.assertEqual(out["steps"], ["create", "scroll", "quick", "broncos", "big view", "advanced", "glints"], out)
+        self.assertEqual(out["steps"], ["create", "scroll", "quick", "broncos", "big view", "advanced", "fixes", "glints"], out)
         self.assertEqual(out["overflow"], [])
         self.assertEqual(out["small"], [])                    # nothing under 44 x 44
         self.assertEqual(out["unnamed"], [])                  # every slider, colour, checkbox named
@@ -80,6 +80,31 @@ class CreateScreenOnAPhone(unittest.TestCase):
         self.assertEqual(out["surprise"]["locked"], ["colours"])
         self.assertEqual(out["surprise"]["recent"], 2)
         self.assertEqual(out["surprise"]["cols"][0], "#fb4f14")
+        # every Surprise roll with Colours locked keeps the colours (no rainbow, comet's own colour)
+        self.assertEqual(out["surpriseRolls"]["want"], "#fb4f14")
+        self.assertEqual(out["surpriseRolls"]["bad"], [])
+        # the big view on an upright phone: the stage fits the house instead of black bands
+        self.assertGreaterEqual(out["stageH"]["house"] / out["stageH"]["stage"], 0.4, out["stageH"])
+        # Paint opened and left without painting leaves no empty Paint layer
+        self.assertNotIn("paint", out["paintLeft"])
+        # lifting a finger after a pinch doesn't pick a part
+        self.assertEqual(out["pinchTap"]["before"], out["pinchTap"]["after"])
+        # an extra's settings can move by themselves
+        self.assertTrue(out["fxMoves"], out)
+        self.assertTrue(out["fxModTitle"].startswith("Moves by itself"), out["fxModTitle"])
+        self.assertEqual(out["fxMod"], 1)
+        # a part of the house keeps Stencil and Darken; an adding mix becomes Cover
+        self.assertEqual(out["blendKept"], {"mask": "mask", "multiply": "multiply", "add": "normal"})
+        # This phone while a show plays asks first, in the page, and says the house goes off
+        h = out["houseOff"]
+        self.assertEqual((h["title"], h["open"]), ("Turn the house off?", True), h)
+        self.assertIn("Touchdown!", h["text"])
+        self.assertIn("house off", h["label"])
+        # the cost chip: the draft's own cost, in words that don't read as a lights button
+        self.assertEqual(out["cost"], ["Load: heavy", "Load: light"])
+        # text and time boxes are a finger tall
+        self.assertTrue(out["textBoxes"])
+        self.assertGreaterEqual(min(out["textBoxes"]), 44, out["textBoxes"])
         # warm white + gold glints: Sparkle on top shows glints by default (a few dozen bulbs a frame)
         self.assertGreaterEqual(min(out["glints"]), 15, out["glints"])
 

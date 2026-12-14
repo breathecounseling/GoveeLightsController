@@ -319,9 +319,10 @@ phone; the app is designed phone-first.
   one-tap **palette restyle** of whatever is playing. Long-press a card to edit it.
 * **Create:** build your own look, in plain words, from the phone.
   * **The bar at the top stays put while you scroll:** the scene's name (tap to save),
-    **Undo**, **Redo**, **Showing on: This phone / The house** (the same switch as Go live)
-    and **Save**, plus a **Light / OK / Heavy** chip that says how hard the look works the
-    computer (tap it for the numbers). The house preview stays at least 110 px tall in
+    **Undo**, **Redo**, **Showing on: This phone (house off) / The house** (the same switch
+    as Go live: *This phone* turns the house off, and if a show, celebration or playlist is
+    playing it asks first) and **Save**, plus a **Load: light / OK / heavy** chip that says
+    how hard the look works the computer (tap it for the numbers). The house preview stays at least 110 px tall in
     Create; **tap it** for the big house view (below).
   * **Layers** are chips, top layer first (the top one covers the ones under it): tap one
     to edit it, the switch turns it on or off, **⋯** moves it up or down, copies or deletes it.
@@ -335,23 +336,27 @@ phone; the app is designed phone-first.
     are there to go back to; **A small change** nudges instead). Every one of them undoes.
   * Each layer has three parts on one page:
     * **What it is** (Change › picks another look) and its **Colours**: a grid with search,
-      the chosen one first, and **Teams** (your Game day team first, then every NFL team;
+      the chosen one first, and **Teams** (your Game day teams first, other leagues shown
+      as e.g. "DEN (NBA)", then every NFL team;
       a team sets the layer's own colours, brightened so navy reads as blue on a bulb).
     * **Where on the house**: tap the drawing to pick the smallest part there (tap the same
       part again for more of the house), or **Choose from the list**. "Peak (+ Tip)" says the
       Tip plays with the Peak. A different look on a part of the house is set to **Cover**
-      by itself, so it replaces what is under it there.
+      by itself when it was adding light, so it replaces what is under it there (a Darken or
+      Stencil you chose stays).
     * **How it looks**: the main settings first, the rest under **More settings**;
       **🔀 New variation** gives a different random pattern; **Extras on this layer**
       (trails, glow, mirror, glitter, shimmer…); **Advanced**: how it mixes with the layers
       under it (**Cover, Add light, Brighter wins, Soft add, Darken, Stencil**, each with a
-      preview), **How strong**, and **Moves by itself** (a setting drifts on its own:
+      preview), **How strong**, and **Moves by itself** (a setting, or an extra's setting
+      such as *Glow: Amount*, drifts on its own:
       gentle wave, rise and fall, ramp, pulse, flicker or steps, once every so many seconds
       or with the tempo, by "how much"; or it follows the music's loudness, bass or beat).
   * **The big house view** (tap the preview, or ⤢ See it big): the house full screen
-    (turn the phone sideways for more room), pinch or **Zoom on the Peak**, and a tap does
-    what you pick: **Settings** (the layer's settings underneath), **Pick a place** or
-    **Paint**. Hold a layer's chip to see that layer alone.
+    (turn the phone sideways for more room), pinch with two fingers to zoom and drag with two
+    fingers to move around (in every mode), or **Zoom on the Peak**, and a tap does what you
+    pick: **Settings** (the layer's settings underneath), **Pick a place** or **Paint**. Hold
+    a layer's chip to see that layer alone.
   * There are about 80 looks, including 2D ones that use the house shape (ripple, sweep,
     plasma, aurora, bursts treat the eaves, the gable, the Tip and the porch as one picture
     in the house's true proportions, so rings are round).
@@ -492,7 +497,8 @@ interpolated, and only the area you pick is updated. Undo restores the previous 
 
 **Paint mode** (Create → + Layer → Paint bulbs myself, or Paint in the big house view):
 tap or drag over the bulbs of the big drawing (1 bulb, small or big brush), plus pictures
-on the zigzag (tree, star, snowflake, heart, pumpkin, present, smile).
+on the zigzag (tree, star, snowflake, heart, pumpkin, present, smile). The "Paint" layer
+is made at the first stroke, so opening Paint and leaving adds nothing.
 
 **Live** (Shows → Live):
 * **Countdowns/events:** big digits on the zigzag with the eaves filling up, then a

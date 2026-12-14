@@ -111,7 +111,8 @@ so tonight's show would look very slightly different: mark bulbs after Thanksgiv
 
 Everything is on the Create tab; the bar at the top (Undo, Showing on, Save) never scrolls
 away. Set **Showing on** to **The house** to tune from the street, **This phone** to try
-things without the neighbours seeing.
+things without the neighbours seeing. *This phone* turns the house off (it says "house
+off"), and if a show, touchdown or playlist is on it asks before ending it.
 
 1. **Warm white with gold glints:** Change › Solid colour (or keep Gradient drift) and pick
    *Warm white* under Colours. **+ Layer → Sparkle on top**, then pick *Gold* for its
@@ -123,7 +124,9 @@ things without the neighbours seeing.
 3. **Tweak a built-in:** Open… a preset, then **Calmer / Livelier / Brighter / Dimmer /
    New colours** until it is right, and Save (Undo goes back a step at a time).
 
-Stuck? **Surprise me…** with *Colours* kept gives new looks in your colours.
+Stuck? **Surprise me…** with *Colours* kept gives new looks in your colours. The chip by the name
+(**Load: light / OK / heavy**) says how hard the look works the computer; heavy looks can
+stutter.
 
 ## Project diary
 
