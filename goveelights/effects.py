@@ -70,6 +70,7 @@ class Tone(Param):
         d = super().to_dict()
         d.pop("_exact", None)
         d.pop("_match", None)
+        d["keeps_palette"] = True       # a palette leaves it alone (scene.apply_palette)
         return d
 
 
