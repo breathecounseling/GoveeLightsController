@@ -78,6 +78,7 @@ from .. import livedata
 from ..audio import pulse
 from ..color import BLACK, hash01
 from ..effects import Param, frame_effect
+from ..effects import Tone
 from . import dusk_depth, hexcanvas as hx, scrolltext, showpieces
 from .music import _new_beat
 
@@ -366,10 +367,12 @@ def _dash(d, pos, spacing, tail, outward=True):
           help="the bar of the loop it opens on when it comes on (counted round again in a 16-bar loop)"),
     Param("glitter", "number", 0.0, "Glitter in the drop", 0, 1, 0.05, help="white sparks over everything in the drop"),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
+    Tone("flash_color", "#ffffff", "Flash colour", "the flash before the drop, the white-hot dash heads and the glitter"),
 ], "A dance track's shape on the house: a groove, a build that fills the gable row by row and "
    "speeds up the roofline while the porch drains to black, a beat of darkness, a white flash and a "
    "full-colour drop, then a release back to the groove.", group="Music")
 def build_drop(t, ctx, P, st):
+    hot = P.get("flash_color", WHITE)
     G = _geometry(ctx)
     frame = [BLACK] * ctx.layout.n
     lb = 16 if P["loop_bars"] == "16" else 32
@@ -392,7 +395,7 @@ def build_drop(t, ctx, P, st):
     if drop <= Bl < d_end and (secs_in_drop < 0.06 or (secs_in_drop < 0.3 and _once(st, "flash", loop))):
         st["flash"] = loop
         for i in G["idx"]:
-            frame[i] = WHITE
+            frame[i] = hot
         return frame
 
     section = "groove" if Bl < g_end else "build" if Bl < drop else "drop" if Bl < d_end else "release"
@@ -435,7 +438,7 @@ def build_drop(t, ctx, P, st):
                 c = _sc(_desat(A, sat), (0.5 + 0.5 * v) * bright)
             else:
                 v = _dash(d, pos if section == "drop" else (Bl - drop) * speed * spb, spacing, tail)
-                cd = _sc(_mix(A, WHITE, 0.8 * v * v), 0.62 + 0.38 * v)          # white-hot heads
+                cd = _sc(_mix(A, hot, 0.8 * v * v), 0.62 + 0.38 * v)          # white-hot heads
                 if section == "release":
                     edge = d / far                                   # 1 at the ends
                     back = _smooth((rel * 1.25 - (1.0 - edge)) / 0.25)
@@ -464,7 +467,7 @@ def build_drop(t, ctx, P, st):
                     lvl = (1.0 - drain) ** 1.5
                 c = _sc(gl, lvl)
             else:
-                cd = _sc(_mix(Bc, WHITE, 0.3 * beat), 0.85 + 0.15 * beat)
+                cd = _sc(_mix(Bc, hot, 0.3 * beat), 0.85 + 0.15 * beat)
                 if section == "release":
                     g, d, far = low["reg"][k]
                     s = low["s"][k]
@@ -501,7 +504,7 @@ def build_drop(t, ctx, P, st):
                     if i in crown:
                         if Bl >= drop - 2:                           # the flicker roll, Tip only
                             ci = G["crown"].index(i)
-                            c = WHITE if (roll + ci) % 3 == 0 else _sc(rc, 0.25)
+                            c = hot if (roll + ci) % 3 == 0 else _sc(rc, 0.25)
                         elif lit < 1.0:
                             c = _mx(c, glow)
                 else:
@@ -509,9 +512,9 @@ def build_drop(t, ctx, P, st):
                     age = (Bl % 1.0) * spb
                     kv = math.exp(-age / max(0.08, tau)) if kick else 0.0
                     if i in crown:
-                        c = _sc(_mix(rc, WHITE, 0.45 + 0.55 * kv), 0.75 + 0.25 * kv)
+                        c = _sc(_mix(rc, hot, 0.45 + 0.55 * kv), 0.75 + 0.25 * kv)
                     else:
-                        c = _sc(_mix(rc, WHITE, 0.6 * kv), 0.6 + 0.4 * kv)
+                        c = _sc(_mix(rc, hot, 0.6 * kv), 0.6 + 0.4 * kv)
                     if fade_top > 0:
                         c = _mix(c, glow if i in crown else rest, fade_top)
                 frame[i] = c
@@ -525,7 +528,7 @@ def build_drop(t, ctx, P, st):
         sd = P["seed"]
         for i in G["idx"]:
             if hash01(i, slot, sd, 3) < dens:
-                frame[i] = _mix(frame[i], WHITE, 1.0 - fr)
+                frame[i] = _mix(frame[i], hot, 1.0 - fr)
     return _finish(frame, G)
 
 
@@ -578,10 +581,12 @@ def _cr_motif(st, seed, phrase, steps):
     Param("tempo_mode", "choice", "follow the music", options=["follow the music", "master tempo"]),
     Param("start_bar", "int", 4, "Start at bar", 1, 64, 1, help="4 starts on the everyone-plays bar"),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
+    Tone("flash_color", "#ffffff", "Flash colour", "the whole-house hit after a tutti, the stabs' bright edge and the crown"),
 ], "The roof calls and the porch answers: a rhythm fired as dashes out from the gable along the top "
    "roofline, answered by soft blocks on the lowest run, then everyone together with the gable blooming "
    "up to the Tip.", group="Music")
 def call_response(t, ctx, P, st):
+    hot = P.get("flash_color", WHITE)
     G = _geometry(ctx)
     frame = [BLACK] * ctx.layout.n
     B, spb, m = _beat_clock(ctx, P, st, P["tempo_mode"] == "follow the music")
@@ -609,7 +614,7 @@ def call_response(t, ctx, P, st):
         first = _once(st, "hit", bar) and secs_in_bar < 0.25     # never missed at a low frame rate
         if secs_in_bar < 0.1 or first:
             for i in G["idx"]:
-                frame[i] = _mix(ct, WHITE, 0.5)
+                frame[i] = _mix(ct, hot, 0.5)
             return frame
 
     # ---- the stabs heard in the last 1.1 s
@@ -655,7 +660,7 @@ def call_response(t, ctx, P, st):
                     if e > best:
                         best = e
             if best > 0.004:
-                frame[i] = _sc(_mix(ca, WHITE, 0.4 * best * best), best * music)
+                frame[i] = _sc(_mix(ca, hot, 0.4 * best * best), best * music)
     # ---- the answer: soft blocks inward along the lowest run (and up its own peaks); on a
     # target with a single roofline the roofline answers itself, travelling inward
     low = G["low"]
@@ -705,7 +710,7 @@ def call_response(t, ctx, P, st):
             if age3 >= 0:
                 v = math.exp(-age3 / 0.22)
                 for i in G["crown"]:
-                    frame[i] = _mix(frame[i], WHITE, v)
+                    frame[i] = _mix(frame[i], hot, v)
     return _finish(frame, G)
 
 
@@ -782,10 +787,12 @@ def _laps(G, P):
     Param("celebrate", "bool", False, "Celebrate now", help="plays the touchdown cheer now (and each time it's switched)"),
     Param("use_scores", "bool", True, "Cheer on our scores", help="cheer when our team scores (live scores)"),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
+    Tone("flash_color", "#ffffff", "Flash colour", "the crest of each wave, its sparkles and the flashes as the stands erupt"),
 ], "The crowd wave goes round the house: the roofline rises, the gable stands up column by column and "
    "the porch glows after it; three laps, faster each time, then the stands erupt in the team colours.",
    group="Across the house (2D)")
 def stadium_wave(t, ctx, P, st):
+    hot = P.get("flash_color", WHITE)
     G = _geometry(ctx)
     frame = [BLACK] * ctx.layout.n
     dt = _dt(ctx)
@@ -818,7 +825,7 @@ def stadium_wave(t, ctx, P, st):
             # one white frame as each switch lands, whatever the frame rate (the governor
             # drops to 15 or 12 fps when the engine runs late)
             white = q >= 1 and ch < CHEER - 0.1 and _once(st, "cw", q)
-            c = WHITE if white else (ca if q % 2 == 0 else cb)
+            c = hot if white else (ca if q % 2 == 0 else cb)
             for i in G["idx"]:
                 frame[i] = c
             return _finish(frame, G)
@@ -833,7 +840,7 @@ def stadium_wave(t, ctx, P, st):
                     e = _wave_env(tau, hold)
                 else:
                     e = _clamp01(_wave_env(tau - row * 0.08, hold) * nr - row)
-                frame[i] = _mix(rest(i), WHITE, e)
+                frame[i] = _mix(rest(i), hot, e)
             return _finish(frame, G)
         del st["cheer"]
     else:
@@ -861,9 +868,9 @@ def stadium_wave(t, ctx, P, st):
                 e = _clamp01(_wave_env(tau - row * 0.08, hold) * nr - row)
             c = _mix(rest(i), ca, e)
             if 0 <= tau < edge and e > 0:
-                c = WHITE
+                c = hot
             elif 0 <= tau < 1.0 and hash01(i, slot, seed, 5) < 0.2 * (1.0 - tau):
-                c = _mx(c, _sc(WHITE, 0.6 + 0.4 * (1.0 - tau)))
+                c = _mx(c, _sc(hot, 0.6 + 0.4 * (1.0 - tau)))
             frame[i] = c
         return _finish(frame, G)
     te = tc - laps_t                                          # the eruption, then settle
@@ -875,7 +882,7 @@ def stadium_wave(t, ctx, P, st):
         north = px[i].x > ax
         c = ca if (north == (q == 0)) else cb
         if te < ERUPT and hash01(i, slot, seed, 9) < 0.1:
-            c = WHITE
+            c = hot
         frame[i] = _mix(rest(i), c, k)
     return _finish(frame, G)
 
@@ -907,9 +914,12 @@ def _roles(G):
     Param("use_scores", "bool", True, "Win on our scores", help="our team scoring wins it for the winner"),
     Param("tempo_mode", "choice", "follow the music", options=["follow the music", "master tempo"]),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
+    Tone("flash_color", "#ffffff", "Spark and flash colour",
+         "the sparks along the front, the shoves' bright bands and the flash when a team wins"),
 ], "Two colours fight for the house: shoves travel from each team's end to the front, which lurches, "
    "frays and sparks; on a score the winner floods the whole house.", group="Across the house (2D)")
 def tug_of_war(t, ctx, P, st):
+    hot = P.get("flash_color", WHITE)
     G = _geometry(ctx)
     frame = [BLACK] * ctx.layout.n
     dt = _dt(ctx)
@@ -1010,7 +1020,7 @@ def tug_of_war(t, ctx, P, st):
         v = 1.0 if win is not None else 0.55 + 0.45 * math.exp(-dist / 12.0)   # the winner shines
         c = _sc(c, v)
         if dist < 1.2 and win is None and hash01(i, spark_slot, seed, 13) < 0.45:
-            c = _mx(c, _sc(WHITE, 1.0 - spark_f))
+            c = _mx(c, _sc(hot, 1.0 - spark_f))
         return c
 
     for ch in G["top"]:
@@ -1030,7 +1040,7 @@ def tug_of_war(t, ctx, P, st):
                     south_end = s > 2 * third or (on_peak and low["x"][k] <= xm)
                     if (side > 0 and north_end) or (side < 0 and south_end):
                         tc = cn if side > 0 else cs
-                        c = _mx(c, _mix(tc, WHITE, 0.5 * math.exp(-age / 0.25)))
+                        c = _mx(c, _mix(tc, hot, 0.5 * math.exp(-age / 0.25)))
             frame[i] = c
     for r, row in enumerate(G["rows"]):
         for i in row:
@@ -1038,7 +1048,7 @@ def tug_of_war(t, ctx, P, st):
 
     # ---- the shoves on their way: a bright band in the pushing team's colour
     for side, wx, strength in st["waves"]:
-        tc = _mix(cn if side > 0 else cs, WHITE, 0.45)
+        tc = _mix(cn if side > 0 else cs, hot, 0.45)
         for i in G["idx"]:
             d = abs(px[i].x - wx)
             if d < 4.0:
@@ -1051,12 +1061,12 @@ def tug_of_war(t, ctx, P, st):
         if 1.8 <= wt < 1.9 or (wt >= 1.8 and not st.get("wflash")):
             st["wflash"] = True
             for i in G["idx"]:
-                frame[i] = WHITE
+                frame[i] = hot
         elif 1.9 <= wt < 3.6:
             ay = G["apex_y"]
             r = (wt - 1.9) * 40.0
             for i in G["idx"]:
                 d = math.hypot(px[i].x - xm, (px[i].y - ay) * 1.5)
                 e = math.exp(-((d - r) / 4.0) ** 2)
-                frame[i] = _mx(frame[i], _sc(_mix(wc, WHITE, 0.3), e))
+                frame[i] = _mx(frame[i], _sc(_mix(wc, hot, 0.3), e))
     return _finish(frame, G)

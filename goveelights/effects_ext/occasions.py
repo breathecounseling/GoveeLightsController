@@ -25,6 +25,7 @@ import random
 from .. import geometry
 from ..color import BLACK, hash01, noise2
 from ..effects import Param, frame_effect, travel
+from ..effects import Tone
 from ..sparkle import glint
 from . import hexcanvas as hx
 
@@ -329,6 +330,7 @@ FLOATER_PARAMS = [
     Param("outline", "number", 0.7, "Outline glow", 0, 1, 0.01,
           help="the rest of the target (e.g. the gable outline) glows brighter, framing the sprites"),
     Param("seed", "int", 14, "Seed", 0, 9999, 1),
+    Tone("flash_color", "#ffffff", "Pop flash colour", "a sprite flashes towards this as it pops at the apex"),
 ]
 
 
@@ -445,6 +447,7 @@ def floaters(t, ctx, P, st):
     # ---- draw
     cols = P["colors"] or [(1.0, 0.0, 0.3)]
     detail = P["detail"]
+    pf = P.get("flash_color", (1.0, 1.0, 1.0))
     lvl = P["level"]
     bg, gl = P["background"], P["glow"]
     flick = P["flicker"]
@@ -496,8 +499,8 @@ def floaters(t, ctx, P, st):
                     cover = min(1.0, (a1 + a2) * a)
                     col = (c1[0] * k1 + c2[0] * k2, c1[1] * k1 + c2[1] * k2, c1[2] * k1 + c2[2] * k2)
                     if white > 0:
-                        col = (col[0] + (1 - col[0]) * white * a1 * 0.8, col[1] + (1 - col[1]) * white * a1 * 0.8,
-                               col[2] + (1 - col[2]) * white * a1 * 0.8)
+                        col = (col[0] + (pf[0] - col[0]) * white * a1 * 0.8, col[1] + (pf[1] - col[1]) * white * a1 * 0.8,
+                               col[2] + (pf[2] - col[2]) * white * a1 * 0.8)
                     c = (c[0] * (1 - cover) + col[0], c[1] * (1 - cover) + col[1], c[2] * (1 - cover) + col[2])
                     continue
                 vrow = top - r_i                       # sprite row under this bulb (0 = its top)
@@ -519,8 +522,8 @@ def floaters(t, ctx, P, st):
                 cover = min(1.0, (a1 + a2) * a)
                 col = (c1[0] * k1 + c2[0] * k2, c1[1] * k1 + c2[1] * k2, c1[2] * k1 + c2[2] * k2)
                 if white > 0:
-                    col = (col[0] + (1 - col[0]) * white * a1 * 0.8, col[1] + (1 - col[1]) * white * a1 * 0.8,
-                           col[2] + (1 - col[2]) * white * a1 * 0.8)
+                    col = (col[0] + (pf[0] - col[0]) * white * a1 * 0.8, col[1] + (pf[1] - col[1]) * white * a1 * 0.8,
+                           col[2] + (pf[2] - col[2]) * white * a1 * 0.8)
                 c = (c[0] * (1 - cover) + col[0], c[1] * (1 - cover) + col[1], c[2] * (1 - cover) + col[2])
             out[i] = c
     apex = set(F["apex"])
@@ -596,6 +599,7 @@ FLAG_PARAMS = [
     Param("intro", "number", 3, "Unfurl (s)", 0, 20, 0.5,
           help="when the scene starts the flag unfurls from the left; 0 = no intro"),
     Param("seed", "int", 4, "Seed", 0, 9999, 1),
+    Tone("sheen_color", "#ffffff", "Sheen colour", "the light catching the crest of each ripple"),
 ]
 
 
@@ -666,6 +670,7 @@ def flag(t, ctx, P, st):
     crow = nrows - P["canton_rows"]
     cols = P["colors"] or [(1.0, 0.0, 0.0)]
     can, star = P["canton"], P["stars"]
+    shc = P.get("sheen_color", (1.0, 1.0, 1.0))
     depth, lam, lvl = P["wave"], P["wavelength"], P["level"]
     tr = travel(t, P)
     D = P["intro"]
@@ -698,7 +703,7 @@ def flag(t, ctx, P, st):
                 else:
                     c = (base[0] * v, base[1] * v, base[2] * v)
                 sheen = 0.14 * crest ** 6 * depth
-                c = (c[0] + (1 - c[0]) * sheen, c[1] + (1 - c[1]) * sheen, c[2] + (1 - c[2]) * sheen)
+                c = (c[0] + (shc[0] - c[0]) * sheen, c[1] + (shc[1] - c[1]) * sheen, c[2] + (shc[2] - c[2]) * sheen)
                 if front < 1e8:
                     f = _smooth((front - xr) / 2.0)
                     c = (c[0] * f, c[1] * f, c[2] * f)
@@ -721,7 +726,7 @@ def flag(t, ctx, P, st):
             else:
                 c = (base[0] * v, base[1] * v, base[2] * v)
             sheen = 0.14 * crest ** 6 * depth
-            c = (c[0] + (1 - c[0]) * sheen, c[1] + (1 - c[1]) * sheen, c[2] + (1 - c[2]) * sheen)
+            c = (c[0] + (shc[0] - c[0]) * sheen, c[1] + (shc[1] - c[1]) * sheen, c[2] + (shc[2] - c[2]) * sheen)
             if front < 1e8:
                 f = _smooth((front - xr) / 2.0)
                 c = (c[0] * f, c[1] * f, c[2] * f)

@@ -34,6 +34,7 @@ import math
 from .. import hexfont
 from ..color import BLACK, hsv, lerp, scale
 from ..effects import EFFECTS, Param, frame_effect
+from ..effects import Tone
 from . import scrolltext
 
 GROUP = "Text, pictures & numbers"
@@ -71,7 +72,7 @@ def colours(text: str, P: dict, T: float, extra: dict | None = None) -> list:
             out.append(None)
             continue
         if ch == hexfont.HEART and mode != "solid":
-            c = HEART_RGB
+            c = P.get("heart_color", HEART_RGB)
         elif mode == "solid":
             c = cols[0]
         elif mode == "words":
@@ -207,6 +208,9 @@ def _fallback(t, ctx, P, st):
     Param("date", "text", "12-25", "Count to (MM-DD)", help="for source 'days'"),
     Param("label", "text", "XMAS", "Counting to", help="for source 'days': 24 DAYS TO <this>"),
     Param("score_detail", "bool", False, "Show game clock", help="for source 'score': add the quarter/time"),
+    Tone("heart_color", "#ff0f40", "Heart colour", "the colour of a heart typed in the message (except in solid colour)",
+         exact=HEART_RGB),
+    Tone("flash_color", "#ffffff", "Flash colour", "with the flash transition, each letter arrives in this colour"),
 ], "Type a phrase and show it on the Peak in a font drawn for its honeycomb of bulbs: one big "
    "letter at a time (the easiest to read from the street), or a marquee across the gable. "
    "The eaves keep time and the porch washes the wall in the letter's colour.", group=GROUP)
@@ -299,7 +303,7 @@ def _letter(frame, lat, ch, c, v, h, P, lvl, bg):
     elif tr == "flash":
         a, rows = out, None
         if v < 0.1:
-            col = lerp(scale(WHITE, lvl), col, v / 0.1)
+            col = lerp(scale(P.get("flash_color", WHITE), lvl), col, v / 0.1)
     else:
         a, rows = _sm(v / RISE) * out, None
     if rows is not None:

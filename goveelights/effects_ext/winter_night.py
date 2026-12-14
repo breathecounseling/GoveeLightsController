@@ -32,6 +32,7 @@ from .. import bignum
 from .. import geometry as geo
 from ..color import BLACK, hash01, lerp
 from ..effects import EFFECTS, Param, frame_effect
+from ..effects import Tone
 from ..fx import Ctx
 from ..sparkle import glint
 
@@ -40,6 +41,7 @@ STEP = 1 / 40         # physics sub-step (s)
 WHITE = (1.0, 1.0, 1.0)
 GOLD = (1.0, 0.62, 0.12)
 WARM_WHITE = (1.0, 0.86, 0.6)
+WAIT_STAR = (0.7, 0.8, 1.0)
 
 _now = _time.time      # wall clock for the ball drop's "clock" mode (patched by tests)
 
@@ -135,7 +137,10 @@ def _segment(frame, pth, s0: float, s1: float, col, gain: float = 1.0):
         j += 1
 
 
-def _stars(frame, idx, clock, density, seed, colour=(0.75, 0.85, 1.0)):
+STARLIGHT = (0.75, 0.85, 1.0)
+
+
+def _stars(frame, idx, clock, density, seed, colour=STARLIGHT):
     """A quiet starry sky: sparse, slow cool-white twinkles."""
     if density <= 0:
         return
@@ -217,6 +222,9 @@ def _sl_train(P) -> tuple[list, float, float]:
           help="quiet starry twinkles between (and during) passes; 0 = dark"),
     Param("background", "color", "#000000", "Sky colour", help="behind everything (keep it dark so the sleigh reads)"),
     Param("seed", "int", 12, "Seed", 0, 9999, 1),
+    Tone("jingle_color", "#ffdb99", "Jingle shimmer colour", "the shimmer near the sleigh and the sheen on its body",
+         exact=WARM_WHITE),
+    Tone("star_color", "#bfd9ff", "Background star colour", "the quiet twinkles in the sky", exact=STARLIGHT),
 ], "Santa's sleigh flies across the house: Rudolph's red nose leads a line of reindeer and a "
    "red-and-gold sleigh up and over both gables along the roofline, scattering a glittering "
    "trail of gold and white sparkles that linger and fade. Every N seconds, back and forth, "
@@ -237,7 +245,8 @@ def sleigh(t, ctx, P, st):
     clock = ctx.clock
     pth = st["path"]
     allowed = st["allowed"]
-    _stars(frame, idx, clock, P["stars"], P["seed"])
+    _stars(frame, idx, clock, P["stars"], P["seed"], P.get("star_color", STARLIGHT))
+    jingle_c = P.get("jingle_color", WARM_WHITE)
     if pth is None:
         return _clamp(frame, idx)
     Lp = pth.length
@@ -364,7 +373,7 @@ def sleigh(t, ctx, P, st):
                 if i in allowed:
                     w = (1.0 - dd / 11.0) ** 2
                     g, _ = glint(i, clock, 2.5, 0.02, 0.18, P["seed"] + 5, 1)
-                    _add(frame, i, WARM_WHITE, jg * w * (0.06 + 0.5 * g))
+                    _add(frame, i, jingle_c, jg * w * (0.06 + 0.5 * g))
         # reins: a faint golden line from the lead reindeer to the sleigh
         if train:
             _segment(frame, pth, S(0.0), S(sl0), P["trim_color"], 0.10)
@@ -383,7 +392,7 @@ def sleigh(t, ctx, P, st):
         tl = P["sleigh_length"]
         _segment(frame, pth, S(sl0), S(sl0 + 0.9), P["trim_color"], 1.0)
         _segment(frame, pth, S(sl0 + 0.9), S(sl1 - 0.45), P["sleigh_color"], 1.0)
-        _segment(frame, pth, S(sl0 + 0.9), S(sl1 - 0.45), WARM_WHITE, 0.22)   # lift: reads brightest
+        _segment(frame, pth, S(sl0 + 0.9), S(sl1 - 0.45), jingle_c, 0.22)   # lift: reads brightest
         _segment(frame, pth, S(sl1 - 0.45), S(sl1), P["trim_color"], 0.8)
         # a white-hot glint riding on the sleigh (light catching the runners)
         gl = 0.35 + 0.25 * math.sin(clock * 11.0)
@@ -474,6 +483,7 @@ def _ic_land(st, px, x, y):
     Param("splash", "number", 0.8, "Splash", 0, 1, 0.05,
           help="how big the splash is when a drop lands on the roofline below"),
     Param("seed", "int", 21, "Seed", 0, 9999, 1),
+    Tone("sparkle_color", "#ffffff", "Sparkle colour", "the ice crystals flashing (with Sparkle above 0)"),
 ], "Ice-blue icicles hang along the flat and sloped eaves, glinting in the moonlight. Drops of "
    "light swell at random bulbs, slide down the gable slopes, drip off the low ends and eave "
    "edges, fall under gravity onto the roofline below and splash. Calm and continuous. "
@@ -497,6 +507,7 @@ def icicles(t, ctx, P, st):
 
     # ---------------------------------------------------------- icicles + frost (base)
     ice, gl, sp = P["ice"], P["glint"], P["sparkle"]
+    spc = P.get("sparkle_color", WHITE)
     # the moonlight sheen: a soft band sliding across the house every ~11 s
     xs0, xs1 = L.minx - 6, L.maxx + 6
     per = 11.0
@@ -516,7 +527,7 @@ def icicles(t, ctx, P, st):
         if sp > 0:
             g, _ = glint(i, clock, 0.05 * sp, 0.03, 0.35, seed, 1)
             if g > 0.01:
-                _add(frame, i, WHITE, 0.8 * g)
+                _add(frame, i, spc, 0.8 * g)
     fr = P["frost"]
     for i in st["frost"]:
         p = px[i]
@@ -531,7 +542,7 @@ def icicles(t, ctx, P, st):
         if sp > 0:
             g, _ = glint(i, clock, 0.03 * sp, 0.03, 0.3, seed + 1, 1)
             if g > 0.01:
-                _add(frame, i, WHITE, 0.65 * g)
+                _add(frame, i, spc, 0.65 * g)
 
     # ---------------------------------------------------------- spawn
     sites = st["sites"]
@@ -858,6 +869,11 @@ def _bd_burst(st, rng, x, y, n, speed, cols, up=False):
     Param("party_glow", "number", 0.12, "Celebration glow", 0, 0.8, 0.01,
           help="how bright the gold glitter stays on the house through the celebration"),
     Param("seed", "int", 26, "Seed", 0, 9999, 1),
+    Tone("flash_color", "#ffffff", "Flash colour", "the flash as the ball lands, and the sparks, born this colour"),
+    Tone("gold_color", "#ff9e1f", "Celebration gold",
+         "the glitter after the flash, the star at the apex and the landing burst", exact=GOLD),
+    Tone("glint_color", "#ffdb99", "Glow glint colour", "the glints in the glow on the rest of the house", exact=WARM_WHITE),
+    Tone("star_color", "#b2ccff", "Star colour", "the stars waiting with the ball on the zigzag", exact=WAIT_STAR),
 ], "Times Square on the front gable: a glowing crystal ball waits at the apex star, then glides "
    "down the centre of the zigzag over the last seconds while the seconds count down in big "
    "digits; at zero the whole house bursts gold and white, sparks fly and HAPPY NEW YEAR "
@@ -873,6 +889,7 @@ def ball_drop(t, ctx, P, st):
     px = L.pixels
     clock = ctx.clock
     seed = P["seed"]
+    white, gold = P.get("flash_color", WHITE), P.get("gold_color", GOLD)
     allowed = st["allowed"]
     N = float(P["seconds"])
     cel = float(P["celebrate"])
@@ -903,11 +920,11 @@ def ball_drop(t, ctx, P, st):
                 tt += (0.35 + 0.5 * rng.random()) if tt < 6 else (0.9 + 1.6 * rng.random())
             st["plan"] = [p for p in plan if p > since]   # started late: skip the past
             if since < 0.5 and P["sparks"] > 0:
-                cols = [WHITE, GOLD, (1.0, 0.85, 0.4)]
+                cols = [white, gold, (1.0, 0.85, 0.4)]
                 _bd_burst(st, rng, st["cx"], st["ybot"], int(70 * P["sparks"]), 15.0, cols, up=True)
         rng = st["rng"]
         plan = st["plan"]
-        fc = P["colors"] or [GOLD]
+        fc = P["colors"] or [gold]
         while plan and plan[0] <= since:
             plan.pop(0)
             if P["sparks"] > 0:
@@ -921,7 +938,7 @@ def ball_drop(t, ctx, P, st):
                     y = max(px[i].y, st["ybot"]) + 1.0 + 2.5 * rng.random()
                 c = fc[rng.randrange(len(fc))]
                 _bd_burst(st, rng, x, y, int(32 * P["sparks"]), 10.0 + 4 * rng.random(),
-                          [c, c, lerp(c, WHITE, 0.6)])
+                          [c, c, lerp(c, white, 0.6)])
     elif st["boom_id"] is not None and r > 0:
         st["boom_id"] = None
 
@@ -976,7 +993,7 @@ def ball_drop(t, ctx, P, st):
             else:
                 lvl = _bd_wait_level(P, p, i, clock, seed)
             g, _ = glint(i, clock, 0.08, 0.05, 0.4, seed, 1)
-            c = lerp(gcol, WARM_WHITE, 0.6 * g)
+            c = lerp(gcol, P.get("glint_color", WARM_WHITE), 0.6 * g)
             _add(frame, i, c, lvl + 0.5 * g)
         counting = phase == "drop" and P["countdown"] == "digits"
         nsec = max(1, math.ceil(r - 1e-9)) if counting else 0
@@ -1016,7 +1033,7 @@ def ball_drop(t, ctx, P, st):
         b = (1.0 - u) ** 1.2
         if u > 0.45:
             b *= 0.4 + 0.6 * hash01(s[7], int(clock * 16))
-        c = lerp(WHITE, s[6], min(1.0, u * 5)) if u < 0.2 else s[6]
+        c = lerp(white, s[6], min(1.0, u * 5)) if u < 0.2 else s[6]
         geo.splat(fresh, L, s[0], s[1], (c[0] * b, c[1] * b, c[2] * b), 1.0, allowed)
     glow = st["glow"]
     zset = st["zset"]
@@ -1066,7 +1083,7 @@ def _bd_wait_sky(frame, st, px, P, clock, seed, k, stars=True, skip=None):
     for i in st["zig_idx"]:                         # a few stars waiting with the ball
         g, _ = glint(i, clock, rate, 0.3, 0.6, seed + 3, 1)
         if g > 0.02:
-            _add(frame, i, (0.7, 0.8, 1.0), k * amt * g)
+            _add(frame, i, P.get("star_color", WAIT_STAR), k * amt * g)
 
 
 def _bd_show(r: float) -> float:
@@ -1133,7 +1150,7 @@ def _bd_ball(frame, st, L, P, clock, x, y, size=1.0, show=0.0, keep=None, margin
     for i in st["star"]:
         d = abs(y - L.pixels[i].y)
         if d >= R and not bridging:
-            _add(frame, i, GOLD, 0.25)
+            _add(frame, i, P.get("gold_color", GOLD), 0.25)
 
 
 def _bd_number(st, layout, nsec: int) -> tuple:
@@ -1191,14 +1208,15 @@ def _bd_boom(frame, st, ctx, P, since, fade):
     flash = math.exp(-since / 0.22)
     goldl = 0.7 * math.exp(-since / 1.4) + P["party_glow"]
     rate = 0.9 * math.exp(-since / 5.0) + 0.12
-    base = lerp(GOLD, WHITE, flash)
+    white = P.get("flash_color", WHITE)
+    base = lerp(P.get("gold_color", GOLD), white, flash)
     for i in ctx.idx:
         k = fade * (1.0 - mw) if i in zig else fade
         if k <= 0:
             continue
         g, _ = glint(i, clock, rate, 0.02, 0.3, seed + 9, 1)
         lvl = (goldl + flash) * (0.7 + 0.3 * hash01(i, seed, 8))
-        _add(frame, i, lerp(base, WHITE, 0.7 * g), (lvl + 0.8 * g) * k)
+        _add(frame, i, lerp(base, white, 0.7 * g), (lvl + 0.8 * g) * k)
     if msg:
         _bd_message(frame, st, ctx, P, since, mw * fade)
 

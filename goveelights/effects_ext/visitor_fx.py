@@ -24,6 +24,7 @@ import random
 from .. import geometry as geo
 from ..color import BLACK, hash01, lerp
 from ..effects import Param, frame_effect
+from ..effects import Tone
 
 MAX_FLAKES = 360              # per cycle: bounds memory and per-frame work
 WHITE = (1.0, 1.0, 1.0)
@@ -106,6 +107,7 @@ def _flurry_cycle(st, ctx, P, k: int, period: float) -> list:
     Param("fall", "number", 1.0, "Fall speed", 0.3, 3, 0.05),
     Param("wind", "number", 0.4, "Wind", -3, 3, 0.1, help="sideways drift in bulbs per second; negative blows the other way"),
     Param("seed", "int", 3, "Seed", 0, 9999, 1),
+    Tone("icy_color", "#b8d6ff", "Icy tint", "some flakes lean towards this cool blue", exact=(0.72, 0.84, 1.0)),
 ], "A flurry of snow tumbling down over the whole house: flakes sway as they fall and "
    "glint where they land on the roofline before melting.", group="Weather")
 def flurry(t, ctx, P, st):
@@ -129,7 +131,7 @@ def flurry(t, ctx, P, st):
         return frame
     allowed, top, wind = st["allowed"], st["top"], P["wind"]
     base = P["color"]
-    icy = lerp(base, (0.72, 0.84, 1.0), 0.5)
+    icy = lerp(base, P.get("icy_color", (0.72, 0.84, 1.0)), 0.5)
     for kk in range(k - st["keep"], k + 1):
         if kk < 0:
             continue
@@ -183,9 +185,11 @@ def _origin(L) -> tuple[float, float]:
     Param("wake", "number", 0.85, "Colour left behind", 0, 1, 0.05,
           help="how much colour stays on the house after the ring passes"),
     Param("seed", "int", 5, "Seed", 0, 9999, 1),
+    Tone("edge_color", "#ffffff", "Edge colour", "the ring's bright edge and the sparkles in its wake"),
 ], "A ring of colour spreading from the front gable's apex across the whole house, with a "
    "bright edge and a sparkling wake that fades away.", group="Across the house (2D)")
 def colour_ripple(t, ctx, P, st):
+    edge_c = P.get("edge_color", WHITE)
     L, idx = ctx.layout, ctx.idx
     n = len(L.pixels)
     frame = [BLACK] * n
@@ -210,7 +214,7 @@ def colour_ripple(t, ctx, P, st):
     width = P["width"]
     fade = _smooth((T - e) / (T * 0.35))           # everything fades over the last third
     col = P["color"]
-    hot = lerp(col, WHITE, 0.45)
+    hot = lerp(col, edge_c, 0.45)
     wake = P["wake"]
     seed = P["seed"]
     cyc = int(t // T) if P["repeat"] else 0
@@ -230,7 +234,7 @@ def colour_ripple(t, ctx, P, st):
             if behind > width:                      # sparkles twinkle in the wake
                 g = hash01(i, int(e * 9), seed, cyc)
                 if g > 0.9:
-                    c, w = lerp(col, WHITE, 0.6), max(w, 0.95)
+                    c, w = lerp(col, edge_c, 0.6), max(w, 0.95)
         w *= fade
         frame[i] = (c[0] * w, c[1] * w, c[2] * w)
     return frame

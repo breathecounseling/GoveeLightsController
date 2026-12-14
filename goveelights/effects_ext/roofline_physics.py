@@ -23,6 +23,7 @@ import random
 from .. import geometry as geo
 from ..color import BLACK, clamp, hash01, lerp, palette
 from ..effects import Param, frame_effect
+from ..effects import Tone
 
 MAX_DT = 0.25         # longest step simulated per frame (s): fits 5x master speed at 20 fps
 HIST_MAX = 256        # hard cap on a car's trail history
@@ -239,6 +240,7 @@ def _coaster_step(car, pth, P, h):
           help="cars and trails paint over the background colour instead of mixing with it, so a "
                "red car stays red on a purple track and trails fade straight into the track"),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
+    Tone("spark_color", "#ffffff", "Spark colour", "the cars glow towards this at speed, and the sparks they throw"),
 ], "Balls of light ride the roofline like a roller coaster: towed slowly up each gable, "
    "pausing at the top, then plunging down with a long glowing streak and racing across the "
    "flat eaves, throwing sparks at full speed.", group="Physics")
@@ -303,6 +305,7 @@ def coaster(t, ctx, P, state):
 
     # --- render: trails first (max), then heads, then sparks (added)
     cols = P["colors"]
+    spk = P.get("spark_color", WHITE)
     for c in cars:
         pth = tracks[c.tr]
         col = cols[c.k % len(cols)]
@@ -312,11 +315,11 @@ def coaster(t, ctx, P, state):
         pth = tracks[c.tr]
         col = cols[c.k % len(cols)]
         hot = clamp(abs(c.v) / max(1.0, 2.5 * fasts[c.tr]))
-        geo.splat_path(frame, pth, c.s, lerp(col, WHITE, 0.45 * hot), 1.5, mode="max")
+        geo.splat_path(frame, pth, c.s, lerp(col, spk, 0.45 * hot), 1.5, mode="max")
     for sk in sparks:
         f = 1 - sk[3] / sk[4]
         fl = 0.55 + 0.45 * hash01(int(sk[3] * 40), int(sk[1] * 10), sk[5])
-        col = lerp(cols[sk[5] % len(cols)], WHITE, 0.75)
+        col = lerp(cols[sk[5] % len(cols)], spk, 0.75)
         b = f * fl
         geo.splat_path(frame, tracks[sk[0]], sk[1], (col[0] * b, col[1] * b, col[2] * b), 0.9)
     if cover:                       # light painted over the track: bg * (1 - a) + light
@@ -566,6 +569,7 @@ def _embers_step(state, P, layout, h, rng):
     Param("drift", "number", 0.3, "Drift", 0, 1, 0.05, help="sideways wander of falling sparks"),
     Param("background", "color", "#000000"),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
+    Tone("flash_color", "#ffe699", "Landing flash colour", "the bloom as a spark lands on a light", exact=(1.0, 0.9, 0.6)),
 ], "Sparks pour from the highest peak like a sparkler: white-hot sparks slide down both slopes of "
    "the roof, fly off the corners of the eaves and rain down onto the lights below, where they "
    "flare and glow orange-red as they cool.", group="Physics")
@@ -620,6 +624,7 @@ def _embers_draw(frame, state, P, layout):
     sparks = state["sparks"]
     tracks, allowed, cols = state["tracks"], state["allowed"], P["colors"]
     glow = P["glow"]
+    land = P.get("flash_color", (1.0, 0.9, 0.6))
     for sp in sparks:
         heat = sp.heat
         col = palette(cols, 1.0 - heat, cyclic=False)
@@ -644,5 +649,5 @@ def _embers_draw(frame, state, P, layout):
             if sp.landed < 0.3 and glow > 0:
                 # landing flash: a brief bloom onto the neighbours
                 fb = glow * (1 - sp.landed / 0.3)
-                fc = lerp(col, (1.0, 0.9, 0.6), 0.5)
+                fc = lerp(col, land, 0.5)
                 geo.splat_path(frame, pth, sp.s, (fc[0] * fb, fc[1] * fb, fc[2] * fb), 2.2)

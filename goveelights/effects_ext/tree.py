@@ -42,6 +42,7 @@ from .. import geometry
 from . import hexcanvas
 from ..color import BLACK, hash01, lerp
 from ..effects import Param, frame_effect, travel
+from ..effects import Tone
 from ..sparkle import envelope, glint, wobble
 
 TAU = 2 * math.pi
@@ -179,6 +180,15 @@ def ornaments(layout, geo: dict, density: float, seed: int, ncol: int, state: di
 
 
 # ------------------------------------------------------------------ the tree
+SPARK, FRONT, FLASH, FAR_STAR = (1.0, 0.9, 0.55), (1.0, 0.82, 0.55), (1.0, 0.95, 0.85), (0.8, 0.85, 1.0)
+
+
+def _tones(P) -> tuple:
+    """The tree's sparks, lighting twinkle, ignition flash and far stars."""
+    return (P.get("spark_color", SPARK), P.get("front_color", FRONT), P.get("flash_color", FLASH),
+            P.get("far_star_color", FAR_STAR))
+
+
 TREE_PARAMS = [
     Param("body", "color", "#00c832", "Tree colour",
           help="the needles; deep saturated green reads best on LEDs"),
@@ -243,6 +253,12 @@ TREE_PARAMS = [
                "tree. The honeycomb rows sit half a bulb apart, so a half step only shows on "
                "some rows"),
     Param("seed", "int", 7, "Seed", 0, 9999, 1, help="which bulbs are ornaments, and the sparkle pattern"),
+    Tone("spark_color", "#ffe68c", "Star burst spark colour", "the sparks the star throws when it bursts", exact=SPARK),
+    Tone("front_color", "#ffd18c", "Lighting sparkle colour", "the warm twinkle where the lights are just coming on in the intro",
+         exact=FRONT),
+    Tone("flash_color", "#fff2d9", "Ignition flash colour", "the outline's flash as the star ignites (with Ignition flash above 0)",
+         exact=FLASH),
+    Tone("far_star_color", "#ccd9ff", "Far star colour", "on the Peak: the faint stars in the sky round the tree", exact=FAR_STAR),
 ]
 
 FADE_S = 2.5          # relight: how long the tree takes to go dark before relighting
@@ -273,6 +289,7 @@ def _timeline(clock: float, P: dict, state: dict) -> tuple[float | None, float]:
 
 def _tree_flat(t, ctx, P, state):
     """The tree when the target has no zigzag: every row of the target lit as boughs."""
+    spk, front_c, flash_c, far_c = _tones(P)
     layout = ctx.layout
     px = layout.pixels
     n = len(px)
@@ -400,11 +417,11 @@ def _tree_flat(t, ctx, P, state):
             e = max(0.0, 1 - abs(front - h * 0.85 - soft * 0.5) / (soft * 1.1))
             hs = hash01(i, int(clock * 15), seed)
             if hs > 0.6:                             # about 1 bulb in 3 flickers: twinkling, not a band
-                c = lerp(c, (1.0, 0.82, 0.55), 0.85 * e * (0.4 + 1.5 * (hs - 0.6)))
+                c = lerp(c, front_c, 0.85 * e * (0.4 + 1.5 * (hs - 0.6)))
         if sparking:
             e = sparks(i) * 0.65
             if e > 0:
-                c = (c[0] + (1 - c[0]) * e, c[1] + (0.9 - c[1]) * e, c[2] + (0.55 - c[2]) * e)
+                c = (c[0] + (spk[0] - c[0]) * e, c[1] + (spk[1] - c[1]) * e, c[2] + (spk[2] - c[2]) * e)
         out[i] = _clamp01((c[0] * lit * dim, c[1] * lit * dim, c[2] * lit * dim))
 
     # ---- star
@@ -435,9 +452,9 @@ def _tree_flat(t, ctx, P, state):
         if sparking:
             e = sparks(i)
             if e > 0:
-                c = (c[0] + (1 - c[0]) * e, c[1] + (0.9 - c[1]) * e, c[2] + (0.55 - c[2]) * e)
+                c = (c[0] + (spk[0] - c[0]) * e, c[1] + (spk[1] - c[1]) * e, c[2] + (spk[2] - c[2]) * e)
         if flash > 0:
-            c = lerp(c, (1.0, 0.95, 0.85), flash)
+            c = lerp(c, flash_c, flash)
         out[i] = _clamp01((c[0] * dim, c[1] * dim, c[2] * dim))
     return out
 
@@ -689,6 +706,7 @@ def _burst_state(clock, P, state, intro, dim, seed):
 
 
 def _tree_hex(t, ctx, P, state, plan) -> list:
+    spk, front_c, flash_c, far_c = _tones(P)
     layout = ctx.layout
     n = len(layout.pixels)
     out = [BLACK] * n
@@ -725,7 +743,7 @@ def _tree_hex(t, ctx, P, state, plan) -> list:
         return min(1.0, e * fall * (0.55 + 0.45 * hash01(sid[i], flick, seed, 4)))
 
     def spark_on(c, e):
-        return (c[0] + (1 - c[0]) * e, c[1] + (0.9 - c[1]) * e, c[2] + (0.55 - c[2]) * e)
+        return (c[0] + (spk[0] - c[0]) * e, c[1] + (spk[1] - c[1]) * e, c[2] + (spk[2] - c[2]) * e)
 
     # ---- night sky round the tree: dim, a clean black margin, a few far stars
     sk, skl, skt = P["sky"], P["sky_level"], P["sky_twinkle"]
@@ -738,7 +756,7 @@ def _tree_hex(t, ctx, P, state, plan) -> list:
             if skt > 0:
                 g = glint(sid[i], clock, skt, 0.4, 1.0, seed + 5, 1)[0] * 0.15
                 if g > 0:
-                    c = (c[0] + (0.8 - c[0]) * g, c[1] + (0.85 - c[1]) * g, c[2] + (1.0 - c[2]) * g)
+                    c = (c[0] + (far_c[0] - c[0]) * g, c[1] + (far_c[1] - c[1]) * g, c[2] + (far_c[2] - c[2]) * g)
         if sparking and hash01(sid[i], flick, seed, 6) > 0.7:   # only a sprinkle: the sky stays dark
             e = sparks(i) * 0.6
             if e > 0:
@@ -812,7 +830,7 @@ def _tree_hex(t, ctx, P, state, plan) -> list:
             e = max(0.0, 1 - abs(front - h * 0.85 - soft * 0.5) / (soft * 1.1))
             hs = hash01(*key, int(clock * 15), seed)
             if hs > 0.6:
-                c = lerp(c, (1.0, 0.82, 0.55), 0.85 * e * (0.4 + 1.5 * (hs - 0.6)))
+                c = lerp(c, front_c, 0.85 * e * (0.4 + 1.5 * (hs - 0.6)))
         if sparking:
             e = sparks(i) * 0.5
             if e > 0:
@@ -862,7 +880,7 @@ def _tree_hex(t, ctx, P, state, plan) -> list:
             if e > 0:
                 c = spark_on(c, e)
         if flash > 0:
-            c = lerp(c, (1.0, 0.95, 0.85), flash)
+            c = lerp(c, flash_c, flash)
         out[i] = _clamp01((c[0] * dim, c[1] * dim, c[2] * dim))
     return out
 

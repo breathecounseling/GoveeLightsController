@@ -48,11 +48,24 @@ import random
 from .. import geometry as geo
 from ..color import BLACK, hash01, lerp, noise2
 from ..effects import Param, frame_effect
+from ..effects import Tone
 from ..sparkle import envelope, glint, wobble
 from . import hexcanvas as hx
 
 TAU = 2 * math.pi
 WARM = (1.0, 0.6, 0.24)
+FEATHER_GLINT = (1.0, 0.95, 0.8)
+SUN, SUN_RIM = (1.0, 0.8, 0.42), (1.0, 0.45, 0.0)
+SKY = [(1.0, 0.55, 0.05), (1.0, 0.3, 0.0), (1.0, 0.08, 0.02), (0.85, 0.0, 0.22), (0.45, 0.0, 0.5),
+       (0.22, 0.02, 0.6)]
+SKY_LATE = [(1.0, 0.26, 0.0), (0.95, 0.08, 0.0), (0.8, 0.0, 0.16), (0.5, 0.0, 0.36), (0.26, 0.0, 0.5),
+            (0.12, 0.02, 0.5)]
+STARLIGHT = (0.75, 0.85, 1.0)                 # the twinkling background stars
+
+
+def _hex(c) -> str:
+    return "#" + "".join(f"{round(v * 255):02x}" for v in c)
+
 GOLD = (1.0, 0.62, 0.12)
 MAX_DT = 0.1
 
@@ -233,6 +246,11 @@ def _polar(u: float, v: float, k: float = 1.0) -> tuple[float, float]:
     Param("glow", "color", "#ff8a20", "Outline glow", help="the rest of the target"),
     Param("glow_level", "number", 0.35, "Outline glow level", 0, 1, 0.01),
     Param("seed", "int", 5, "Seed", 0, 9999, 1),
+    Tone("glint_color", "#fff2cc", "Feather glint colour", "turkey: the glints on the feather tips", exact=FEATHER_GLINT),
+    Tone("sun_color", "#ffcc6b", "Sun colour", "sunset: the hot centre of the sun", exact=SUN),
+    Tone("sun_rim", "#ff7300", "Sun rim colour", "sunset: the sun's rim, its halo and its rays", exact=SUN_RIM),
+    Tone("sky_colors", [_hex(c) for c in SKY], "Sunset sky colours",
+         "sunset: the sky from the horizon up; it deepens as the afterglow takes over", "colors", SKY),
 ], "The zigzag as a little triangular picture seen from its bottom centre: a turkey fanning its "
    "tail of autumn feathers with pale tips that glint (a little turkey in front, red wattle and "
    "all), a harvest sunset that sinks behind the rows while the sky glows on, or a slowly turning "
@@ -288,7 +306,7 @@ def fan(t, ctx, P, st):
             w = 0.8 + 0.2 * wobble(cv["si"][i], clock, 0.25, seed)
             if style == "sunset":                    # the outline carries on the sky around the zigzag
                 f = (px[i].y - cv["y0"]) / cv["H"]
-                frame[i] = _scale(_sky(max(0.0, f), after), min(1.0, gv * 1.4) * w * (0.5 + 0.5 * fade))
+                frame[i] = _scale(_sky(max(0.0, f), after, *_skies(P)), min(1.0, gv * 1.4) * w * (0.5 + 0.5 * fade))
                 continue
             d = math.hypot(px[i].x - ax, px[i].y - ay)
             v = gv * w * (1.0 + 0.6 * max(0.0, 1 - d / 8))
@@ -337,7 +355,7 @@ def _turkey(frame, cv, polar, P, clock, age, opened, cols, nf, lvl, seed):
             c = lerp(c, tip, 0.75)
             if grate > 0:
                 g = glint(cv["si"][i], clock, grate, 0.04, 0.35, seed, 1)[0]
-                c = lerp(c, (1.0, 0.95, 0.8), g * 0.8)
+                c = lerp(c, P.get("glint_color", FEATHER_GLINT), g * 0.8)
         v_ = lvl * (0.22 + 0.78 * sep)
         d = r - rip                                            # a shimmer runs out along the feathers
         if -0.25 < d < 0.25:
@@ -345,17 +363,32 @@ def _turkey(frame, cv, polar, P, clock, age, opened, cols, nf, lvl, seed):
         frame[i] = _scale(c, min(1.0, v_))
 
 
-SKY = [(1.0, 0.55, 0.05), (1.0, 0.3, 0.0), (1.0, 0.08, 0.02), (0.85, 0.0, 0.22), (0.45, 0.0, 0.5),
-       (0.22, 0.02, 0.6)]
-SKY_LATE = [(1.0, 0.26, 0.0), (0.95, 0.08, 0.0), (0.8, 0.0, 0.16), (0.5, 0.0, 0.36), (0.26, 0.0, 0.5),
-            (0.12, 0.02, 0.5)]
-
-
-def _sky(f: float, after: float):
+def _sky(f: float, after: float, sky=None, late=None):
     """The sunset sky at height f (0 horizon .. 1 top of the zigzag, more above)."""
-    k = min(0.999, max(0.0, f / 1.25)) * (len(SKY) - 1)
+    sky, late = sky or SKY, late or SKY_LATE
+    if len(sky) < 2:
+        return lerp(sky[0], late[0], after)
+    k = min(0.999, max(0.0, f / 1.25)) * (len(sky) - 1)
     j = int(k)
-    return lerp(lerp(SKY[j], SKY[j + 1], k - j), lerp(SKY_LATE[j], SKY_LATE[j + 1], k - j), after)
+    return lerp(lerp(sky[j], sky[j + 1], k - j), lerp(late[j], late[j + 1], k - j), after)
+
+
+def _skies(P) -> tuple[list, list]:
+    """The sunset's sky colours and the deeper afterglow they turn to: the owner's own sky
+    deepens to 70% of itself (the built-in one has its own hand-picked afterglow)."""
+    sky = P.get("sky_colors") or SKY
+    return (SKY, SKY_LATE) if sky is SKY else (sky, [_scale(c, 0.7) for c in sky])
+
+
+def _sun_tones(P, lattice: bool) -> tuple:
+    """(centre, rim, halo or rays) of the sun. At the defaults the honeycomb and the free
+    drawing each keep their own hand-tuned shades; an owner's colours are used for both."""
+    core, rim = P.get("sun_color", SUN), P.get("sun_rim", SUN_RIM)
+    if core is SUN and lattice:
+        core = (1.0, 0.8, 0.3)
+    if rim is SUN_RIM:
+        return (core, (1.0, 0.42, 0.0), (1.0, 0.55, 0.05)) if lattice else (core, SUN_RIM, (1.0, 0.45, 0.02))
+    return core, rim, rim
 
 
 def _sunset_phase(age: float, P) -> tuple[float, float]:
@@ -390,18 +423,20 @@ def _sunset_loop(age: float, P) -> tuple[float, float]:
 
 def _sunset(frame, cv, polar, P, clock, age, lvl, seed):
     sun_v, after = _sunset_phase(age, P)
+    skies = _skies(P)
+    core, rim, halo = _sun_tones(P, False)
     for i, (u, v) in cv["uv"].items():
         f = max(0.0, v + 0.1 * (noise2(u * 1.5 + clock * 0.05, v * 2, seed) - 0.5))
-        c = _sky(f, after)
+        c = _sky(f, after, *skies)
         sv = 0.78 + 0.22 * (1 - min(1.0, f))
         # the sun: a hot gold disc with an orange rim and a soft halo; its bottom slips
         # below the lowest row as it sets
         d = math.hypot(u * 1.1, (v - sun_v) * 1.5)
         if d < 0.34:
-            c, sv = lerp((1.0, 0.8, 0.42), (1.0, 0.45, 0.0), _smooth((d - 0.14) / 0.2)), 1.0
+            c, sv = lerp(core, rim, _smooth((d - 0.14) / 0.2)), 1.0
         elif d < 0.8:
             h = (1 - (d - 0.34) / 0.46) ** 2 * (1 - after * 0.6)
-            c = lerp(c, (1.0, 0.45, 0.02), h)
+            c = lerp(c, halo, h)
             sv = sv + (1 - sv) * h
         frame[i] = _scale(c, lvl * sv)
 
@@ -605,7 +640,7 @@ def _turkey_hex(frame, hc, st, P, clock, age, opened, cols, nf, lvl, seed):
                 col = lerp(col, tip, 0.7)
                 if grate > 0:
                     g = glint(_ckey(c), clock, grate, 0.04, 0.35, seed, 1)[0]
-                    col = lerp(col, (1.0, 0.95, 0.8), g * 0.8)
+                    col = lerp(col, P.get("glint_color", FEATHER_GLINT), g * 0.8)
             frame[c.i] = _scale(col, min(1.0, v))
 
 
@@ -627,11 +662,13 @@ def _sunset_hex(frame, hc, st, P, clock, age, lvl, seed):
     ray_sh = hx.Union(*rays)
     top = max(1, hc.top)
     glow = (1.0 - after) ** 2                          # the rays go with the light (gone by dusk)
+    skies = _skies(P)
+    core, rim, rayc = _sun_tones(P, True)
     for c in hc.cells:
         if c.i is None or c.i not in hc.allowed:
             continue
         f = c.y / top
-        sky = _scale(_sky(f * 1.1, after), 0.22 - 0.06 * f)          # dim: the sun is the picture
+        sky = _scale(_sky(f * 1.1, after, *skies), 0.22 - 0.06 * f)          # dim: the sun is the picture
         d = disc.sd(c.x, c.y, rh)                        # < 0 inside the sun
         # everything blends by distance from the disc's edge, so the sinking sun glides
         ring = _smooth((d - 0.5) / 1.1)                  # a ring of dark sets the disc off
@@ -639,10 +676,10 @@ def _sunset_hex(frame, hc, st, P, clock, age, lvl, seed):
         k = hx.coverage(ray_sh.sd(c.x, c.y, rh), 0.3) * glow * _smooth((d - 1.0) / 1.0)
         if k > 0:
             sh = 0.85 + 0.15 * wobble(_ckey(c), clock, 0.3, seed)
-            col = lerp(col, _scale((1.0, 0.55, 0.05), sh), k)
+            col = lerp(col, _scale(rayc, sh), k)
         if d < 0.5:
-            core = lerp((1.0, 0.8, 0.3), (1.0, 0.42, 0.0), _smooth((d + 1.3) / 1.0))
-            col = lerp(col, core, hx.coverage(d, 0.5))
+            cc = lerp(core, rim, _smooth((d + 1.3) / 1.0))
+            col = lerp(col, cc, hx.coverage(d, 0.5))
         frame[c.i] = _scale(col, lvl)
 
 
@@ -704,6 +741,7 @@ FS_MAX_SPARKS = 160
     Param("background", "color", "#000c60", "Sky colour"),
     Param("stars", "number", 0.6, "Background twinkle", 0, 2, 0.05),
     Param("seed", "int", 3, "Seed", 0, 9999, 1),
+    Tone("star_color", "#bfd9ff", "Background star colour", "the twinkling stars behind the falling one", exact=STARLIGHT),
 ], "A falling star crosses the whole house: it enters above the zigzag, streaks down through its "
    "rows with a fading blue-white tail, crosses the roofline and lands on the lowest run (porch "
    "and garage) in a burst of gold glitter, shedding sparks on every line it crosses. Each one "
@@ -747,6 +785,8 @@ def falling_star(t, ctx, P, st):
         frame[i] = BLACK if i in peak else sky
     clock = ctx.clock
     seed = P["seed"]
+    starc = P.get("star_color", STARLIGHT)
+    calm = (0.8, 0.88, 1.0) if starc is STARLIGHT else starc   # the Peak's calm stars, a touch paler
     if hc is not None and P["stars"] > 0:
         # a few calm, dim stars on the Peak so the centrepiece is never just black between
         # falls: single bulbs, well apart, breathing gently (the streak still stands out)
@@ -756,7 +796,7 @@ def falling_star(t, ctx, P, st):
         for k, c in enumerate(st["calm"]):
             if c.i is not None and c.i in hc.allowed:
                 w = 0.15 + 0.1 * (0.5 + 0.5 * math.sin(clock * 0.7 + k * 2.39))
-                frame[c.i] = _scale((0.8, 0.88, 1.0), w)
+                frame[c.i] = _scale(calm, w)
     if st.get("seed") != seed or "rng" not in st:
         st["seed"], st["rng"] = seed, random.Random(seed * 4421 + 17)
     rng = st["rng"]
@@ -767,7 +807,7 @@ def falling_star(t, ctx, P, st):
                 continue
             g, _ = glint(i, clock, rate, 0.6, 0.9, seed, 1)
             if g > 0.02:
-                _add(frame, i, (0.75, 0.85, 1.0), 0.4 * g)
+                _add(frame, i, starc, 0.4 * g)
 
     every = max(1.0, P["every"])
     nxt = st.get("next")
@@ -1116,6 +1156,7 @@ MOON = _art("""
 M
  M M
 """)
+MOON_GLOW, SANTA, WAKE_EDGE = (1.0, 0.86, 0.5), (1.0, 0.92, 0.82), (1.0, 0.9, 0.7)
 
 
 def _mirror(sp: hx.Sprite) -> hx.Sprite:
@@ -1165,7 +1206,7 @@ def _sleigh_wake(frame, hc, st, P, route, total, U, clock, seed, flying: bool):
         t0 = wake.get(c.key)
         a = clock - t0 if t0 is not None else 1e9
         if a < 0.18:                                      # the leading edge: white-gold
-            col = lerp((1.0, 0.9, 0.7), red, a / 0.18)
+            col = lerp(P.get("edge_color", WAKE_EDGE), red, a / 0.18)
         elif a < 0.6:                                     # the sleigh's red into gold
             col = lerp(red, gold, (a - 0.18) / 0.42)
         elif a < life:                                    # a glittering gold wake that fades
@@ -1180,7 +1221,7 @@ def _sleigh_wake(frame, hc, st, P, route, total, U, clock, seed, flying: bool):
             if stars > 0 and c.r >= 1:
                 g, _ = glint(_ckey(c), clock, stars, 0.8, 1.2, seed, 1)
                 if g > 0.02:
-                    col = _scale((0.75, 0.85, 1.0), 0.45 * g)
+                    col = _scale(P.get("star_color", STARLIGHT), 0.45 * g)
         frame[c.i] = col
 
 
@@ -1194,7 +1235,7 @@ def _sleigh_peak(frame, hc, st, P, route, total, U, clock, seed, flying: bool):
     top = hc.top
     moon_row = max(0, min(3, top - 2))
     xm = -max(1.5, hc.rows[min(top, moon_row + 1)].half_width * 0.5)
-    pal = {"M": (1.0, 0.86, 0.5)}
+    pal = {"M": P.get("moon_color", MOON_GLOW)}
     for c, ch in hc.sprite_cells(MOON, moon_row, xm):
         _hex_put(frame, hc, c, _scale(pal["M"], 0.75))
     if P["stars"] > 0:                                   # a few calm stars round the moon
@@ -1204,7 +1245,7 @@ def _sleigh_peak(frame, hc, st, P, route, total, U, clock, seed, flying: bool):
                 continue
             g, _ = glint(_ckey(c), clock, rate, 0.8, 1.2, seed, 1)
             if g > 0.02:
-                frame[c.i] = _scale((0.75, 0.85, 1.0), 0.45 * g)
+                frame[c.i] = _scale(P.get("star_color", STARLIGHT), 0.45 * g)
     if not flying or not route:
         return
     kind, pth, s = _where(route, total, U)
@@ -1220,7 +1261,7 @@ def _sleigh_peak(frame, hc, st, P, route, total, U, clock, seed, flying: bool):
     span = hc.rows[0].half_width + sp.width / 2 + 1.0
     front = -span + 2 * span * f if right else span - 2 * span * f
     centre = front - (sp.width / 4) if right else front + (sp.width / 4)
-    pal = {"S": P["sleigh_color"], "G": P["trim_color"], "W": (1.0, 0.92, 0.82),
+    pal = {"S": P["sleigh_color"], "G": P["trim_color"], "W": P.get("santa_color", SANTA),
            "g": _scale(P["trim_color"], 0.35), "D": _scale(P["deer_color"], 0.8),
            "N": _scale(P["nose_color"], 0.85 + 0.15 * math.sin(clock * 8.0))}
     # between two lattice places: both, cross-faded, so it glides instead of hopping
@@ -1259,6 +1300,10 @@ def _sleigh_peak(frame, hc, st, P, route, total, U, clock, seed, flying: bool):
                "wake: no picture, a curtain of white, red and gold light sweeps across the gable in "
                "step with the sleigh on the roofline and leaves a glittering wake"),
     Param("seed", "int", 12, "Seed", 0, 9999, 1),
+    Tone("star_color", "#bfd9ff", "Background star colour", "the twinkling stars in the sky", exact=STARLIGHT),
+    Tone("moon_color", "#ffdb80", "Moon colour", "the crescent moon on the zigzag", exact=MOON_GLOW),
+    Tone("santa_color", "#ffebd1", "Santa colour", "Santa in the sleigh crossing the zigzag", exact=SANTA),
+    Tone("edge_color", "#ffe6b2", "Wake edge colour", "glitter wake: the white-gold leading edge of the sweep", exact=WAKE_EDGE),
 ], "Santa's sleigh on a grand tour of the house: Rudolph's red nose leads the reindeer and a "
    "red-and-gold sleigh along the whole top roofline, over both gables, swoops down to the lower "
    "roofline (porch, garage) and flies back, then up again, round and round. A gold trail "
@@ -1302,7 +1347,7 @@ def sleigh_tour(t, ctx, P, st):
                 continue
             g, _ = glint(i, clock, rate, 0.6, 0.9, seed, 1)
             if g > 0.02:
-                _add(frame, i, (0.75, 0.85, 1.0), 0.38 * g)
+                _add(frame, i, P.get("star_color", STARLIGHT), 0.38 * g)
     route, total = st["route"], st["total"]
     if not route or total <= 0:
         if hc is not None:
@@ -1476,6 +1521,9 @@ def _candle_plan(hc) -> dict:
     return plan
 
 
+WAX, FLAME_CORE, FLAME_LEAN = (1.0, 0.8, 0.58), (1.0, 0.8, 0.34), (1.0, 0.62, 0.2)
+
+
 def _candles_hex(frame, hc, st, P, clock, seed, swell):
     """The Peak as three candles in the dark: a tall one in the middle, a short one each
     side, their flames breathing and leaning gently."""
@@ -1494,14 +1542,14 @@ def _candles_hex(frame, hc, st, P, clock, seed, swell):
         if part is None:
             col = BLACK
         elif part == "W":
-            col = _scale(lerp(wax, (1.0, 0.8, 0.58), 0.55), min(1.0, lv * 0.95) * (0.92 + 0.08 * wobble(_ckey(c), clock, 0.3, seed)))
+            col = _scale(lerp(wax, P.get("wax_color", WAX), 0.55), min(1.0, lv * 0.95) * (0.92 + 0.08 * wobble(_ckey(c), clock, 0.3, seed)))
         elif part == "C":
-            col = _scale((1.0, 0.8, 0.34), min(1.0, 0.75 + 0.35 * lv) * breath)
+            col = _scale(P.get("core_color", FLAME_CORE), min(1.0, 0.75 + 0.35 * lv) * breath)
         elif part == "F":
             col = _scale(deep, min(1.0, 0.6 + 0.4 * lv) * breath)
         elif part in ("L", "R"):
             w = (1 - lean) if part == "L" else lean
-            col = _scale(lerp(deep, (1.0, 0.62, 0.2), 0.4), (0.25 + 0.75 * w) * breath)
+            col = _scale(lerp(deep, P.get("lean_color", FLAME_LEAN), 0.4), (0.25 + 0.75 * w) * breath)
         else:
             col = _scale(deep, 0.13 * breath)
         e = swell.get(c.i, 0.0)
@@ -1521,6 +1569,10 @@ def _candles_hex(frame, hc, st, P, clock, seed, swell):
     Param("swell_color", "color", "#ffd8a0", "Swell colour"),
     Param("star", "color", "#fff0c0", "Apex light", help="the bulbs at the gable apex glow like a lantern"),
     Param("seed", "int", 9, "Seed", 0, 9999, 1),
+    Tone("wax_color", "#ffcc94", "Candle wax colour", "on the zigzag: the candles' wax (mixed with the candle colour)", exact=WAX),
+    Tone("core_color", "#ffcc57", "Flame core colour", "on the zigzag: the bright centre of each flame", exact=FLAME_CORE),
+    Tone("lean_color", "#ff9e33", "Flame edge colour", "on the zigzag: the flame's sides as it leans (mixed with the deeper flame)",
+         exact=FLAME_LEAN),
 ], "Every bulb a candle: a warm white built from RGB that breathes and wavers gently, each at its "
    "own pace, with a lantern glow at the gable apex and, every so often, a soft swell of golden "
    "light that flows out from the apex across the whole house. On the zigzag, three candles burn "

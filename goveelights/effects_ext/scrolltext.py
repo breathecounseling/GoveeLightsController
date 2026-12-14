@@ -21,6 +21,7 @@ import time as _time
 from .. import font, geometry, livedata
 from ..color import BLACK, clamp, hash01, hex_to_rgb, hsv, lerp, palette, scale
 from ..effects import Param, frame_effect, travel
+from ..effects import Tone
 
 GROUP = "Text, pictures & numbers"
 WHITE = (1.0, 1.0, 1.0)
@@ -221,7 +222,7 @@ def _letter_colours(bm: font.Bitmap, P: dict, clock: float, extra: dict) -> list
         else:
             c = cols[n % len(cols)]
         if ch == font.HEART and mode != "solid":
-            c = HEART_RGB
+            c = P.get("heart_color", HEART_RGB)
         if accent and accent[2] is not None and accent[0] <= k < accent[1]:
             c = accent[2]
         if dim and dim[0] <= k < dim[1]:
@@ -283,6 +284,8 @@ def _letter_colours(bm: font.Bitmap, P: dict, clock: float, extra: dict) -> list
           help="above 0: show the message one word at a time, still and centred, each for this "
                "long (easier to read from the street); 0 scrolls the whole message"),
     Param("seed", "int", 7, "Seed", 0, 9999, 1),
+    Tone("heart_color", "#ff1040", "Heart colour", "the colour of a heart typed in the message (except in solid colour)"),
+    Tone("glint_color", "#ffffff", "Glint colour", "the glitter flashing in the letters (with Sparkle above 0)"),
 ], "Words glide across the zigzag like a marquee sign, letter by letter in festive colours with glints, under a twinkling top row. Can also show the time, the live game score or days to go. Target the Peak.", group=GROUP)
 def scroll_text(t, ctx, P, state):
     layout = ctx.layout
@@ -331,6 +334,7 @@ def scroll_text(t, ctx, P, state):
     span = max(1.0, D["xr"] - xl)
     br = P["brightness"] * (1.0 - 0.6 * strobe) * (1.0 - 0.45 * state.get("dip", 0.0))
     glint = P["sparkle"] * 0.12
+    glc = P.get("glint_color", WHITE)
     seed = P["seed"]
     gt = clock * 3.0
     fade = P["window"] == "fade" and sign != 0        # a still word is shown whole
@@ -369,7 +373,7 @@ def scroll_text(t, ctx, P, state):
                 ph = gt + hash01(i, seed, 5)
                 kb = math.floor(ph)
                 if hash01(i, kb, seed) < glint:
-                    col = lerp(col, WHITE, 0.75 * (1.0 - (ph - kb)) ** 2)
+                    col = lerp(col, glc, 0.75 * (1.0 - (ph - kb)) ** 2)
             k = br
             if fade and out > cw:
                 k *= max(FLANK, 1.0 - (1.0 - FLANK) * (out - cw) / 2.0)
