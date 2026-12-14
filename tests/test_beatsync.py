@@ -267,7 +267,9 @@ console.log(JSON.stringify([beatPhase(on, 120, 6.1), beatPhase(on, 120, 6.35),
         self.assertIn("L.lock = {}", tick)
         self.assertIn("e.conf > 0.45", tick)
         self.assertIn("phaseLock(", extract(APP, "listenFrame"))
-        self.assertIn("lockPhase(", extract(APP, "listenBody"))
+        self.assertIn("listenBeat(", extract(APP, "listenBody"))      # (half time: the beat it sends
+        self.assertIn("lockPhase(", extract(APP, "listenPhase"))      #  is listenBeat's, locked by listenPhase)
+        self.assertIn("listenPhase(", extract(APP, "listenBeat"))
         # the microphone's timing is the "Lights early / late" sheet's (saved as audio_offset_ms)
         self.assertIn("['mic', 'The phone’s microphone'", Path("goveelights/web/app.html").read_text(encoding="utf-8"))
 

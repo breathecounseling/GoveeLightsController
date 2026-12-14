@@ -216,7 +216,10 @@ class MusicEndToEnd(unittest.TestCase):
         bass = accent_fold(*SONG.BASS)
         dbg["accent_fold_bass"] = bass
         self.assertIn(bass.index(max(bass)), (0, 1, 9), bass)
-        self.assertLess(max(bass[4:7]), 0.6 * max(bass), bass)
+        top = bass.index(max(bass))
+        after = [bass[(top + k) % 10] for k in range(1, 8)]                # the flash dies away and
+        self.assertTrue(all(b <= a + 0.04 for a, b in zip(after, after[1:])), bass)   # nothing lights at the "and"
+        self.assertLess(bass[(top + 5) % 10], 0.6 * max(bass), bass)
         # the Tip sparkles on the hi-hats: lit while they play, bulbs differing (sparkles, not a wash)
         self.assertGreater(sec["Tip"]["drums_only"], 1.6 * sec["Tip"]["breakdown"], sec["Tip"])
         fold = [[] for _ in range(5)]                       # on the eighths: a burst on each hat
