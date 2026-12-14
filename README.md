@@ -635,17 +635,62 @@ camera mapping. `tools/fake_wled.py` simulates one for testing.
 your own subdomain; the app adds its own password, lockout and CSRF protection). Set the
 password under More → Security, or with `python -m goveelights set-password`.
 
-**Listen to the music (beat sync):** Play → **🎤 Listen** under the tempo. The phone's
-microphone hears the music and the house keeps time with it:
-* The phone does the listening (Web Audio, nothing is recorded or uploaded): it finds the
-  kicks from the low end (40-180 Hz spectral flux against an adaptive threshold), works out
-  the tempo from them (60-180 BPM; missed and extra hits don't throw it, syncopated kicks
-  settle on the beat, a slow song counts double time and a very fast one half time), locks
-  onto the beat (an off-beat bass line doesn't pull it), and follows the loudness and bass.
-  About 11 small updates a second go to the PC (`POST /api/beat`), with the time since the
-  last kick and the measured network delay; the PC phase-locks its own beat grid to them,
-  so jitter doesn't reach the lights.
-* **Sync offset** (under Listen, saved): the lights run this far ahead of the music to make
+**Listen to the music (beat sync):** Play → **Music** → **🎤 Listen** (the phone's
+microphone), **🖥 Listen to this PC** (desktop Chrome/Edge: the sound the computer itself is
+playing), or **🎵 Pick a song file** (below). The house keeps time with the music and each
+part can follow a different part of it (bass, singing, chords, hi-hats):
+* The browser does the listening (Web Audio, nothing is recorded or uploaded), in
+  `goveelights/web/music.js` (no dependencies; runs in the page, as an AudioWorklet tap
+  and in node for the tests). Raw samples come from an AudioWorklet (`/static/music.js`
+  registers `lights-tap`; the analyser's last 2048 samples where there is none), 2048-point
+  FFT every 1024 samples (~45 a second). It measures 8 auto-ranged log bands (sub 20-60 Hz,
+  bass, low-mid, mid, high-mid, presence, brilliance, air 10-16 kHz); kick / snare / hat
+  hits (per-band spectral flux with adaptive thresholds and refractory gaps; a kick needs
+  real low end, a snare body plus rattle, a hat the top octave without a snare); harmonic
+  (sustained, tonal) and percussive (broadband rises) energy from a causal
+  harmonic/percussive separation (the harmonic estimate lags ~100 ms); a lead voice (a
+  pitched source with formants and a moving pitch, found in what moves over held chords);
+  chroma (12 pitch classes from spectral peaks), the key (Krumhansl-Schmuckler on the
+  long-term chroma), brightness (spectral centroid), energy (loudness over ~8 s), section
+  changes (novelty of bands + chroma, at least 8 s apart) and drops (the bass back with a
+  kick after 2 s or more far under its best). The old beat tracker still runs on the
+  40-180 Hz flux: it works out the tempo (60-180 BPM; missed and extra hits don't throw it,
+  syncopated kicks settle on the beat, a slow song counts double time and a very fast one
+  half time) and locks onto the beat (an off-beat bass line doesn't pull it).
+  20 small updates a second go to the PC (`POST /api/beat`: `source` `mic`/`pc`, `level`,
+  `bass`, the beat grid, `bands`, `kick`/`snare`/`hat` with their `_ago`, `vocal`,
+  `harmonic`, `percussive`, `chroma`, `key`, `bright`, `energy`, `section`, `drop`), with
+  the measured network delay; the PC phase-locks its own beat grid to them, so jitter
+  doesn't reach the lights. Older servers ignore the new fields.
+* **Listen to this PC** shares the screen with **Share system audio** ticked (Chrome/Edge on
+  Windows; a tab with **Share tab audio** works too): only the sound is used, the picture
+  is dropped at once. Without the tick the page says what to tick. Phones can't share their
+  own sound (iPhone Safari has no system-audio capture), so the button only shows on a
+  desktop browser.
+* **Play a song** (the pro way, like xLights timing tracks): the browser decodes the file
+  (`decodeAudioData` at 32 kHz mono) and studies it once, offline and non-causally:
+  centred harmonic/percussive separation (median filters across time and frequency, soft
+  masks), drum hits picked as peaks over a moving median, beats by dynamic programming
+  (Ellis 2007: onset-strength envelope, tempo from its autocorrelation with a log-Gaussian
+  prior around 120 BPM, the best-scoring beat sequence), downbeats (the bar phase with the
+  most kick and bass), sections (Foote checkerboard novelty on the self-similarity of
+  chroma, bands and loudness; at least 8 s long), drops (loudness and bass jump at a
+  section start after a quieter build) and the key. It works in chunks and shows a
+  progress bar (a 4-minute song is ~3 s on a PC, ~10-15 s on a phone) and POSTs the
+  "song map" (`POST /api/song`: 50 frames a second of bands, vocal, harmonic, percussive,
+  bright, energy, chroma, plus beats, downbeats, hits, sections, drops, key; ~7 kB per
+  second of song, ~1.6 MB for 4 minutes) — never the sound. A file picked again (same
+  name and size) reuses its study. Then the song plays in the page (`<audio>`, PC speakers
+  or the phone) and the page posts where it is (`POST /api/song/play {id, pos, playing,
+  rate}`) 4 times a second and on play/pause/seek; the lights look the music up in the map
+  ahead of time, so there is no microphone lag. A locked phone stops the page, so the
+  lights stop following: play long shows from the PC. **Songs already studied** lists
+  them; **Forget** (after a confirmation) removes a study (`DELETE /api/song?id=`).
+* **Tap along** (shows while listening or while a song plays): tap the big button on every
+  beat you hear for ~10 beats; the median gap between your taps and the beats the lights
+  use moves that source's timing (`POST /api/music/settings {offset_ms: {mic|pc|song}}`).
+  Bluetooth speakers lag ~0.2 s; this is how a song's timing finds that.
+* **Early / late** (shows while listening, saved): the lights run this far ahead of the music to make
   up for the microphone, a frame of rendering and the Govee controllers (default +70 ms).
   If the house flashes after the kick, move it right; before the kick, left. When a heavy
   preset makes the app drop to 15 or 12 frames a second, it adds the longer half frame by
@@ -806,6 +851,7 @@ goveelights/controller.py   app state: presets, playlists, schedule, live/previe
 goveelights/schedule.py     sunset maths + schedule rules
 goveelights/app_server.py   creator app server (API, preview stream)
 goveelights/web/app.html    creator app page
+goveelights/web/music.js    music analysis: listening (mic / this PC) and song study (also the AudioWorklet tap)
 layouts/examples/            example layout files (geometry + zones)
 presets/                    built-in presets (yours go in user_presets/, not in git)
 goveelights/web/diag.html   phone page

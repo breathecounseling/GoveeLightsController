@@ -1,0 +1,177 @@
+// Playwright check of Play -> Music on an iPhone-sized screen (run by
+// tests/test_music_listen_ui.py against a real controller driving fake boxes):
+//  1. Listen: Chrome's fake microphone plays a generated WAV (drums, a pad, a voice); the
+//     page's updates to /api/beat (the real server) carry bands, kick/snare/hat, singing...
+//  2. Play a song: a generated WAV is picked (setInputFiles), studied, and its map POSTed to
+//     /api/song (stubbed here: the server side is built separately); then it plays and
+//     /api/song/play gets the position; Tap along sets the song timing (/api/music/settings).
+// No JS errors, no horizontal scroll, 44 px touch targets in the card.
+// usage: NODE_PATH=$(npm root -g) node tests/ui_music.js http://127.0.0.1:PORT/ mic.wav song.wav [shot-dir]
+const { chromium } = require('playwright');
+
+(async () => {
+  const [url, micWav, songWav, shots] = process.argv.slice(2);
+  const out = { errors: [], overflow: [], small: [], steps: [], beats: [], beatReplies: [], songMaps: [], plays: [], settings: [], deletes: [] };
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
+    `--use-file-for-fake-audio-capture=${micWav}`, '--autoplay-policy=no-user-gesture-required'] });
+  try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+    await context.grantPermissions(['microphone']);
+    const page = await context.newPage();
+    page.on('pageerror', e => out.errors.push('pageerror: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) out.errors.push('console: ' + m.text()) });
+    await page.addInitScript(() => { try { localStorage.setItem('setupSkip', '1') } catch (e) {} });
+    page.on('request', r => { if (r.url().endsWith('/api/beat') && r.method() === 'POST') out.beats.push({ at: Date.now(), body: JSON.parse(r.postData() || '{}') }) });
+    page.on('response', async r => { if (r.url().endsWith('/api/beat') && r.request().method() === 'POST') out.beatReplies.push(r.status()) });
+    // the song endpoints, per the contract (the server side is another track's)
+    let songs = [];
+    const asked = new Set();                     // song / music endpoints the page asked for
+    page.on('request', r => { const p = new URL(r.url()).pathname; if (/^\/api\/(songs?|music)/.test(p)) asked.add(r.method() + ' ' + p) });
+    await page.route(u => u.pathname === '/api/songs', r => r.fulfill({ json: { songs } }));
+    await page.route(u => u.pathname === '/api/song' && !u.search, async r => {
+      if (r.request().method() !== 'POST') return r.fulfill({ status: 405, json: { ok: false } });
+      const m = JSON.parse(r.request().postData());
+      out.songMaps.push(m);
+      songs = [{ id: 'song1', name: m.name, duration: m.duration, bpm: m.bpm }];
+      r.fulfill({ json: { ok: true, id: 'song1' } });
+    });
+    await page.route(u => u.pathname === '/api/song' && u.search.startsWith('?id='), r => { out.deletes.push([r.request().method(), r.request().url()]); songs = []; r.fulfill({ json: { ok: true } }) });
+    await page.route(u => u.pathname === '/api/song/play', r => { out.plays.push({ at: Date.now(), body: JSON.parse(r.request().postData()) }); r.fulfill({ json: { ok: true } }) });
+    await page.route(u => u.pathname === '/api/music/settings', r => {
+      if (r.request().method() === 'POST') out.settings.push(JSON.parse(r.request().postData()));
+      const b = r.request().method() === 'POST' ? JSON.parse(r.request().postData()) : {};
+      r.fulfill({ json: { ok: true, offset_ms: Object.assign({ mic: 70, pc: 70, song: 70 }, b.offset_ms) } });
+    });
+    const width = async (where) => {
+      const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.body.scrollWidth, innerWidth]);
+      if (w[0] > w[2] || w[1] > w[2]) out.overflow.push(`${where}: ${w.join('/')}`);
+    };
+    const touch = async (sel, where) => {
+      const small = await page.evaluate(s => [...document.querySelectorAll(s)].filter(b => b.offsetParent !== null)
+        .map(b => [b.textContent.trim().slice(0, 30) || b.id, Math.round(b.getBoundingClientRect().height), Math.round(b.getBoundingClientRect().width)])
+        .filter(x => x[1] < 44 || x[2] < 44), sel);
+      small.forEach(x => out.small.push(`${where}: "${x[0]}" ${x[1]}x${x[2]}`));
+    };
+    const shot = async (name, sel = '#musCard') => { if (shots) await page.evaluate(() => { const r = $('musCard').getBoundingClientRect(); scrollBy(0, r.top - 110) }), await page.locator(sel).screenshot({ path: `${shots}/${name}.png` }).catch(e => out.errors.push('shot: ' + e.message)) };
+
+    await page.goto(url, { waitUntil: 'load' });
+    await page.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs && window.Music, null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector('#songSaved') && MUS, null, { timeout: 5000 });
+    await page.locator('#musCard').scrollIntoViewIfNeeded();
+    out.idle = await page.evaluate(() => ({ sync: $('syncRow').offsetParent !== null, pcHidden: $('pcBtn').hidden, tapHidden: $('tapAlongBtn').hidden, note: $('listenNote').textContent,
+      savedOpen: $('songSaved').open, playerHidden: $('songPlayer').hidden, songOffset: MUS.offset.song }));
+    out.idle.asked = [...asked];
+    await width('idle'); await touch('#musCard button:not([hidden]), #musCard summary', 'idle');
+    await shot('1-music-card');
+    out.steps.push('idle');
+
+    // 1. Listen with the (fake) microphone
+    await page.click('#listenBtn');
+    await page.waitForFunction(() => LS.on && LS.f, null, { timeout: 8000 });
+    out.worklet = await page.evaluate(() => !!LS.tap);
+    const t0 = Date.now();
+    await page.waitForTimeout(9000);
+    out.listening = await page.evaluate(() => ({ sync: !$('syncRow').hidden && $('syncRow').offsetParent !== null, pressed: $('listenBtn').getAttribute('aria-pressed'), text: $('listenBtn').textContent, note: $('listenNote').textContent,
+      bpm: LS.bpm, tapHidden: $('tapAlongBtn').hidden }));
+    out.beatWindow = (Date.now() - t0) / 1000;
+    await width('listening'); await touch('#musCard button:not([hidden]), #musCard summary', 'listening');
+    await shot('2-listening');
+    await page.click('#listenBtn');
+    await page.waitForTimeout(300);
+    out.stopped = await page.evaluate(() => ({ on: !!LS.on, pressed: $('listenBtn').getAttribute('aria-pressed') }));
+    out.steps.push('listened');
+
+    // 2. Pick a song: studied, uploaded, played
+    await page.setInputFiles('#songFile', songWav);
+    await page.waitForFunction(() => !$('songProg').hidden || !$('songPlayer').hidden, null, { timeout: 8000 });
+    await shot('3-studying');
+    await page.waitForFunction(() => !$('songPlayer').hidden, null, { timeout: 60000 });
+    await page.waitForFunction(() => $('songN').textContent !== '', null, { timeout: 10000 });   // the saved list reloads after the upload
+    out.ready = await page.evaluate(() => ({ name: $('songName').textContent, note: $('songNote').textContent, id: SONG.id, saved: $('songN').textContent,
+      off: $('kSongOff').value, offOut: $('oSongOff').textContent }));
+    await width('song ready'); await touch('#musCard button:not([hidden]), #musCard summary', 'song ready');
+    await shot('4-song-ready');
+    out.steps.push('studied');
+    const p0 = out.plays.length;
+    await page.click('#songPlay');
+    await page.waitForTimeout(2200);
+    out.playing = await page.evaluate(() => ({ btn: $('songPlay').textContent, time: $('songTime').textContent, t: $('songAudio').currentTime, tapHidden: $('tapAlongBtn').hidden }));
+    await shot('5-song-playing');
+    // tap along: ten taps 0.1 s after the song's beats (the audio clock), then "Set the timing"
+    await page.click('#tapAlongBtn');
+    await page.waitForSelector('#tapPad', { timeout: 3000 });
+    if (shots) await page.locator('#sheet').screenshot({ path: `${shots}/6-tap-along.png` }).catch(e => out.errors.push('shot: ' + e.message));
+    for (let i = 0; i < 40 && out.steps.length < 99; i++){
+      const wait = await page.evaluate(() => { const a = $('songAudio'), t = a.currentTime, b = SONG.beats.find(b => b + 0.1 > t + 0.02); return b == null ? null : (b + 0.1 - t) * 1000 });
+      if (wait == null) break;
+      await page.waitForTimeout(Math.max(0, wait - 8));
+      await page.dispatchEvent('#tapPad', 'pointerdown');
+      if (await page.evaluate(() => TAP && TAP.taps.length >= 10)) break;
+    }
+    out.tap = await page.evaluate(() => ({ n: TAP.taps.length, d: TAP.d, res: $('tapRes').textContent, use: !$('tapUse').disabled }));
+    await touch('#sheet button', 'tap along');
+    if (shots) await page.locator('#sheet').screenshot({ path: `${shots}/7-tap-result.png` }).catch(e => out.errors.push('shot: ' + e.message));
+    if (out.tap.use) await page.click('#tapUse');
+    await page.waitForTimeout(400);
+    out.afterTap = await page.evaluate(() => ({ off: MUS.offset.song, ui: $('oSongOff').textContent }));
+    await page.click('#songPlay');                                   // pause
+    await page.waitForTimeout(400);
+    out.paused = await page.evaluate(() => ({ btn: $('songPlay').textContent }));
+    await page.evaluate(() => { const a = $('songAudio'); a.currentTime = 12 });
+    await page.waitForTimeout(500);
+    out.playPosts = out.plays.slice(p0).map(p => p.body);
+    out.steps.push('played');
+    await page.evaluate(() => { $('songSaved').open = true });
+    await page.waitForTimeout(100);
+    await width('saved'); await touch('#musCard button:not([hidden]), #musCard summary', 'saved');
+    await shot('8-saved-songs');
+    // picking the same file again reuses the study (no second upload)
+    await page.setInputFiles('#songFile', songWav);
+    await page.waitForFunction(() => !$('songPlayer').hidden, null, { timeout: 10000 });
+    out.reused = out.songMaps.length;
+    page.once('dialog', d => d.accept());
+    await page.click('#songList button');
+    await page.waitForTimeout(500);
+    out.forgot = await page.evaluate(() => ({ player: $('songPlayer').hidden, n: $('songN').textContent, list: $('songList').textContent }));
+    out.steps.push('forgot');
+    out.songMaps = out.songMaps.map(m => ({ name: m.name, duration: m.duration, fps: m.fps, bpm: m.bpm, key: m.key, n: m.frames.vocal.length,
+      frameKeys: Object.keys(m.frames).sort(), bandsN: m.frames.bands.length, band0: m.frames.bands[100], chroma0: m.frames.chroma[100],
+      beats: m.beats, downbeats: m.downbeats.length, hits: Object.fromEntries(Object.entries(m.hits).map(([k, v]) => [k, v.length])),
+      kicks: m.hits.kick.slice(0, 12), sections: m.sections, drops: m.drops, bytes: JSON.stringify(m).length }));
+    // 3. on a desktop browser: "Listen to this PC" (screen sharing with the system sound)
+    const desk = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const dp = await desk.newPage();
+    dp.on('pageerror', e => out.errors.push('desktop pageerror: ' + e.message));
+    await dp.addInitScript(() => { try { localStorage.setItem('setupSkip', '1') } catch (e) {} });
+    await dp.goto(url, { waitUntil: 'load' });
+    await dp.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs && window.Music && MUS, null, { timeout: 10000 });
+    await dp.waitForTimeout(300);
+    out.desktop = await dp.evaluate(() => ({ pc: !$('pcBtn').hidden && $('pcBtn').offsetParent !== null, text: $('pcBtn').textContent }));
+    await dp.evaluate(() => $('musCard').scrollIntoView({ block: 'center' }));
+    if (shots) await dp.screenshot({ path: `${shots}/9-desktop-pc.png` }).catch(e => out.errors.push('shot: ' + e.message));
+    // Chrome's fake devices share the fake microphone's sound as the screen's
+    const pcBeats = [];
+    dp.on('request', r => { if (r.url().endsWith('/api/beat') && r.method() === 'POST') pcBeats.push(JSON.parse(r.postData() || '{}')) });
+    await dp.click('#pcBtn');
+    await dp.waitForFunction(() => !LS.starting, null, { timeout: 10000 }).catch(() => {});
+    await dp.waitForTimeout(2500);
+    out.pcNote = await dp.evaluate(() => ({ note: $('listenNote').textContent, on: !!LS.on, src: LS.src, pressed: $('pcBtn').getAttribute('aria-pressed'),
+      mic: $('listenBtn').getAttribute('aria-pressed'), text: $('pcBtn').textContent, video: LS.stream ? LS.stream.getVideoTracks().length : -1 }));
+    if (shots) await dp.screenshot({ path: `${shots}/10-desktop-pc-listening.png` }).catch(e => out.errors.push('shot: ' + e.message));
+    await dp.click('#pcBtn');
+    out.pcBeats = pcBeats.filter(b => !b.stop).map(b => b.source);
+    out.pcStop = pcBeats.some(b => b.stop);
+    // a share without sound: the page says what to tick
+    await dp.evaluate(() => { navigator.mediaDevices.getDisplayMedia = async () => { const c = document.createElement('canvas'); return c.captureStream(1) } });
+    await dp.click('#pcBtn');
+    await dp.waitForFunction(() => !LS.starting, null, { timeout: 10000 }).catch(() => {});
+    out.pcNoSound = await dp.evaluate(() => ({ note: $('listenNote').textContent, on: !!LS.on }));
+    if (shots) await dp.screenshot({ path: `${shots}/11-desktop-pc-no-sound.png` }).catch(e => out.errors.push('shot: ' + e.message));
+    await desk.close();
+  } catch (e) {
+    out.errors.push('driver: ' + (e && e.stack || e));
+  } finally {
+    await browser.close();
+  }
+  console.log(JSON.stringify(out));
+})();
