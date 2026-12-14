@@ -90,7 +90,11 @@ const { chromium } = require('playwright');
     await page.waitForTimeout(800);
     out.playing = await page.evaluate(async () => { const s = await (await fetch('/api/status')).json(); return s.playing && s.playing.id });
     out.steps.push('played');
-    // 3. long-press opens it in the editor
+    // 3. long-press opens it in the editor (once the card shows it playing and the page has settled:
+    //    a status update can move the card out from under the pointer, which ends a press)
+    await page.waitForFunction(() => { const c = document.querySelector('#oldGrid .pc[data-id="peak-wreath"]'); return c && c.classList.contains('on') }, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    await card.hover();
     await card.dispatchEvent('pointerdown');
     await page.waitForTimeout(900);
     await card.dispatchEvent('pointerup').catch(() => {});

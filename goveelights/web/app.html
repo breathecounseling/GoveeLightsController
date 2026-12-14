@@ -324,10 +324,26 @@ h2 .sp{flex:1}
 .pad button{padding:16px 4px;font-weight:700;font-size:13px;border-radius:14px;user-select:none;-webkit-user-select:none}
 .pad button.hold{background:#2e1065;border-color:#7c3aed}
 .pad button.act{filter:brightness(1.8)}
-#listenBtn.on{background:#2e1065;border-color:#7c3aed}
+#listenBtn.on,#pcBtn.on{background:#2e1065;border-color:#7c3aed}
+#pcBtn.on.hit{background:#7c3aed}
+.mus button.sm,.mus summary{min-height:44px}
+.mus [hidden]{display:none!important}
+#musNoLook{margin:4px 0 2px}#musNoLook p{margin:0 0 6px}#musNoLook button{min-height:44px;width:100%}
+.mrow{flex-wrap:wrap;gap:8px;margin-top:2px}
+.mrow #songSeek{flex:1;min-width:120px;height:44px}
+.mrow #songTime{font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#listenNote{margin:6px 0 4px}
+.spec{display:inline-flex;align-items:flex-end;gap:2px;height:18px;vertical-align:middle;margin-left:4px}.spec i{display:block;width:4px;background:#7c3aed;border-radius:1px}
+.sbar{height:8px;border-radius:9px;background:var(--p3);overflow:hidden;margin:6px 0 4px}.sbar i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
+#songName{font-weight:700;margin:6px 0 2px;overflow-wrap:anywhere}
+.songrow{padding:6px 0;border-top:1px solid var(--line)}
 #listenBtn.on.hit{background:#7c3aed}
-#listenBtn{flex:none;white-space:nowrap}
-#listenNote{font-size:12.5px;color:var(--dim);margin:0;line-height:1.35;min-width:0}
+#listenBtn,#pcBtn,#songPick{flex:none;white-space:nowrap}
+.mus .mstep{margin-top:12px}.mus .mstep:first-of-type{margin-top:2px}
+.mlooks{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mlooks button{min-height:44px;text-align:left;padding:6px 10px;font-size:13px;line-height:1.2}
+.mlooks button.on{border-color:#7c3aed;background:#2e1065}
+#listenNote{font-size:12.5px;color:var(--dim);line-height:1.35;min-width:0}
 #listenNote a{color:var(--blue)}
 .lvl{display:inline-block;vertical-align:middle;width:44px;height:6px;border-radius:9px;background:var(--p3);overflow:hidden;margin-left:6px}.lvl i{display:block;height:100%;width:0;background:#7c3aed}
 .cue{display:grid;grid-template-columns:1fr;gap:6px;background:var(--p2);border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px}
@@ -538,6 +554,25 @@ body.hvon{overflow:hidden}
   .hvtop{grid-column:1/-1}.hvstage{grid-column:1;grid-row:2;height:auto}.hvbar{grid-column:1;grid-row:3}
   .hvsheet{grid-column:2;grid-row:2/4;border-left:1px solid var(--line)}
 }
+/* Play -> Music map and Lights early / late (music_pro) */
+#musicRow{gap:8px;margin-top:6px}
+#musicRow button{min-height:44px}
+.mmw canvas{display:block;width:100%;background:#040608;border:1px solid var(--line);border-radius:12px;touch-action:manipulation}
+.mmw .seg button{min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.mmw .seg button.on{background:var(--p3);color:var(--text)}
+.mmw .seg .lvl{margin:0;width:70%}
+.mmw .tgt .chip{min-height:44px}
+.mmw .cols{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mmw .cols button{min-width:44px;min-height:44px}
+.mmw .acts{display:flex;gap:8px;margin-top:10px}.mmw .acts button{flex:1;min-height:44px}
+.mmw .wide{width:100%;min-height:44px;margin-top:8px}
+.mmw .now{background:var(--p2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;margin:8px 0}
+.mmw label.hck{display:flex;align-items:center;min-height:44px;box-sizing:border-box;padding:2px 0}.mmw label.hck input[type=checkbox]{width:26px;height:26px;flex:none}
+.tapw .tappad{display:block;width:100%;min-height:130px;font-size:20px;font-weight:700;border-radius:18px;background:#2e1065;border-color:#7c3aed;margin:8px 0}
+.tapw .tappad.hit{background:#7c3aed}
+.tapw .dots{display:flex;gap:6px;justify-content:center;margin:4px 0}.tapw .dots i{width:12px;height:12px;border-radius:50%;background:var(--p3)}.tapw .dots i.on{background:#a78bfa}
+.tapw .prm .top{display:flex;justify-content:space-between;gap:8px}
+.tapw .ends{display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim)}
 </style>
 <style id="coloursCss">
 /* Play -> Colours: every colour in one look (the colours sheet), and the late-night dimming sliders */
@@ -611,12 +646,29 @@ body.hvon{overflow:hidden}
       <div class="lksr"><p class="help" id="spdHelp">Remembered for this look only.</p><button class="sm" id="spdReset" hidden onclick="lookSpeedReset()">Reset</button></div>
       <div class="knob"><label>Hue</label><input id="kHue" class="huetrack" type="range" min="0" max="1" step="0.005"><output id="oHue"></output></div>
       <div class="knob"><label>Tempo</label><div class="row"><button class="sm grow" id="tapBtn" onclick="tap()">Tap tempo</button><button class="sm" onclick="nudgeBpm(-1)">−</button><button class="sm" onclick="nudgeBpm(1)">+</button></div><output id="oBpm"></output></div>
-      <div class="row" style="gap:10px;margin-top:2px"><button class="sm" id="listenBtn" onclick="listenToggle()" aria-pressed="false" title="Listen to the music with this phone's microphone and keep the lights on the beat">🎤 Listen</button><p id="listenNote" class="grow">Lights follow the music this phone hears</p></div>
-      <div class="knob" id="syncRow" title="If the lights trail the music, move this right; if they run ahead, move it left"><label>Sync offset</label><input id="kSync" type="range" min="-100" max="300" step="10"><output id="oSync"></output></div>
     </div>
     <div class="huechip" id="hueChip" hidden><span>Colours shifted (hue <b id="hueDeg">0°</b>): reds can look pink</span><button class="sm" id="hueReset" onclick="hueReset()">Reset</button></div>
     <div class="grp" style="margin-top:8px">Restyle with a palette</div>
     <div id="palChips" class="chips"></div>
+  </div>
+  <div class="card mus" id="musCard">
+    <h2><span class="sp">Music</span><span class="dim" style="font-size:12px;font-weight:400">make the house dance</span></h2>
+    <div class="grp mstep">1 · Give it music</div>
+    <div class="row mrow"><button class="sm" id="listenBtn" onclick="listenToggle()" aria-pressed="false" title="Listen to the music with this phone's microphone and keep the lights on the beat">🎤 Listen</button><button class="sm" id="pcBtn" hidden onclick="listenToggle('pc')" aria-pressed="false" title="Follow the music this computer is playing (Spotify, YouTube…), straight from its sound">🖥 Listen to this PC</button><button class="sm" id="songPick" onclick="$('songFile').click()" title="Pick a song file: it's studied once, then plays here and the house dances exactly in time">🎵 Play a song</button><input type="file" id="songFile" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac" hidden></div>
+    <p id="listenNote">Lights follow the music this phone hears</p>
+    <div id="songProg" hidden><div class="sbar"><i></i></div><span id="songProgT" class="dim" aria-live="polite"></span></div>
+    <div id="songPlayer" hidden>
+      <div id="songName"></div>
+      <div class="row mrow"><button class="sm" id="songPlay" onclick="songPlayPause()">▶ Play</button><input type="range" id="songSeek" min="0" max="1" step="0.1" value="0" aria-label="Where in the song"><output id="songTime">0:00 / 0:00</output></div>
+    </div>
+    <audio id="songAudio" preload="auto" hidden></audio>
+    <div id="musNoLook" hidden><p class="help">Nothing on the house follows music yet: the look playing ignores it.</p><button class="pri wide" onclick="musNoLookPlay()">▶ Concert: whole band</button></div>
+    <p class="help" id="songNote" aria-live="polite">🎵 Play a song is the most exact: the song is studied once (10–20 seconds), then plays here and the lights know every beat before it comes.</p>
+    <div class="grp mstep">2 · Pick a look</div>
+    <div class="mlooks" id="musLooks" role="group" aria-label="Looks that follow the music"></div>
+    <div class="grp mstep">3 · Fine-tune</div>
+    <div class="row mrow" id="musicRow"><button class="sm grow" onclick="musicMapSheet()" title="Choose what each part of the house dances to">🎛 Music map</button><button class="sm grow" onclick="musicTimingSheet()" title="If the lights come before or after the beat">⏱ Lights early / late</button></div>
+    <details id="songSaved"><summary class="dim">Songs already studied<span id="songN"></span></summary><p class="help" style="margin-top:0">Pick the same file again to play one: its study is reused.</p><div id="songList"></div></details>
   </div>
   <div class="card" id="txtCard">
     <h2><span class="sp">Words on the Peak</span><span class="dim" style="font-size:12px;font-weight:400">type, preview, play</span></h2>
@@ -1212,7 +1264,7 @@ async function refresh(){
   lookSpeedUI(s);
   setKnob('kHue','oHue', s.master.hue, v => Math.round(v*360)+'°'); hueChip(s);
   $('oBpm').textContent = Math.round(s.master.bpm);
-  setKnob('kSync','oSync', s.audio_offset_ms ?? 70, v => (+v > 0 ? '+' : '') + Math.round(v) + 'ms');
+  musLooksUI();
   if (document.activeElement !== $('fps')) setSel($('fps'), String(Math.round(s.fps)));
   const gv = s.governor;
   if (gv) {
@@ -1288,7 +1340,6 @@ knob('kBri','oBri', v=>Math.round(v*100)+'%', 'brightness', 'settings');
 lookSpeedKnob();
 knob('kHue','oHue', v=>Math.round(v*360)+'°', 'hue');
 knob('gamma','oGamma', v=>(+v).toFixed(1), 'gamma', 'settings');
-knob('kSync','oSync', v=>(+v > 0 ? '+' : '') + Math.round(v) + 'ms', 'audio_offset_ms', 'settings');   // Listen: lights ahead of the sound
 /* Speed of this look: each look keeps its own speed (the server remembers a saved look's).
    The knob shows and sets the speed of whatever is on the lights now; a change is sent
    with the look it was made for, and a finger that keeps dragging after the next look has
@@ -1437,11 +1488,15 @@ function lockPhase(st, bpm, now){
   return ((x % 1) + 1) % 1;
 }
 /* How sure we are that music is playing (0..1): onsets in the last 4 s, and the tempo's
-   confidence (null: no tempo yet). The server scales the music's presence by it, so a
-   quiet room between songs falls back to the master tempo even while we keep sending. */
-function musicConf(on, now, conf){
+   confidence (null: no tempo yet); or held notes: tonal (0..1, music.js's sustained, pitched
+   sound: chords, pads, singing), so a breakdown without drums is still music (the house
+   goes quiet with it instead of falling back to the tempo). The server scales the music's
+   presence by it, so a quiet room between songs falls back to the master tempo even while
+   we keep sending. */
+function musicConf(on, now, conf, tonal){
   let n = 0; for (let i = on.length - 1; i >= 0 && now - on[i] <= 4; i--) n++;
-  return Math.min(1, n / 6) * (conf == null ? 0.7 : Math.min(1, 0.5 + conf));
+  const beats = Math.min(1, n / 6) * (conf == null ? 0.7 : Math.min(1, 0.5 + conf));
+  return Math.max(beats, Math.min(1, Math.max(0, ((tonal || 0) - 0.15) / 0.25)));
 }
 /* Envelope follower: quick attack, slower release (seconds). */
 function follow(prev, x, dt, att, rel){ const k = 1 - Math.exp(-dt / (x > prev ? att : rel)); return prev + (x - prev) * k }
@@ -1455,21 +1510,34 @@ function autoRange(st, x, dt){
 }
 
 const LISTEN_ID = Math.random().toString(36).slice(2, 12);    // this phone, so several can listen at once
+const LISTEN_RATE = 20;                                        // updates a second to /api/beat (the server takes up to 30)
 let LS = {on: false};
-function listenSupport(){
+/* What's wrong with listening here ('' = nothing): src 'mic' (this phone's microphone) or
+   'pc' (the sound this computer is playing, through screen sharing with system audio). */
+function listenSupport(src){
   if (!window.isSecureContext) return 'insecure';
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !(window.AudioContext || window.webkitAudioContext)) return 'unsupported';
+  if (!navigator.mediaDevices || !(window.AudioContext || window.webkitAudioContext)) return 'unsupported';
+  if (src === 'pc') return navigator.mediaDevices.getDisplayMedia ? '' : 'nopc';
+  if (!navigator.mediaDevices.getUserMedia) return 'unsupported';
   return '';
 }
-function listenNote(html){ const n = $('listenNote'); html = html || 'Lights follow the music this phone hears'; if (n._h !== html) n.innerHTML = n._h = html }
+/* "Listen to this PC" is for desktop browsers: phones can't share their own sound. */
+function pcListenable(){ return !listenSupport('pc') && !!(window.matchMedia && matchMedia('(pointer: fine)').matches) && !/iPhone|iPad|Android/i.test(navigator.userAgent) }
+function listenNote(html){ const n = $('listenNote'); html = html || 'Lights follow the music this phone hears'; if (n._h !== html) n.innerHTML = n._h = html; musNoLookUI() }
 function listenExplain(why){
   const r = ST.remote_url;
   if (why === 'insecure') listenNote(`The mic only works on a secure page: open ${r ? `<a href="${esc(r)}">${esc(r)}</a>` : 'your https address (REMOTE.md)'} or localhost on the PC.`);
+  else if (why === 'nopc') listenNote('This browser can’t share the computer’s sound. Use Chrome or Edge on the PC.');
   else listenNote('This browser can’t listen to the microphone. Try Safari or Chrome.');
 }
 function listenUI(){
-  const b = $('listenBtn'); b.classList.toggle('on', !!LS.on); b.setAttribute('aria-pressed', LS.on ? 'true' : 'false');
-  b.textContent = LS.on ? '🎤 Listening' : '🎤 Listen';
+  const b = $('listenBtn'), on = !!LS.on && LS.src !== 'pc';
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.textContent = on ? '🎤 Listening' : '🎤 Listen';
+  const p = $('pcBtn'), pon = !!LS.on && LS.src === 'pc';
+  p.hidden = !pcListenable(); p.classList.toggle('on', pon); p.setAttribute('aria-pressed', pon ? 'true' : 'false');
+  p.textContent = pon ? '🖥 Listening to this PC' : '🖥 Listen to this PC';
+  musNoLookUI();
 }
 /* Keep the screen on while listening: the phone's auto-lock hides the page, which stops
    listening. Without the Wake Lock API the note asks to keep the screen on instead. */
@@ -1481,49 +1549,101 @@ async function listenWake(L){
     L.wake = w; L.noWake = false;
   } catch (e) { L.noWake = true }
 }
-async function listenToggle(){
-  if (LS.on || LS.starting) return listenStop('');
-  const why = listenSupport(); if (why) return listenExplain(why);
+/* The PC's own sound: Chrome/Edge share a screen with "Share system audio" ticked (only the
+   sound is used; the picture is dropped at once). */
+async function pcCapture(){
+  const s = await navigator.mediaDevices.getDisplayMedia({video: true, audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false},
+    systemAudio: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'exclude'});
+  s.getVideoTracks().forEach(t => { t.stop(); s.removeTrack(t) });
+  if (!s.getAudioTracks().length){ s.getTracks().forEach(t => t.stop()); const e = new Error('no audio'); e.name = 'NoAudio'; throw e }
+  return s;
+}
+/* music.js (the listening and song study, ~20 kB gzipped) loads only when Listen or Play a
+   song is used, so opening the app stays light. One load, shared; a failed one can retry. */
+let MUSIC_JS = null;
+function musicJs(){
+  if (window.Music) return Promise.resolve(window.Music);
+  if (!MUSIC_JS) MUSIC_JS = new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = '/static/music.js';
+    s.onload = () => window.Music ? ok(window.Music) : no(new Error('music.js'));
+    s.onerror = () => { MUSIC_JS = null; s.remove(); no(new Error('music.js')) };
+    document.head.appendChild(s);
+  });
+  return MUSIC_JS;
+}
+/* Start (or stop) listening. src: 'pc' = the sound this computer plays, else this phone's
+   microphone. The sound goes to the analysis in music.js (an AudioWorklet tap where the
+   browser has one, else the analyser's last 2048 samples every ~21 ms); nothing is
+   recorded or sent anywhere but the small updates to the lights. */
+async function listenToggle(src){
+  src = src === 'pc' ? 'pc' : 'mic';
+  if (LS.on || LS.starting){ const was = LS.src; listenStop(''); if (was === src) return }
+  const why = listenSupport(src); if (why) return listenExplain(why);
+  const musicLoad = musicJs(); musicLoad.catch(() => {});   // loads while the microphone is asked for
   // the AudioContext is made and resumed here, inside the tap (older WebKit keeps a
   // context made after an await suspended)
   const AC = window.AudioContext || window.webkitAudioContext;
   let ac;
   try { ac = new AC() } catch (e) { return listenNote('Couldn’t start the audio (' + esc(e && e.name || e) + ').') }
   let resumed; try { resumed = Promise.resolve(ac.resume()).catch(() => {}) } catch (e) { resumed = Promise.resolve() }
-  LS = {on: false, starting: true, ac}; listenNote('Asking for the microphone…');
+  LS = {on: false, starting: true, ac, src};
+  listenNote(src === 'pc' ? 'Chrome asks what to share: pick <b>Entire screen</b> (or the tab playing the music) and tick <b>Share system audio</b> (or <b>Share tab audio</b>). Only the sound is used.' : 'Asking for the microphone…');
+  listenUI();
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
+    stream = src === 'pc' ? await pcCapture()
+      : await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
   } catch (e) {
     LS = {on: false}; ac.close().catch(() => {});
     const n = e && e.name;
-    listenNote(n === 'NotAllowedError' || n === 'SecurityError' ? 'Microphone permission was refused. Allow the microphone for this site in the browser’s settings, then tap Listen again.'
-      : n === 'NotFoundError' ? 'No microphone found on this device.' : 'Couldn’t start the microphone (' + esc(n || e) + ').');
+    listenNote(n === 'NoAudio' ? 'No sound came with the share. Click <b>Listen to this PC</b> again and tick <b>Share system audio</b> at the bottom of Chrome’s share window.'
+      : src === 'pc' && (n === 'NotAllowedError' || n === 'AbortError') ? 'Sharing was cancelled. Click <b>Listen to this PC</b> to try again.'
+      : n === 'NotAllowedError' || n === 'SecurityError' ? 'Microphone permission was refused. Allow the microphone for this site in the browser’s settings, then tap Listen again.'
+      : n === 'NotFoundError' ? 'No microphone found on this device.' : 'Couldn’t start ' + (src === 'pc' ? 'sharing the sound' : 'the microphone') + ' (' + esc(n || e) + ').');
     return listenUI();
   }
   if (!LS.starting){ stream.getTracks().forEach(t => t.stop()); ac.close().catch(() => {}); return }   // cancelled meanwhile
+  try { await musicLoad } catch (e) {
+    stream.getTracks().forEach(t => t.stop()); ac.close().catch(() => {}); LS = {on: false};
+    listenNote('The listening part of the app didn’t load (no connection?). Tap Listen to try again.');
+    return listenUI();
+  }
+  if (!LS.starting){ stream.getTracks().forEach(t => t.stop()); ac.close().catch(() => {}); return }
   await resumed;
   const an = ac.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0;
-  ac.createMediaStreamSource(stream).connect(an);
+  const input = ac.createMediaStreamSource(stream);
+  input.connect(an);
   const mute = ac.createGain(); mute.gain.value = 0;         // an analyser that reaches the output keeps WebKit pulling audio
   an.connect(mute); mute.connect(ac.destination);
-  const hz = ac.sampleRate / an.fftSize;
   const tr = stream.getAudioTracks()[0], set = tr && tr.getSettings ? tr.getSettings() : {};
-  const micLat = typeof set.latency === 'number' && set.latency >= 0 && set.latency < 0.2 ? set.latency : 0.02;
-  LS = {on: true, ac, an, stream, spec: new Uint8Array(an.frequencyBinCount), prev: new Uint8Array(an.frequencyBinCount),
-        td: new Float32Array(an.fftSize), lo: Math.max(1, Math.floor(40 / hz)), hi: Math.max(2, Math.ceil(180 / hz)),
-        win: an.fftSize / ac.sampleRate, micLat, t: performance.now() / 1000, st: {}, rL: {}, rB: {}, lvl: 0, bass: 0, music: 0,
-        onsets: [], ws: [], lock: {}, lastOnset: null, pending: false, bpm: null, conf: null, cand: null, nextEst: 0,
-        lastSend: 0, rtt: 80, busy: false, uiAt: 0};
-  stream.getTracks().forEach(t => t.onended = () => listenStop('The microphone stopped.'));
-  LS.timer = setInterval(listenTick, 15);
+  const micLat = src === 'pc' ? 0.01 : typeof set.latency === 'number' && set.latency >= 0 && set.latency < 0.2 ? set.latency : 0.02;
+  const L = {on: true, src, ac, an, stream, input, mute, mus: new Music.Listener(ac.sampleRate), td: new Float32Array(an.fftSize),
+        ring: new Float32Array(an.fftSize), frameAt: 0, micLat, t: performance.now() / 1000, st: {}, rL: {}, lvl: 0, music: 0, f: null,
+        onsets: [], ws: [], lock: {}, lastOnset: null, pending: false, bpm: null, conf: null, cand: null, nextEst: 0, nextHalf: 0,
+        hits: {kick: null, snare: null, hat: null}, drop: false, lastSend: 0, rtt: 80, busy: false, uiAt: 0,
+        drumT: [], hatT: [], half: false, halfVote: 0};
+  if (LS.starting) LS = L; else { stream.getTracks().forEach(t => t.stop()); ac.close().catch(() => {}); return }
+  stream.getTracks().forEach(t => t.onended = () => listenStop(src === 'pc' ? 'Sharing stopped, so the lights stopped listening.' : 'The microphone stopped.'));
+  // raw samples from an AudioWorklet tap (music.js registers it); the analyser is the fallback
+  if (ac.audioWorklet && window.AudioWorkletNode){
+    try {
+      await ac.audioWorklet.addModule('/static/music.js');
+      if (LS === L){
+        const tap = new AudioWorkletNode(ac, 'lights-tap', {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1]});
+        tap.port.onmessage = e => listenBlock(L, e.data);
+        input.connect(tap); tap.connect(mute); L.tap = tap;
+      }
+    } catch (e) { L.tap = null }
+  }
+  L.timer = setInterval(listenTick, 15);
   listenWake(LS);
   listenUI();
-  listenNote(ac.state === 'running' ? 'Listening… play some music.' : 'The browser is holding the audio paused. Tap Listen again (twice) to retry.');
+  listenNote(ac.state === 'running' ? (src === 'pc' ? 'Listening to this PC… play some music. You can switch to your music player: keep this tab open.' : 'Listening… play some music.') : 'The browser is holding the audio paused. Tap Listen again (twice) to retry.');
 }
 function listenStop(msg){
   const was = LS; LS = {on: false};
   if (was.timer) clearInterval(was.timer);
+  if (was.tap) was.tap.port.onmessage = null;
   if (was.stream) was.stream.getTracks().forEach(t => { t.onended = null; t.stop() });
   if (was.ac) was.ac.close().catch(() => {});
   if (was.wake) was.wake.release().catch(() => {});
@@ -1531,26 +1651,41 @@ function listenStop(msg){
     body: JSON.stringify({stop: true, client: LISTEN_ID})}).catch(() => {});
   listenUI(); listenNote(msg || '');
 }
-function listenTick(){
-  const L = LS; if (!L.on) return;
-  const now = performance.now() / 1000, dt = Math.min(0.2, now - L.t); L.t = now;
-  [L.prev, L.spec] = [L.spec, L.prev];
-  L.an.getByteFrequencyData(L.spec);
-  const flux = bandFlux(L.prev, L.spec, L.lo, L.hi);
-  let b = 0; for (let i = L.lo; i <= L.hi; i++) b += L.spec[i]; b /= (L.hi - L.lo + 1) * 255;
-  L.an.getFloatTimeDomainData(L.td);
-  let r = 0; for (let i = 0; i < L.td.length; i++) r += L.td[i] * L.td[i];
-  const db = 10 * Math.log10(r / L.td.length + 1e-12);
-  L.lvl = follow(L.lvl, autoRange(L.rL, Math.max(0, (db + 70) / 70), dt), dt, 0.05, 0.5);
-  L.bass = follow(L.bass, autoRange(L.rB, b, dt), dt, 0.02, 0.25);
-  const s = onsetPick(L.st, flux, now);
+/* 1024 new samples from the worklet tap (d.t: the audio clock at the last one): slid into
+   the last 2048 and analysed, timed on the page's clock. */
+function listenBlock(L, d){
+  if (LS !== L || !L.on) return;
+  const r = L.ring, x = d.x, n = x.length;
+  r.copyWithin(0, n); r.set(x, r.length - n);
+  const now = performance.now() / 1000;
+  listenFrame(L, r, now - Math.max(0, Math.min(0.2, L.ac.currentTime - d.t)));
+  listenTick();                                   // sends and the note: on time even in a background tab
+}
+/* One analysis frame (the last 2048 samples, the last one heard at t): every feature from
+   music.js, plus the old beat tracker on the 40-180 Hz flux (onsets -> tempo -> phase lock).
+   Drum hits are kept, strongest first, until the next update goes out. */
+function listenFrame(L, x, t){
+  const f = L.f = L.mus.process(x, t), dt = Math.min(0.2, Math.max(0.005, t - (L.ft || t - 0.02))); L.ft = t;
+  L.lvl = follow(L.lvl, autoRange(L.rL, Math.max(0, (f.rmsDb + 70) / 70), dt), dt, 0.05, 0.5);
+  const s = onsetPick(L.st, f.lowFlux, t);
   if (s){
-    const t0 = now - L.win / 2 - L.micLat;              // the analysis window and the mic lag the sound
+    const t0 = t - 1024 / L.ac.sampleRate - L.micLat;              // the analysis window and the mic lag the sound
     L.onsets.push(t0); L.ws.push(s); L.lastOnset = t0; L.pending = true;
     while (L.onsets.length && t0 - L.onsets[0] > 12){ L.onsets.shift(); L.ws.shift() }
     if (L.bpm) phaseLock(L.lock, t0, s, L.bpm, L.onsets, L.ws);
-    const bt = $('listenBtn'); bt.classList.add('hit'); setTimeout(() => bt.classList.remove('hit'), 90);
+    const bt = $(L.src === 'pc' ? 'pcBtn' : 'listenBtn'); bt.classList.add('hit'); setTimeout(() => bt.classList.remove('hit'), 90);
   }
+  for (const k of ['kick', 'snare', 'hat']) if (f[k]){ const h = L.hits[k];
+    if (!h || f[k] >= h.s) L.hits[k] = {s: f[k], t: f[k + 'T'] - L.micLat};
+    const lst = k === 'hat' ? L.hatT : L.drumT; lst.push(f[k + 'T'] - L.micLat);
+    while (lst.length && lst[lst.length - 1] - lst[0] > 10) lst.shift() }
+  if (f.drop) L.drop = true;
+}
+function listenTick(){
+  const L = LS; if (!L.on) return;
+  const now = performance.now() / 1000, dt = Math.min(0.2, now - L.t); L.t = now;
+  if (!L.tap && now - L.frameAt >= 1024 / L.ac.sampleRate){        // no worklet: the analyser's last 2048 samples
+    L.frameAt = now; L.an.getFloatTimeDomainData(L.td); listenFrame(L, L.td, now) }
   if (L.lastOnset != null && now - L.lastOnset > 6){       // the music stopped: start afresh
     L.bpm = L.conf = L.cand = null; L.onsets = []; L.ws = []; L.lock = {} }
   if (now >= L.nextEst){
@@ -1562,21 +1697,68 @@ function listenTick(){
       else L.cand = e.bpm;
     }
   }
-  L.music = follow(L.music, musicConf(L.onsets, now, L.bpm ? L.conf : null), dt, 0.3, 1.5);
-  if (!L.busy && now - L.lastSend >= 1 / 12) listenSend(L, now);
+  if (now >= L.nextHalf){ L.nextHalf = now + 0.5; listenHalf(L, now) }
+  L.music = follow(L.music, musicConf(L.onsets, now, L.bpm ? L.conf : null, L.f ? Math.max(L.f.harmonic, L.f.vocal) : 0), dt, 0.3, 1.5);
+  if (!L.busy && L.f && now - L.lastSend >= 1 / LISTEN_RATE) listenSend(L, now);
   if (now - L.uiAt > 0.25){ L.uiAt = now;
-    const paused = L.ac.state !== 'running';
+    const paused = L.ac.state !== 'running', f = L.f;
+    const bars = f ? '<span class="spec" aria-hidden="true">' + f.bands.map(v => `<i style="height:${Math.round(3 + v * 15)}px"></i>`).join('') + '</span>' : '';
+    const what = f ? [f.vocal > 0.4 && 'singing', f.harmonic > 0.45 && 'chords', f.percussive > 0.3 && 'drums'].filter(Boolean).join(' · ') : '';
     listenNote(paused ? 'The browser is holding the audio paused. Tap Listen again (twice) to retry.'
-      : `Listening · ${L.bpm ? Math.round(L.bpm) + ' BPM' : 'finding the beat…'} <span class="lvl"><i style="width:${Math.round(L.lvl * 100)}%"></i></span>${L.noWake ? ' · keep the screen on' : ''}`) }
+      : `Listening · ${L.bpm ? Math.round(L.half ? L.bpm / 2 : L.bpm) + ' BPM' : 'finding the beat…'} ${bars}${what ? ' <span class="dim">' + what + '</span>' : ''}${L.noWake && L.src !== 'pc' ? ' · keep the screen on' : ''}`) }
+}
+/* Half time (music.js halfTimeParity): the onsets put a 75 BPM groove at 150 (the eighths
+   are the densest pulse); when the kicks and snares heard keep to every other beat of that
+   grid with hi-hats between, the lights get the slower beat. Two agreeing checks in a row
+   switch it either way. */
+function listenHalf(L, now){
+  let want = false;
+  if (L.bpm && L.bpm >= 100){
+    const p = 60 / L.bpm, ph = listenPhase(L, now), b0 = now - ph * p, beats = [];
+    for (let k = 15; k >= 0; k--) beats.push(b0 - k * p);
+    want = Music.halfTimeParity(beats, L.drumT.slice().sort((a, b) => a - b), L.hatT) >= 0;
+  }
+  if (want === L.half) L.halfVote = 0;
+  else if (++L.halfVote >= 2){ L.half = want; L.halfVote = 0 }
+}
+function listenPhase(L, now){
+  let ph = lockPhase(L.lock, L.bpm, now);
+  return ph == null ? beatPhase(L.onsets, L.bpm, now, L.ws) : ph;
+}
+/* The beat the lights get: L.bpm and its phase, or at half time half the tempo, the slow
+   beat starting on the grid beats that carry the drums. */
+function listenBeat(L, now){
+  const ph = listenPhase(L, now);
+  if (!L.half) return {bpm: L.bpm, phase: ph};
+  const p = 60 / L.bpm, b0 = now - ph * p;
+  let on = 0, off = 0;
+  for (const t of L.drumT){ const k = Math.round((b0 - t) / p); if (Math.abs(b0 - k * p - t) <= 0.06 && k >= 0 && k < 8){ if (k & 1) off++; else on++ } }
+  return {bpm: L.bpm / 2, phase: ((on >= off ? 0 : 1) + ph) / 2};
+}
+/* One update for the lights (the fields of POST /api/beat): loudness, bass, the beat grid,
+   and what music.js hears: 8 bands, the strongest kick/snare/hat since the last update and
+   how long ago it was, singing, chords and pads, drums, pitch classes and key, brightness,
+   the slow energy, the section counter and a drop. */
+function listenBody(L, now){
+  const f = L.f, r3 = v => Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000;
+  const body = {client: LISTEN_ID, source: L.src, level: +L.lvl.toFixed(3), bass: r3(Math.max(f.bands[0], f.bands[1])), music: +Math.min(1, L.music).toFixed(2),
+                bpm: null, phase: null, rtt: Math.round(Math.min(5000, L.rtt)),
+                bands: f.bands.map(r3), vocal: r3(f.vocal), harmonic: r3(f.harmonic), percussive: r3(f.percussive),
+                chroma: f.chroma.map(v => Math.round(Math.max(0, Math.min(1, v)) * 100) / 100), key: f.key, bright: r3(f.bright), energy: r3(f.energy),
+                section: f.section, drop: L.drop};
+  for (const k of ['kick', 'snare', 'hat']){ const h = L.hits[k];
+    body[k] = h ? r3(h.s) : 0;
+    if (h) body[k + '_ago'] = Math.round(Math.min(3000, Math.max(0, now - h.t) * 1000));
+    L.hits[k] = null }
+  L.drop = false;
+  if (L.bpm){
+    const b = listenBeat(L, now);
+    body.bpm = +Math.max(30, Math.min(300, b.bpm)).toFixed(1); body.phase = +Math.min(0.999, b.phase).toFixed(3) }
+  if (L.pending){ body.beat = true; body.ago = Math.round(Math.min(3000, Math.max(0, now - L.lastOnset) * 1000)); L.pending = false }
+  return body;
 }
 async function listenSend(L, now){
-  const body = {client: LISTEN_ID, level: +L.lvl.toFixed(3), bass: +L.bass.toFixed(3), music: +Math.min(1, L.music).toFixed(2),
-                bpm: null, phase: null, rtt: Math.round(Math.min(5000, L.rtt))};
-  if (L.bpm){
-    let ph = lockPhase(L.lock, L.bpm, now);
-    if (ph == null) ph = beatPhase(L.onsets, L.bpm, now, L.ws);
-    body.bpm = +Math.max(30, Math.min(300, L.bpm)).toFixed(1); body.phase = +Math.min(0.999, ph).toFixed(3) }
-  if (L.pending){ body.beat = true; body.ago = Math.round(Math.min(3000, Math.max(0, now - L.lastOnset) * 1000)); L.pending = false }
+  const body = listenBody(L, now);
   L.busy = true; L.lastSend = now; const t0 = performance.now();
   try {
     const r = await fetch('/api/beat', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body: JSON.stringify(body)});
@@ -1586,11 +1768,186 @@ async function listenSend(L, now){
     L.rtt = L.rtt * 0.8 + (performance.now() - t0) * 0.2;
   } catch (e) {} finally { L.busy = false }
 }
+
+// ------------------------------------------------------------- songs: the house dances to a song file
+/* Pick a song file: the page decodes it, studies it once (music.js analyseSong: beats, drum
+   hits, singing, chords, sections, drops...; ~10-20 s for a 4-minute song on a phone), and
+   uploads that "song map" (not the sound) to the lights computer. Then it plays here and
+   the page tells the lights where it is 4 times a second; the lights look the music up in
+   the map ahead of time, so they are exactly in time with no microphone lag. A song already
+   studied (same file name and size) is not studied again. */
+const SONG = {id: null, name: '', url: null, beats: null, playing: false, busy: false, timer: null, wake: null, list: [], rtt: 40};
+const songKey = f => f.name + '|' + f.size;
+function songKnown(){ try { return JSON.parse(store.get('songsKnown', '{}')) || {} } catch (e) { return {} } }
+function songRemember(key, v){ const k = songKnown(); k[key] = v; const ks = Object.keys(k); while (ks.length > 40) delete k[ks.shift()]; store.set('songsKnown', JSON.stringify(k)) }
+const songTitle = n => String(n || 'Song').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ').trim().slice(0, 120) || 'Song';
+const mmss = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') };
+function songNote(html){ $('songNote').innerHTML = html || '' }
+async function songLoadList(){
+  try { const r = await fetch('/api/songs'); if (!r.ok) throw 0; const j = await r.json(); SONG.list = Array.isArray(j) ? j : (j.songs || []) } catch (e) { SONG.list = [] }
+  songListUI();
+}
+function songListUI(){
+  const box = $('songList'); $('songN').textContent = ' (' + SONG.list.length + ')';
+  box.innerHTML = SONG.list.length ? '' : '<p class="help">None yet.</p>';
+  for (const s of SONG.list){
+    const row = h(`<div class="row songrow"><div class="grow"><b>${esc(s.name)}</b><div class="dim" style="font-size:12px">${mmss(s.duration)}${s.bpm ? ' · ' + Math.round(s.bpm) + ' BPM' : ''}</div></div><button class="sm">Forget</button></div>`);
+    row.querySelector('button').onclick = () => songForget(s);
+    box.appendChild(row);
+  }
+}
+async function songForget(s){
+  if (!confirm(`Forget the study of “${s.name}”? The song file itself is not touched; picking it again studies it again.`)) return;
+  try {
+    const r = await fetch('/api/song?id=' + encodeURIComponent(s.id), {method: 'DELETE', headers: {'X-Requested-With': 'lights'}});
+    if (!r.ok) throw 0;
+    const k = songKnown(); for (const x of Object.keys(k)) if (k[x].id === s.id) delete k[x]; store.set('songsKnown', JSON.stringify(k));
+    if (SONG.id === s.id){ songStopPosting(); SONG.id = null; $('songPlayer').hidden = true; $('songAudio').pause(); musNoLookUI() }
+  } catch (e) { toast('Couldn’t forget that song.') }
+  songLoadList();
+}
+function songProg(p, text){ const b = $('songProg'); b.hidden = p == null; if (p != null){ b.querySelector('i').style.width = Math.round(p * 100) + '%'; $('songProgT').textContent = text || '' } }
+/* A song's study (its map) is about 6-8 kB a second of music; the lights keep maps up to
+   8 MB (audio.SONG_MAX_BYTES), so songs up to 17 minutes always fit. */
+const SONG_MAX_MIN = 17, SONG_MAX_BYTES = 8000000, SONG_PAUSE_HOLD = 60;   // (s: the lights' own limits, audio.py)
+async function songPick(file){
+  if (!file || SONG.busy) return;
+  const a = $('songAudio');
+  songStopPosting(); a.pause();
+  if (SONG.url) URL.revokeObjectURL(SONG.url);
+  SONG.url = URL.createObjectURL(file); a.src = SONG.url;
+  SONG.name = songTitle(file.name); SONG.id = null; SONG.beats = null; $('songPlayer').hidden = true; songNote(''); musNoLookUI();
+  const key = songKey(file), known = songKnown()[key];
+  if (known && !SONG.list.some(s => s.id === known.id)) await songLoadList();
+  if (known && SONG.list.some(s => s.id === known.id)){ SONG.id = known.id; SONG.beats = known.beats || null; return songReady() }
+  SONG.busy = true; $('songPick').disabled = true;
+  try {
+    songProg(0, 'Opening the song…');
+    try { await musicJs() } catch (e) { throw new Error('The song part of the app didn’t load (no connection?). Pick the song again to retry.') }
+    const buf = await file.arrayBuffer();
+    let dec;
+    try { dec = await Music.decodeMono(buf, 32000) } catch (e) { throw new Error('This file couldn’t be opened as music. Try an MP3, M4A or WAV.') }
+    if (dec.x.length / dec.sr < 5) throw new Error('That’s too short to be a song.');
+    if (dec.x.length / dec.sr > SONG_MAX_MIN * 60) throw new Error(`That song is too long for the lights: songs up to ${SONG_MAX_MIN} minutes, please.`);
+    const t0 = performance.now();
+    const map = await Music.analyseSong(dec.x, dec.sr, {name: SONG.name, onProgress: p => songProg(p, `Studying the song… ${Math.round(p * 100)}%`)});
+    songProg(1, 'Sending it to the lights…');
+    const body = JSON.stringify(map);
+    if (body.length > SONG_MAX_BYTES) throw new Error('That song has too much going on to send to the lights (its study is over 8 MB). Try a shorter song, or play it with 🎤 Listen instead.');
+    const r = await fetch('/api/song', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body});
+    if (r.status === 401){ location.href = '/login'; return }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.id) throw new Error(r.status === 404 ? 'The lights computer doesn’t know about songs yet: update the app there.' : 'The lights didn’t take the song (' + esc(j.error || r.status) + ').');
+    SONG.id = j.id; SONG.beats = map.beats;
+    songRemember(key, {id: j.id, beats: map.beats});
+    SONG.studied = {secs: (performance.now() - t0) / 1000, bpm: map.bpm, sections: map.sections.length, drops: map.drops.length};
+    songLoadList();
+    songReady();
+  } catch (e) {
+    songNote(esc(e && e.message || e));
+  } finally { SONG.busy = false; $('songPick').disabled = false; songProg(null); $('songFile').value = '' }
+}
+function songReady(){
+  $('songPlayer').hidden = false; musNoLookUI(); $('songName').textContent = SONG.name;
+  const s = SONG.studied; SONG.studied = null;
+  SONG.note = null;
+  songNote((s ? `Studied in ${s.secs < 1 ? 'under a second' : s.secs.toFixed(0) + ' s'}${s.bpm ? ` · ${Math.round(s.bpm)} BPM` : ''} · ${s.sections} part${s.sections === 1 ? '' : 's'}${s.drops ? ` · ${s.drops} drop${s.drops === 1 ? '' : 's'}` : ''}. ` : '')
+    + 'Keep this screen on while it plays: if the phone locks, the lights stop following. For long shows, play songs from the PC.');
+  songTimeUI();
+}
+function songPlayPause(){ const a = $('songAudio'); if (!SONG.id) return; if (a.paused || a.ended) a.play().catch(e => songNote('Couldn’t play it here (' + esc(e && e.name || e) + ').')); else a.pause() }
+function songTimeUI(){
+  const a = $('songAudio'), d = isFinite(a.duration) ? a.duration : 0, sk = $('songSeek');
+  sk.max = Math.max(1, d).toFixed(1); if (!sk._drag) sk.value = a.currentTime.toFixed(1);
+  $('songTime').textContent = mmss(a.currentTime) + ' / ' + mmss(d);
+  $('songPlay').textContent = a.paused || a.ended ? '▶ Play' : '⏸ Pause';
+}
+/* Where the song is, for the lights: {id, pos (s), playing, rate}, 4 times a second while it
+   plays, once a second while it is paused (the house stays quiet, holding for the song, for a
+   minute at most: then the look plays again) and at once on play, pause and seek. The lights let go 2 s after the last, or at once on
+   {stop: true} (the song ended, another was picked, or it was forgotten). */
+function songPost(stop){
+  const a = $('songAudio'); if (!SONG.id) return;
+  const body = stop ? {stop: true} : {id: SONG.id, pos: +a.currentTime.toFixed(3), playing: !a.paused && !a.ended, rate: a.playbackRate || 1, rtt: Math.round(SONG.rtt)};
+  const t0 = performance.now();
+  fetch('/api/song/play', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body: JSON.stringify(body)})
+    .then(r => { SONG.rtt = Math.min(1000, SONG.rtt * 0.8 + (performance.now() - t0) * 0.2);
+      if (r.status === 401) location.href = '/login'; else if (!r.ok && !SONG.warned){ SONG.warned = true; songNote('The lights computer isn’t following the song (' + r.status + '). Update the app there.') } }).catch(() => {});
+}
+/* After a start or a seek the audio clock stands still for a few ms (the player filling its
+   buffers): the first position goes out once it moves, so the lights' clock starts with it,
+   and another 150 ms later, as the player's clock can read a little off at first (the lights
+   take it at once for a second after a start: AudioState.song_play). */
+function songPostMoving(){
+  const a = $('songAudio'), p0 = a.currentTime, t0 = performance.now();
+  const go = () => { if (a.paused || a.ended || !SONG.id) return;
+    if (a.currentTime !== p0 || performance.now() - t0 > 400){ songPost(); setTimeout(() => { if (!a.paused && !a.ended) songPost() }, 150) }
+    else setTimeout(go, 5) };
+  go();
+}
+function songEvery(ms){ clearInterval(SONG.timer); SONG.timer = setInterval(() => { songPost(); songTimeUI(); songPauseCheck() }, ms) }
+/* A paused song holds the house still for a minute; after that the look plays again (the
+   lights let go by themselves too) and the note says so. Play picks the song up again. */
+function songPaused(){
+  SONG.pausedAt = performance.now();
+  if (SONG.note == null) SONG.note = $('songNote').innerHTML;
+  songNote('⏸ Paused: the house holds still, waiting for the song. Press Play to go on; after a minute the look plays again.');
+}
+function songPauseCheck(){
+  const a = $('songAudio');
+  if (!a.paused || a.ended || !SONG.pausedAt || performance.now() - SONG.pausedAt < SONG_PAUSE_HOLD * 1000) return;
+  SONG.pausedAt = 0; songStopPosting();
+  songNote('⏸ Paused for a minute, so the house went back to its look. Press Play and the lights follow the song again.');
+}
+function songResumed(){ SONG.pausedAt = 0; if (SONG.note != null){ songNote(SONG.note); SONG.note = null } }
+function songStopPosting(){ const was = !!SONG.timer; clearInterval(SONG.timer); SONG.timer = null; SONG.playing = false; if (was) songPost(true); songWakeOff(); musNoLookUI() }
+function songWakeOff(){ if (SONG.wake){ SONG.wake.release().catch(() => {}); SONG.wake = null } }
+function songWire(){
+  const a = $('songAudio'), sk = $('songSeek');
+  $('songFile').addEventListener('change', e => songPick(e.target.files && e.target.files[0]));
+  // 'playing', not 'play': the sound really starts then (the audio clock stands still until it does)
+  a.addEventListener('playing', async () => { SONG.playing = true; songResumed(); musNoLookUI(); songPostMoving(); songEvery(250); songTimeUI();
+    if (navigator.wakeLock && navigator.wakeLock.request) try { SONG.wake = await navigator.wakeLock.request('screen') } catch (e) {} });
+  a.addEventListener('pause', () => { if (a.ended) return; SONG.playing = false; musNoLookUI(); songPost(); songEvery(1000); songPaused(); songWakeOff(); songTimeUI() });
+  a.addEventListener('ended', () => { songStopPosting(); songResumed(); songTimeUI() });
+  a.addEventListener('seeked', () => { if (a.paused){ if (SONG.timer) songPost() } else songPostMoving(); songTimeUI() });
+  a.addEventListener('ratechange', songPost);
+  a.addEventListener('loadedmetadata', songTimeUI);
+  sk.addEventListener('pointerdown', () => sk._drag = true);
+  sk.addEventListener('pointerup', () => sk._drag = false);
+  sk.addEventListener('change', () => { sk._drag = false; a.currentTime = +sk.value });
+  sk.addEventListener('input', () => { $('songTime').textContent = mmss(+sk.value) + ' / ' + mmss(a.duration) });
+  $('pcBtn').hidden = !pcListenable();
+  $('songSaved').addEventListener('toggle', () => { if ($('songSaved').open) songLoadList() });   // asked for when opened, not with the page
+  musLooksUI();
+}
+/* A song or Listen started and nothing in the look playing follows the music: one tap puts
+   on a look that does. The microphone's note is for Listen: hidden while a song is loaded. */
+function musNoLookUI(){
+  const box = $('musNoLook'); if (!box) return;
+  box.hidden = !((SONG.playing || LS.on) && ST && ST.look_music === false);
+  const n = $('listenNote'); n.hidden = !!SONG.id && !LS.on && !LS.starting && (!n._h || n._h === 'Lights follow the music this phone hears');
+}
+async function musNoLookPlay(){ $('musNoLook').hidden = true; await playPreset('concert-whole-band') }
+/* 2 · Pick a look: the looks made for the music (Concert presets); the one playing is lit. */
+const MUS_LOOKS = [['concert-whole-band', 'Concert: whole band'], ['concert-bass-drop', 'Concert: bass drop'], ['concert-vocals-out-front', 'Concert: vocals out front'],
+  ['concert-strings-and-sparkle', 'Concert: strings and sparkle'], ['spectrum-on-the-eaves', 'Spectrum on the eaves'], ['dance-party-pro', 'Dance party pro']];
+function musLooksUI(){
+  musNoLookUI();
+  const box = $('musLooks'); if (!box) return;
+  if (!box.childElementCount) for (const [id, name] of MUS_LOOKS){
+    const b = h(`<button data-look="${esc(id)}" aria-pressed="false">${esc(name)}</button>`);
+    b.onclick = () => playPreset(id); box.appendChild(b) }
+  const on = ST && ST.playing && ST.playing.kind === 'preset' ? ST.playing.id : '';
+  box.querySelectorAll('button').forEach(b => { const y = b.dataset.look === on; b.classList.toggle('on', y); b.setAttribute('aria-pressed', y ? 'true' : 'false') });
+}
 /* Battery and privacy: stop listening as soon as the page is hidden (app switch, screen
-   off); the wake lock above keeps auto-lock from doing that. Coming back, a wake lock the
+   off); the wake lock above keeps auto-lock from doing that. Listening to this PC keeps
+   going in a background tab (the music player is usually in front); the worklet's blocks
+   drive it there, as background timers are slowed to once a second. Coming back, a wake lock the
    system dropped is asked for again. */
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden' && (LS.on || LS.starting)) listenStop('Listening stopped when the screen went off. Tap Listen to start again.');
+  if (document.visibilityState === 'hidden' && (LS.on || LS.starting) && LS.src !== 'pc') listenStop('Listening stopped when the screen went off. Tap Listen to start again.');
   else if (document.visibilityState === 'visible' && LS.on && (!LS.wake || LS.wake.released)) listenWake(LS);
 });
 window.addEventListener('pagehide', () => { if (LS.on) listenStop('') });
@@ -2021,7 +2378,10 @@ const BLEND_WORDS = {
 };
 const blendName = m => (BLEND_WORDS[m || 'normal'] || [m])[0];
 const SHAPE_WORDS = {sine: 'Gentle wave', triangle: 'Rise and fall', saw: 'Ramp', square: 'Pulse', random: 'Flicker', step: 'Steps'};
-const SOURCE_WORDS = {lfo: 'By itself', level: 'Music: loudness', bass: 'Music: bass', beat: 'Music: beat'};
+const SOURCE_WORDS = {lfo: 'By itself', level: 'Music: loudness', bass: 'Music: bass', beat: 'Music: beat',
+  sub: 'Music: deep bass', kick: 'Music: kick drum', snare: 'Music: snare', hat: 'Music: hi-hats', vocal: 'Music: singing',
+  harmonic: 'Music: strings & pads', percussive: 'Music: drums', bright: 'Music: brightness', energy: 'Music: how big the song is',
+  mid: 'Music: middle', high: 'Music: treble'};
 const AXIS_WORDS = {strip: 'along the lights', run: 'each run', x: 'left → right', y: 'bottom → top'};
 // looks made to go over another one (their dark parts are meant to show what's under them)
 const OVERLAYS = new Set(['glitter', 'twinkle', 'sparkle', 'comet', 'fizz', 'fireflies', 'sequins', 'snowfall', 'rain', 'lightning', 'shimmer', 'paint', 'scanner', 'bursts']);
@@ -2302,6 +2662,7 @@ function howPanel(L, card){
   const seed = ps.filter(p => p.name === 'seed'), rest = ps.filter(p => p.name !== 'seed');
   const rank = p => ({speed: 0, period: 0, density: 1, level: 2}[p.role] ?? 3);
   const main = [...rest].sort((a, b) => rank(a) - rank(b)).slice(0, 4), more = rest.filter(p => !main.includes(p));
+  if (L.effect === 'music_map'){ const b = h('<button class="wide" style="width:100%;min-height:44px;margin-bottom:8px">🎛 Open the music map (each part of the house)</button>'); b.onclick = () => musicMapSheet(); card.appendChild(b) }
   if (!ps.length) card.appendChild(h('<p class="help" style="margin-top:0">This look has no settings of its own. Its colours are under What it is.</p>'));
   rest.filter(p => main.includes(p)).forEach(p => card.appendChild(paramRow(L, p)));
   seed.forEach(p => card.appendChild(paramRow(L, p)));
@@ -4722,6 +5083,7 @@ function hoShowJob(j){
   PL = await get('playlists'); SCH = await get('schedule');
   drawPad(); txtInit(); await loadPresets(); plSelect(); schedForm(); await loadExtras(); await refresh(); setInterval(refresh, 2000); security();
   const noMic = listenSupport(); if (noMic){ listenExplain(noMic); $('listenBtn').setAttribute('aria-disabled', 'true'); $('listenBtn').style.opacity = .55 }
+  songWire();
   if (t !== 'play' && t !== 'create') tabTo(t);
   const su = await get('setup').catch(() => null);           // first run: no boxes or no location yet
   if (su && su.needed && store.get('setupSkip', '') !== '1') openSetup(su);
@@ -5091,6 +5453,186 @@ function dimTryUI(){
 }
 addEventListener('pagehide', () => { if (!DT) return; DT = null;
   try { fetch('/api/dim/try', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body: '{"level":null}'}) } catch (e) {} });
+</script>
+<script>
+'use strict';
+/* ------------------------------------------------------------- Music map + Lights early / late
+   Play -> 🎛 Music map: each part of the house (Eaves, Peak, Tip, Accent) listens to its own part of
+   the music and moves its own way (effects_ext/music_pro.py, the music_map effect). A change shows on
+   the house at once (tried, not saved); Save keeps it, Reset to default puts the default back, and
+   closing the sheet without saving puts back what was saved. Live meters show what each part hears.
+   Play -> ⏱ Lights early / late: an offset per kind of music (a song played from the app, the PC's
+   sound, the phone's microphone), and Tap along, which measures it from 8 taps on the beat. */
+const MM_MOVE_WORDS = {glow: 'Glow', pulse: 'Pulse', 'fill up': 'Fill up', sparkle: 'Sparkle', chase: 'Chase', 'spectrum bars': 'Spectrum bars'};
+const MM_PART_SAY = {Eaves: 'faces the street', Peak: 'the zigzag on the gable', Tip: 'the top of the gable', Accent: 'faces down'};
+const MM_SOURCE = {mic: 'the phone’s microphone', pc: 'the PC’s sound', song: 'the song playing'};
+let MM = null;
+const mmCopy = o => JSON.parse(JSON.stringify(o));
+function mmSets(v){
+  const sets = {};
+  Object.entries(v.parts || {}).forEach(([p, runs]) => { const s = new Set(); runs.forEach(n => ((LAYOUT.runs_idx || {})[n] || []).forEach(i => s.add(i))); sets[p] = s });
+  return sets;
+}
+function mmHearing(L){
+  if (L && L.song && L.song.playing) return `Following the song <b>${esc(L.song.name)}</b>: the lights read its map, exactly on time.`;
+  if (L && L.song && L.song.holding) return `The song <b>${esc(L.song.name)}</b> is paused, so the house holds still for it. Press Play on the phone playing it; after a minute paused the look plays again.`;
+  if (L && L.presence > 0.05 && L.basic) return 'Hearing a phone whose Lights page is out of date: it only sends how loud the music is and the bass, so Vocals and Strings & pads stay dark. On that phone, close the Lights page and open it again for the full music map.';
+  if (L && L.presence > 0.05 && MM_SOURCE[L.source]) return `Hearing ${MM_SOURCE[L.source]}. The bars by each part show what it hears.`;
+  return 'No music coming in: the parts dance to a made-up song on the tempo. Start 🎤 Listen or play a song and the bars by each part show what it hears.';
+}
+async function musicMapSheet(){
+  let v; try { v = await get('music/settings') } catch (e) { return toast('Couldn’t open the music map') }
+  const parts = Object.keys(v.parts || {}).length ? Object.keys(v.parts) : ['Eaves', 'Peak', 'Tip', 'Accent'];
+  const keep = MM && parts.includes(MM.sel) ? MM.sel : parts[0];
+  if (MM && MM.poll) clearInterval(MM.poll);
+  MM = {v, map: mmCopy(v.map), parts, sel: keep, sets: mmSets(v), dirty: false, poll: 0, busy: false, g: null, resetArm: 0};
+  const el = h(`<div class="mmw">
+    <p class="help" style="margin-top:0">Each part of the house plays its own part of the music, like the lights at a concert. Tap a part to choose what it listens to, how it moves and its colours. Changes show on the house straight away.</p>
+    <canvas id="mmHouse" aria-label="The house: tap a part to choose it"></canvas>
+    <div class="seg" id="mmParts" role="group" aria-label="Part of the house"></div>
+    <div id="mmNow" class="now" aria-live="polite"></div>
+    <div id="mmPlay" hidden><p class="help">The music map plays in the look “Concert: whole band” (and any look with the Music map effect). It isn’t on the lights now.</p><button class="pri wide" id="mmPlayBtn">▶ Play “Concert: whole band”</button></div>
+    <div id="mmPart"></div>
+    <label class="row hck"><span>Drops flash the whole house</span><input type="checkbox" id="mmDrops" aria-label="Drops flash the whole house"></label>
+    <div class="acts"><button class="pri" id="mmSave">Save</button><button id="mmReset">Reset to default</button></div>
+    <button class="wide" id="mmTiming">⏱ Lights early / late…</button></div>`);
+  const seg = el.querySelector('#mmParts');
+  parts.forEach(p => { const b = h(`<button data-p="${esc(p)}" aria-pressed="false"><span>${esc(p)}</span><span class="lvl" aria-hidden="true"><i></i></span></button>`);
+    b.onclick = () => { MM.sel = p; mmPart(el) }; seg.appendChild(b) });
+  const dr = el.querySelector('#mmDrops'); dr.checked = MM.map.drops !== false; dr.onchange = () => { MM.map.drops = dr.checked; mmTry() };
+  el.querySelector('#mmSave').onclick = async () => { const j = await post('music/settings', {map: MM.map}); if (!j) return;
+    MM.v = j; MM.dirty = false; toast('Music map saved') };
+  const rs = el.querySelector('#mmReset');
+  rs.onclick = async () => {
+    if (!MM.resetArm || Date.now() - MM.resetArm > 4000){ MM.resetArm = Date.now(); rs.textContent = 'Tap again to reset'; setTimeout(() => { if (rs.isConnected) rs.textContent = 'Reset to default' }, 4000); return }
+    MM.resetArm = 0; rs.textContent = 'Reset to default';
+    const j = await post('music/settings', {map: null}); if (!j) return;
+    MM.v = j; MM.map = mmCopy(j.default_map); MM.dirty = false; dr.checked = MM.map.drops !== false; mmPart(el); toast('Back to the default music map') };
+  el.querySelector('#mmTiming').onclick = () => { mmClose(); musicTimingSheet() };
+  el.querySelector('#mmPlayBtn').onclick = async () => { if (await post('play', {preset: 'concert-whole-band', fade: 1})){ MM.v.playing_map = true; el.querySelector('#mmPlay').hidden = true; if (typeof refresh === 'function') refresh() } };
+  el.querySelector('#mmPlay').hidden = !!v.playing_map;
+  const c = el.querySelector('#mmHouse');
+  c.addEventListener('click', e => { const i = nearBulb(MM.g, e, c); if (i < 0) return;
+    const p = MM.parts.find(q => MM.sets[q] && MM.sets[q].has(i)); if (p){ MM.sel = p; mmPart(el) } });
+  openSheet('Music map', el);
+  MM.g = fitHouse(c, 150);
+  mmPart(el); mmHear(el, null);
+  MM.poll = setInterval(() => mmTick(el), 250);
+}
+function mmClose(){
+  if (!MM) return;
+  clearInterval(MM.poll);
+  if (MM.dirty) post('music/settings', {});          // put back what was saved
+  MM = null;
+}
+function mmTry(){
+  if (!MM) return;
+  MM.dirty = true; clearTimeout(MM.t);
+  MM.t = setTimeout(() => { if (MM) post('music/settings', {map: MM.map, try: true}) }, 120);
+}
+async function mmTick(el){
+  if (!MM) return;
+  if (!el.isConnected || !$('sheet').classList.contains('on')) return mmClose();
+  mmDraw(el);
+  if (MM.busy) return;
+  MM.busy = true;
+  try { const L = await get('music/live'); if (MM && el.isConnected) mmHear(el, L) } catch (e) {} finally { if (MM) MM.busy = false }
+}
+function mmHear(el, L){
+  const n = el.querySelector('#mmNow'), t = mmHearing(L); if (n._h !== t) n.innerHTML = n._h = t;
+  el.querySelectorAll('#mmParts button').forEach(b => { const v = L && L.parts ? (L.parts[b.dataset.p] || 0) : 0; b.querySelector('.lvl i').style.width = Math.round(v * 100) + '%' });
+}
+function mmDraw(el){
+  const c = el.querySelector('#mmHouse'); if (!c || !MM || !MM.g) return;
+  if (MM.g.W !== (c.clientWidth || 300)) MM.g = fitHouse(c, 150);
+  paintHouse(c, MM.g, lastHex, MM.sets[MM.sel] || null);
+}
+function mmPart(el){
+  const p = MM.sel, cfg = MM.map[p], box = el.querySelector('#mmPart');
+  el.querySelectorAll('#mmParts button').forEach(b => { const on = b.dataset.p === p; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) });
+  box.innerHTML = '';
+  box.appendChild(h(`<div class="grp">${esc(p)} <span class="dim" style="font-weight:400">· ${esc(MM_PART_SAY[p] || '')}</span></div>`));
+  const chips = (label, items, isOn, pick) => {
+    box.appendChild(h(`<div class="help" style="margin:8px 0 4px">${esc(label)}</div>`));
+    const row = h(`<div class="tgt" role="group" aria-label="${esc(p)}: ${esc(label)}"></div>`);
+    items.forEach(([val, words]) => { const on = isOn(val), b = h(`<button class="chip ${on ? 'on' : ''}" aria-pressed="${on}">${esc(words)}</button>`);
+      b.onclick = () => { pick(val); row.querySelectorAll('.chip').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b) }); mmTry() };
+      row.appendChild(b) });
+    box.appendChild(row) };
+  chips('Listens to', (MM.v.listen || []).map(x => [x, x]), x => cfg.listen === x, x => cfg.listen = x);
+  chips('Moves', (MM.v.moves || []).map(x => [x, MM_MOVE_WORDS[x] || x]), x => cfg.move === x, x => cfg.move = x);
+  box.appendChild(h('<div class="help" style="margin:8px 0 4px">Colours</div>'));
+  const cols = h('<div class="cols"></div>'); box.appendChild(cols);
+  const drawCols = () => { cols.innerHTML = '';
+    cfg.colors.forEach((hex, k) => { const i = h(`<input type="color" value="${esc(hex)}" aria-label="${esc(p)} colour ${k + 1}">`);
+      i.oninput = () => { cfg.colors[k] = i.value; mmTry() }; cols.appendChild(i) });
+    if (cfg.colors.length < 6){ const a = h(`<button aria-label="Add a colour to the ${esc(p)}">+</button>`); a.onclick = () => { cfg.colors.push(cfg.colors[cfg.colors.length - 1]); drawCols(); mmTry() }; cols.appendChild(a) }
+    if (cfg.colors.length > 1){ const r = h(`<button aria-label="Take the last colour off the ${esc(p)}">−</button>`); r.onclick = () => { cfg.colors.pop(); drawCols(); mmTry() }; cols.appendChild(r) } };
+  drawCols();
+  const k = h(`<label class="row hck"><span>Colour follows the song’s key (changes with the chords)</span><input type="checkbox" aria-label="${esc(p)}: colour follows the song’s key"></label>`);
+  const kb = k.querySelector('input'); kb.checked = !!cfg.key; kb.onchange = () => { cfg.key = kb.checked; mmTry() };
+  box.appendChild(k);
+  mmDraw(el);
+}
+
+/* ------------------------------------------------------------- Lights early / late + Tap along */
+const TAP_N = 8;
+const offWords = v => v > 0 ? `${v} ms early` : v < 0 ? `${-v} ms late` : 'on time';
+async function musicTimingSheet(){
+  let v; try { v = await get('music/settings') } catch (e) { return toast('Couldn’t open the timing') }
+  const SRC = [['song', 'Songs played from the app', 'With Bluetooth speakers the sound arrives late: Tap along sets it.'],
+               ['pc', 'The PC’s sound', 'The PC listening to what it plays itself. (An iPhone can’t share the sound it plays: use 🎤 Listen on the phone instead.)'],
+               ['mic', 'The phone’s microphone', '🎤 Listen, with the phone near the speakers.']];
+  const el = h(`<div class="tapw">
+    <p class="help" style="margin-top:0">If the lights flash after the beat you hear, slide right (the lights go earlier). If they flash before it, slide left. Easiest: play some music and use Tap along.</p>
+    <div class="grp" style="margin-top:0">Tap along</div>
+    <p class="help" id="tapNote">Play some music, then tap the big button exactly with the beat you hear, ${TAP_N} times in a row.</p>
+    <button class="tappad" id="tapPad">Tap with the beat</button>
+    <div class="dots" id="tapDots" aria-hidden="true">${'<i></i>'.repeat(TAP_N)}</div>
+    <p class="help" id="tapRes" aria-live="polite"></p>
+    <div class="grp">Lights early / late</div>
+    ${SRC.map(([k, label, say]) => `<div class="prm" data-k="${k}"><div class="top"><span class="lbl">${esc(label)}</span><output></output></div>
+      <input type="range" min="-400" max="400" step="5" aria-label="${esc(label)}: lights early or late">
+      <div class="ends"><span>← later</span><span>earlier →</span></div><p class="help">${esc(say)}</p></div>`).join('')}</div>`);
+  const T = {taps: [], src: null, busy: false};
+  const sliders = {};
+  el.querySelectorAll('.prm[data-k]').forEach(row => { const k = row.dataset.k, r = row.querySelector('input'), o = row.querySelector('output');
+    const set = val => { r.value = val; o.textContent = offWords(+val) };
+    set(v.offset_ms[k] ?? 70); sliders[k] = set;
+    const send = debounce(() => post('music/settings', {offset_ms: {[k]: +r.value}}), 250);
+    r.oninput = () => { o.textContent = offWords(+r.value); send() } });
+  const note = el.querySelector('#tapNote'), res = el.querySelector('#tapRes'), pad = el.querySelector('#tapPad');
+  const dots = () => el.querySelectorAll('#tapDots i').forEach((d, k) => d.classList.toggle('on', k < T.taps.length));
+  const which = async () => { try { const L = await get('music/live');
+      T.src = L.song && L.song.playing ? 'song' : (L.presence > 0.05 && (L.source === 'mic' || L.source === 'pc')) ? L.source : null } catch (e) { T.src = null }
+    note.textContent = T.src ? `Tapping along with ${MM_SOURCE[T.src]}: tap the big button exactly with the beat you hear, ${TAP_N} times in a row.`
+      : 'Nothing is playing yet: start 🎤 Listen or play a song, then tap the big button with the beat, ' + TAP_N + ' times in a row.' };
+  which();
+  pad.addEventListener('pointerdown', async e => {
+    e.preventDefault();
+    if (T.busy) return;
+    const now = performance.now();
+    if (T.taps.length && now - T.taps[T.taps.length - 1] > 2500) T.taps = [];     // a long pause starts again
+    T.taps.push(now); dots();
+    pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 90);
+    if (T.taps.length < TAP_N) return;
+    T.busy = true; pad.textContent = 'Working it out…';
+    try {
+      const t0 = performance.now(); await which(); const rtt = Math.round(performance.now() - t0);
+      if (!T.src){ res.textContent = 'Nothing is playing, so there was no beat to compare with.'; return }
+      const sent = performance.now(), taps = T.taps.map(t => Math.round(sent - t));
+      const r = await fetch('/api/music/calibrate', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'},
+        body: JSON.stringify({source: T.src, taps, rtt})});
+      if (authFail(r)) return;
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.ok === false){ res.textContent = 'Not set: ' + (j.error || r.status) + '.'; return }
+      sliders[T.src](j.offset_ms);
+      res.textContent = `Set: the lights for ${MM_SOURCE[T.src]} are now ${offWords(j.offset_ms)}. Tap along again to check (it should come out the same).`;
+    } catch (er) { res.textContent = 'Couldn’t reach the lights. Try again.' }
+    finally { T.busy = false; T.taps = []; dots(); pad.textContent = 'Tap with the beat' }
+  });
+  openSheet('Lights early / late', el);
+}
 </script>
 </body>
 </html>

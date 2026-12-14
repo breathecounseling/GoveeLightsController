@@ -19,6 +19,7 @@ from . import evolve as evo
 from . import live, livedata, shows, streetmap, tonight
 from . import shows_builtin
 from . import schedule as sched
+from . import audio as _audio
 from .audio import OFFSET_MS
 from .bulbcheck import BulbCheck, clear_rehung, section_indices
 from .cloud import CloudError, CloudKey, CloudRunOutput, GoveeCloud
@@ -437,6 +438,9 @@ class Controller:
         self.bulbcheck = BulbCheck(self, lambda: time.time())   # More -> Bulb check (takes over the lights for a while)
         self.colourtest = colororder.ColourTest(self, lambda: time.time())   # "Colours look wrong?" (the same way)
         self.presets.on_save = self._look_saved
+        # songs analysed in the browser (Play -> Music), next to the config, never in git
+        self.songs = _audio.SongStore(os.environ.get("GOVEE_SONGS", Path(cfg.path).resolve().parent / "user_songs"))
+        self._music_map_apply()
         self._forget_global_speed()
         self.build_engine()
         self.diag.scan()
@@ -492,6 +496,8 @@ class Controller:
                 e.audio = old.audio                # a listening phone keeps its beat across a rebuild
                 e.dim, e.blackout = old.dim, old.blackout   # late-night dim and Blackout stay as they were
             e.audio.offset = float(self.ecfg.get("audio_offset_ms", OFFSET_MS)) / 1000.0
+            for k, v in self.music_offsets().items():
+                e.audio.offsets[k] = v / 1000.0
             self._layout_sig = _layout_sig(layout)   # tiles drawn for another layout never match
             if old and old.scene:
                 e.set_scene(old.scene)
@@ -566,11 +572,11 @@ class Controller:
                 self.ecfg["self_heal"] = bool(b["self_heal"])
             if "reenable_min" in b:
                 self.ecfg["reenable_min"] = max(0.0, min(120.0, float(b["reenable_min"])))
-            if "audio_offset_ms" in b:                 # Play -> Listen: Sync offset
+            if "audio_offset_ms" in b:                 # Play -> Listen: Sync offset (the microphone's)
                 v = float(b["audio_offset_ms"])
                 if not math.isfinite(v):
                     raise ValueError("audio_offset_ms must be a number")
-                v = self.ecfg["audio_offset_ms"] = round(max(-200.0, min(400.0, v)))
+                v = self.ecfg["audio_offset_ms"] = round(max(_audio.OFFSET_MIN_MS, min(_audio.OFFSET_MAX_MS, v)))
                 e.audio.offset = v / 1000.0
             self.cfg.save()
 
@@ -659,11 +665,169 @@ class Controller:
             return {"bpm": e.master.get("bpm")}
         r = e.audio.update(b, now=e.wall(), client=key)
         bpm = r["bpm"]
-        if bpm is not None and r["active"] and not r["dropped"]:
+        song = e.audio.song_state(e.wall())
+        if bpm is not None and r["active"] and not r["dropped"] and not (song and song["driving"]):   # a song leads
             bpm = max(20.0, min(300.0, bpm))
             if abs(bpm - float(e.master.get("bpm", 120.0))) >= 1.0:   # tiny wobbles don't retime anything
                 e.master["bpm"] = float(round(bpm))
         return {"bpm": e.master.get("bpm")}
+
+    # --------------------------------------------------------- music: songs, timing, the music map
+    def music_offsets(self) -> dict:
+        """"Lights early / late" per kind of source, ms (the microphone's is the older
+        engine setting audio_offset_ms)."""
+        saved = (self.cfg.data.get("music") or {}).get("offset_ms") or {}
+        out = {"mic": round(float(self.ecfg.get("audio_offset_ms", OFFSET_MS)))}
+        for k in ("pc", "song"):
+            v = saved.get(k, OFFSET_MS)
+            out[k] = round(float(v)) if isinstance(v, (int, float)) and math.isfinite(v) else round(OFFSET_MS)
+        return out
+
+    def music_settings(self, b: dict | None = None) -> dict:
+        """GET (b None) or change the music settings: {"offset_ms": {mic, pc, song}} and
+        {"map": the music map (see effects_ext.music_pro.check_map) | null for the default}.
+        "try": true with a map shows it on the house without saving it (the Music map
+        sheet while you choose); {"try": false} alone puts the saved one back."""
+        from .effects_ext import music_pro
+        if b is not None:
+            if not isinstance(b, dict):
+                raise ValueError("music settings must be an object")
+            offs = b.get("offset_ms")
+            if offs is not None:
+                if not isinstance(offs, dict) or not offs or any(k not in _audio.KINDS for k in offs):
+                    raise ValueError("offset_ms must be {mic, pc, song} in ms")
+                clean = {}
+                for k, v in offs.items():
+                    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                        raise ValueError(f"the {k} offset must be a number of ms")
+                    clean[k] = round(max(_audio.OFFSET_MIN_MS, min(_audio.OFFSET_MAX_MS, float(v))))
+            if "map" in b:
+                mp = None if b["map"] is None else music_pro.check_map(b["map"])
+            if b.get("try") is True:
+                if "map" not in b:
+                    raise ValueError("nothing to try")
+                music_pro.set_house_map(mp)
+                return self.music_view()
+            e = self.engine
+            with self.cfg.lock:
+                m = self.cfg.data.setdefault("music", {})
+                if offs is not None:
+                    for k, v in clean.items():
+                        if k == "mic":
+                            self.ecfg["audio_offset_ms"] = v
+                        else:
+                            m.setdefault("offset_ms", {})[k] = v
+                        e.audio.offsets[k] = v / 1000.0
+                if "map" in b:
+                    if mp is None:
+                        m.pop("map", None)
+                    else:
+                        m["map"] = mp
+                self.cfg.save()
+            self._music_map_apply()
+        return self.music_view()
+
+    def _music_map_apply(self):
+        from .effects_ext import music_pro
+        saved = (self.cfg.data.get("music") or {}).get("map")
+        try:
+            music_pro.set_house_map(music_pro.check_map(saved) if saved else None)
+        except ValueError:
+            log.warning("the saved music map is damaged; using the default")
+            music_pro.set_house_map(None)
+
+    def music_view(self) -> dict:
+        from .effects_ext import music_pro
+        saved = (self.cfg.data.get("music") or {}).get("map")
+        names = [r.name for r in self.engine.layout.runs if r.pixels]
+        return {"offset_ms": self.music_offsets(), "map": music_pro.current_map(), "saved": bool(saved),
+                "default_map": music_pro.default_map(), "listen": music_pro.LISTEN, "moves": music_pro.MOVES,
+                "parts": music_pro.parts_present(self.engine.layout), "runs": names,
+                "playing_map": self._playing_music_map(), "song": self.engine.audio.song_state(self.engine.wall())}
+
+    def _playing_music_map(self) -> bool:
+        """Is a music map layer (following the house's map) on the lights now?"""
+        for L in (self.scene_dict or {}).get("layers", []):
+            if L.get("effect") == "music_map" and L.get("enabled", True) is not False \
+                    and (L.get("params") or {}).get("follow", "my music map") == "my music map":
+                return True
+        return False
+
+    def _look_hears_music(self) -> bool:
+        """Does anything in the look playing follow the music: a Music effect, the Beat &
+        loudness extra, or a setting that moves with the music? (The Music card offers a
+        look that does when a song or Listen starts and nothing would.)"""
+        from . import effects, modulation
+
+        def moves(mods) -> bool:
+            return any(isinstance(m, dict) and m.get("source", "lfo") in modulation.MUSIC for m in (mods or {}).values())
+        for L in (self.scene_dict or {}).get("layers", []):
+            if L.get("enabled", True) is False:
+                continue
+            ef = effects.EFFECTS.get(L.get("effect", ""))
+            if ef is not None and ef.group == "Music" or moves(L.get("mod")):
+                return True
+            if any(x.get("enabled", True) is not False and (x.get("type") == "beat" or moves(x.get("mod")))
+                   for x in L.get("fx") or [] if isinstance(x, dict)):
+                return True
+        return False
+
+    def music_live(self) -> dict:
+        """What each part of the house is hearing now (the Music map's meters), and the
+        eight bands: from the music when there is some, else nothing (all 0)."""
+        from .effects_ext import music_pro
+        e = self.engine
+        a = e.audio.snapshot(e.wall())
+        return {"source": a.get("source") if a else None, "presence": round(a["presence"], 2) if a else 0.0,
+                "parts": music_pro.meters(a), "bands": [round(v, 3) for v in a["bands"]] if a else [0.0] * 8,
+                "song": e.audio.song_state(e.wall()), "basic": e.audio.basic(e.wall())}
+
+    def song_save(self, b: dict) -> dict:
+        return self.songs.save(b)
+
+    def song_delete(self, sid) -> dict:
+        if not isinstance(sid, str):
+            raise ValueError("unknown song")
+        st = self.engine.audio.song_state(self.engine.wall())
+        if st and st["id"] == sid:
+            self.engine.audio.song_stop()
+        if not self.songs.delete(sid):
+            raise ValueError("that song isn't saved here any more")
+        return {"deleted": sid}
+
+    def song_play(self, b: dict) -> dict:
+        """The browser playing a song (Play -> Music): {id, pos, playing, rate, rtt?} every
+        quarter second and on play / pause / seek; {"stop": true} lets go at once. While
+        it plays the lights follow its song map and the master tempo is the song's."""
+        e = self.engine
+        if b.get("stop") is True:
+            e.audio.song_stop()
+            return {"song": None}
+        sid = b.get("id")
+        song = self.songs.get(sid if isinstance(sid, str) else "")
+        rtt = b.get("rtt", 0)
+        if isinstance(rtt, bool) or not isinstance(rtt, (int, float)) or not math.isfinite(rtt):
+            raise ValueError("rtt must be a number")
+        lag = min(0.5, max(0.0, float(rtt)) / 2000.0)
+        e.audio.song_play(song, b.get("pos"), b.get("playing"), b.get("rate", 1.0), now=e.wall(), lag=lag)
+        if b.get("playing") and song.bpm:
+            bpm = max(20.0, min(300.0, float(song.bpm)))
+            if abs(bpm - float(e.master.get("bpm", 120.0))) >= 1.0:
+                e.master["bpm"] = float(round(bpm))
+        return {"song": e.audio.song_state(e.wall()), "bpm": e.master.get("bpm")}
+
+    def music_calibrate(self, b: dict, addr: str = "") -> dict:
+        """"Tap along": {source, taps, rtt?} -> sets that source's offset (see
+        AudioState.calibrate) unless "save": false."""
+        kind = b.get("source")
+        rtt = b.get("rtt", 0)
+        if isinstance(rtt, bool) or not isinstance(rtt, (int, float)) or not math.isfinite(rtt):
+            raise ValueError("rtt must be a number")
+        e = self.engine
+        r = e.audio.calibrate(kind, b.get("taps"), now=e.wall(), lag=min(0.5, max(0.0, float(rtt)) / 2000.0))
+        if b.get("save", True) is not False:
+            self.music_settings({"offset_ms": {kind: r["offset_ms"]}})
+        return r
 
     @property
     def user_palettes(self) -> dict:
@@ -2907,6 +3071,7 @@ class Controller:
             "visitor_queue": len(self.vqueue),
             "remote_url": self.cfg.data.get("server", {}).get("remote_url", ""),
             "music": round((e.audio.snapshot(e.wall()) or {}).get("presence", 0.0), 2),
+            "look_music": self._look_hears_music(),
             "health": {self.cfg.devices.get(m, {}).get("name", m): {
                 "ok": h["miss"] == 0, "reasserts_15min": len([t for t in h["reasserts"] if time.time() - t < 900]),
                 "paused": h["paused"]} for m, h in health.items()},

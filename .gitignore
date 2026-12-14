@@ -13,6 +13,7 @@ govee_cloud.json.*.tmp
 goveelights.log
 .claude/worktrees/
 user_presets/
+user_songs/
 
 # private details for tools/export_public.py (never commit)
 tools/private_denylist.txt

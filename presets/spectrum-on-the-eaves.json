@@ -1,0 +1,32 @@
+{
+  "name": "Spectrum on the eaves",
+  "tags": [
+    "Music"
+  ],
+  "layers": [
+    {
+      "effect": "spectrum",
+      "target": "Eaves",
+      "params": {
+        "gain": 1.1,
+        "hold": 0.8
+      }
+    },
+    {
+      "effect": "string_swell",
+      "target": "Peak",
+      "params": {
+        "colour": "the key",
+        "floor": 0.04
+      }
+    },
+    {
+      "effect": "kick_bloom",
+      "target": "Accent",
+      "params": {
+        "decay": 0.3,
+        "size": 1.0
+      }
+    }
+  ]
+}

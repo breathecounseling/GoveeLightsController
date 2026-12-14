@@ -635,17 +635,65 @@ camera mapping. `tools/fake_wled.py` simulates one for testing.
 your own subdomain; the app adds its own password, lockout and CSRF protection). Set the
 password under More → Security, or with `python -m goveelights set-password`.
 
-**Listen to the music (beat sync):** Play → **🎤 Listen** under the tempo. The phone's
-microphone hears the music and the house keeps time with it:
-* The phone does the listening (Web Audio, nothing is recorded or uploaded): it finds the
-  kicks from the low end (40-180 Hz spectral flux against an adaptive threshold), works out
-  the tempo from them (60-180 BPM; missed and extra hits don't throw it, syncopated kicks
-  settle on the beat, a slow song counts double time and a very fast one half time), locks
-  onto the beat (an off-beat bass line doesn't pull it), and follows the loudness and bass.
-  About 11 small updates a second go to the PC (`POST /api/beat`), with the time since the
-  last kick and the measured network delay; the PC phase-locks its own beat grid to them,
-  so jitter doesn't reach the lights.
-* **Sync offset** (under Listen, saved): the lights run this far ahead of the music to make
+**Listen to the music (beat sync):** Play → **Music** → **🎤 Listen** (the phone's
+microphone), **🖥 Listen to this PC** (desktop Chrome/Edge: the sound the computer itself is
+playing), or **🎵 Play a song** (below); then **2 · Pick a look** (*Concert: whole band* and
+friends) and, if needed, **3 · Fine-tune** (🎛 Music map, ⏱ Lights early / late). The house
+keeps time with the music and each part can follow a different part of it (bass, singing,
+chords, hi-hats):
+* The browser does the listening (Web Audio, nothing is recorded or uploaded), in
+  `goveelights/web/music.js` (no dependencies; runs in the page, as an AudioWorklet tap
+  and in node for the tests; the page loads it only when Listen or Play a song is first used,
+  so opening the app stays light). Raw samples come from an AudioWorklet (`/static/music.js`
+  registers `lights-tap`; the analyser's last 2048 samples where there is none), 2048-point
+  FFT every 1024 samples (~45 a second). It measures 8 auto-ranged log bands (sub 20-60 Hz,
+  bass, low-mid, mid, high-mid, presence, brilliance, air 10-16 kHz); kick / snare / hat
+  hits (per-band spectral flux with adaptive thresholds and refractory gaps; a kick needs
+  real low end, a snare body plus rattle, a hat the top octave without a snare); harmonic
+  (sustained, tonal) and percussive (broadband rises) energy from a causal
+  harmonic/percussive separation (the harmonic estimate lags ~100 ms); a lead voice (a
+  pitched source with formants and a moving pitch, found in what moves over held chords);
+  chroma (12 pitch classes from spectral peaks), the key (Krumhansl-Schmuckler on the
+  long-term chroma), brightness (spectral centroid), energy (loudness over ~8 s), section
+  changes (novelty of bands + chroma, at least 8 s apart) and drops (the bass back with a
+  kick after 2 s or more far under its best). The old beat tracker still runs on the
+  40-180 Hz flux: it works out the tempo (60-180 BPM; missed and extra hits don't throw it,
+  syncopated kicks settle on the beat, a slow song counts double time and a very fast one
+  half time) and locks onto the beat (an off-beat bass line doesn't pull it).
+  20 small updates a second go to the PC (`POST /api/beat`: `source` `mic`/`pc`, `level`,
+  `bass`, the beat grid, `bands`, `kick`/`snare`/`hat` with their `_ago`, `vocal`,
+  `harmonic`, `percussive`, `chroma`, `key`, `bright`, `energy`, `section`, `drop`), with
+  the measured network delay; the PC phase-locks its own beat grid to them, so jitter
+  doesn't reach the lights. Older servers ignore the new fields.
+* **Listen to this PC** shares the screen with **Share system audio** ticked (Chrome/Edge on
+  Windows; a tab with **Share tab audio** works too): only the sound is used, the picture
+  is dropped at once. Without the tick the page says what to tick. Phones can't share their
+  own sound (iPhone Safari has no system-audio capture), so the button only shows on a
+  desktop browser.
+* **Play a song** (the pro way, like xLights timing tracks): the browser decodes the file
+  (`decodeAudioData` at 32 kHz mono) and studies it once, offline and non-causally:
+  centred harmonic/percussive separation (median filters across time and frequency, soft
+  masks), drum hits picked as peaks over a moving median, beats by dynamic programming
+  (Ellis 2007: onset-strength envelope, tempo from its autocorrelation with a log-Gaussian
+  prior around 120 BPM, the best-scoring beat sequence), downbeats (the bar phase with the
+  most kick and bass), sections (Foote checkerboard novelty on the self-similarity of
+  chroma, bands and loudness; at least 8 s long), drops (loudness and bass jump at a
+  section start after a quieter build) and the key. It works in chunks and shows a
+  progress bar (a 4-minute song is ~3 s on a PC, ~10-15 s on a phone) and POSTs the
+  "song map" (`POST /api/song`: 50 frames a second of bands, vocal, harmonic, percussive,
+  bright, energy, chroma, plus beats, downbeats, hits, sections, drops, key; ~7 kB per
+  second of song, ~1.6 MB for 4 minutes) — never the sound. A file picked again (same
+  name and size) reuses its study. Then the song plays in the page (`<audio>`, PC speakers
+  or the phone) and the page posts where it is (`POST /api/song/play {id, pos, playing,
+  rate, rtt}`) 4 times a second and on play/pause/seek, and once more when the audio clock
+  really starts moving; the lights look the music up in the map
+  ahead of time, so there is no microphone lag. A locked phone stops the page, so the
+  lights stop following: play long shows from the PC. **Songs already studied** lists
+  them; **Forget** (after a confirmation) removes a study (`DELETE /api/song?id=`).
+* **Tap along** lives in **⏱ Lights early / late** (see *Concert sync* below): 8 taps on the
+  beat you hear set that kind of music's timing on the PC. Bluetooth speakers lag ~0.2 s;
+  this is how a song's timing finds that.
+* **Early / late** (⏱ Lights early / late, saved per kind of music): the lights run this far ahead of the music to make
   up for the microphone, a frame of rendering and the Govee controllers (default +70 ms).
   If the house flashes after the kick, move it right; before the kick, left. When a heavy
   preset makes the app drop to 15 or 12 frames a second, it adds the longer half frame by
@@ -677,7 +725,8 @@ microphone hears the music and the house keeps time with it:
   speed up with the loudness and pulse on the beat when music is heard (unchanged
   otherwise).
 * **Make anything dance:** in Create → How it looks → Advanced → **Moves by itself**, any
-  setting can follow the music's **loudness**, **bass** or **beat**, and the **Beat & loudness (music)** FX makes any layer's
+  setting can follow the music's **loudness**, **bass** or **beat** (and, below, the kick,
+  snare, hi-hats, singing, strings and more), and the **Beat & loudness (music)** FX makes any layer's
   brightness pulse on the beat or follow the loudness (with an optional white flash).
 * **The microphone needs a secure page.** Phones only allow it on `https://` (your
   Cloudflare tunnel address from [REMOTE.md](REMOTE.md)) or on `http://localhost`, not on
@@ -686,6 +735,146 @@ microphone hears the music and the house keeps time with it:
   microphone, allow it for the site in the browser's settings.
 * `python3 tools/preview.py music-pulse --audio 120` previews a preset with a made-up
   120 BPM song.
+
+**Concert sync: each part of the house plays its own instrument** (`goveelights/audio.py`,
+`goveelights/effects_ext/music_pro.py`). The way stadium and xLights shows are built: the
+low end goes to the floor, the voice to a soft wash out front, sustained strings and pads to
+slow fills, hi-hats to small sparkles, snares to short white snaps, and drops are staged.
+* **What the PC gets.** A `/api/beat` update may also carry (all optional, older phones keep
+  working): `source` (`mic` | `pc` | `song`), `bands` (8 envelopes 0..1, auto-ranged: sub
+  20-60 Hz, bass 60-150, low-mid 150-400, mid 400-1000, high-mid 1000-2500, presence
+  2500-5000, brilliance 5000-10000, air 10000-16000), `kick` / `snare` / `hat` onset strengths
+  with `kick_ago` / `snare_ago` / `hat_ago` (ms before sending), `vocal` (pitched, formant-shaped
+  energy at 200-4000 Hz), `harmonic` and `percussive` (the two halves of a harmonic /
+  percussive separation), `chroma` (12 pitch-class energies, max 1) and `key` (0..11 or null),
+  `bright` (spectral centroid), `energy` (loudness over ~8 s), `section` (a counter) and `drop`.
+  Every field is checked (finite, in range, right length; levels are clamped) and a bad update
+  is refused whole, with a plain message. `ctx.audio` then always has `bands`, `kick_age` /
+  `snare_age` / `hat_age` (rendered ahead by the offset, like `beat_age`), `kick` / `snare` /
+  `hat`, `vocal`, `harmonic`, `percussive`, `bright`, `energy`, `chroma`, `key`,
+  `section_age`, `drop_age`, `drop_next` (seconds to a known drop: song maps) and `source`;
+  levels scale with presence. From an update with only `level` and `bass` they are worked
+  out from those (its beats are the kicks). `audio.synthetic()` makes up the same keys (kick
+  on the beat, snare on 2 and 4, hats on the eighths, a singer with vibrato in four-bar
+  phrases, a swelling pad, C-G-Am-F chords, a drop every 64 beats) without changing its
+  older keys, so previews and tiles look right and no recorded frame moved. An update from
+  an older phone's page (only `level` and `bass`) leaves `vocal` and `harmonic` at 0 (the
+  parts listening to singing or strings stay dark rather than all following the loudness),
+  and `GET /api/music/live` says `"basic": true` so the Music map asks for that page to be
+  reopened.
+* **Telling the drums from the bass and the guitar** (`goveelights/web/music.js`, the same
+  rules live and in song maps). A *kick* needs the low end (20-120 Hz) to rise at least 7 dB
+  more than the body (150-1000 Hz) does (a guitar chug or a bright bass note lifts the body
+  more), and then to die away: the low end's peak level per ~20 ms block (two cascaded
+  120 Hz low-passes, `LowEnv`) must fall at least 0.04 dB/ms over the next ~85 ms (a tight
+  kick: 0.05-0.09), or fall at all after jumping at least 10 dB out of the low end that was
+  there (an 808 or a big room: a 0.13-0.3 s boom; a bass note rises only 3-7 dB out of the
+  last one). Live, a kick is therefore reported ~85 ms after it sounds (with its own time;
+  the flywheel below keeps the flash on the beat). It must also be within 9 dB of the kicks
+  around it (live: a level that jumps to each kick's peak and sinks 2 dB a second; songs:
+  the kicks within 2 s), which drops bass notes between the kicks. A *snare* needs its
+  rattle (2.5-10 kHz) to rise with real energy against the body's rise (at least -11 dB
+  live, -6.5 dB in songs). A held E2 power chord, a palm-muted chug or an eighth-note bass
+  line alone gives no kicks and no snares (the first note of a bass line out of silence may
+  read as an 808). *Strings & pads* (`harmonic`) is the harmonic half's level on its own
+  range, times its share of all the sound (-40 dB of it: nothing, -25 dB: all) and how tonal
+  the spectrum is (flat like noise: 0; four or more peaks 12 dB over their neighbourhood:
+  1), so a bass line or drums alone read ~0 and a quiet song in a noisy room keeps its
+  chords. *Half time:* when the drums fall on every other grid beat with hats between, the
+  slower tempo is the beat (a 75 BPM groove is 75, not 150), in songs and while listening.
+* **Song maps (the pro way, like xLights timing tracks).** The browser decodes a song file,
+  analyses all of it ahead of time at 50 frames a second and uploads the map
+  (`POST /api/song`, at most 8 MB: frames of bands / vocal / harmonic / percussive / bright /
+  energy / chroma, beats, downbeats, tempo, kick / snare / hat hits, sections, drops, key).
+  It is checked (every column has duration x fps entries within 1 %, numbers finite) and kept
+  in `user_songs/<name-slug>-<hash>.json` next to the config (atomic writes, ignored by git, at
+  most 300 songs). `GET /api/songs` lists them; `DELETE /api/song?id=` forgets one (only on
+  your tap). While the browser plays the song it posts `POST /api/song/play {id, pos, playing,
+  rate}` every quarter second and on play / pause / seek; the PC runs the song's clock itself
+  between updates (errors up to 0.25 s are slewed away at no more than 10 % faster or slower,
+  bigger ones are a seek and jump; for 1 s after a start or a seek, errors over 15 ms are taken
+  at once, because the browser's audio clock reads a few tens of ms off while its player starts) and every frame reads the map at the position the lights
+  show (frame lookups are one index; hits, beats, sections and drops are found from a
+  per-frame index), so the lights are on time with no microphone in the way. A playing song
+  wins over the listening phones and hands back to them 2 s after its last update; its tempo
+  becomes the master tempo.
+* **Lights early / late** (Play → ⏱): one offset per kind of music (`mic`, `pc`, `song`;
+  -400..400 ms, default 70 ms early; the microphone's is the older *Sync offset*, engine
+  `audio_offset_ms`; the others `music.offset_ms` in the config), set with sliders or with
+  **Tap along**: 8 taps on the beat you hear are compared with the beat grid (the listening
+  phone's, or the song map's beats at the song's position then; the median of the wrapped
+  errors, refused if the taps spread more than 60 ms) and the offset becomes 70 ms minus how
+  late the beat is heard. Running it again gives the same answer. `GET/POST
+  /api/music/settings`, `POST /api/music/calibrate {source, taps (ms before sending), rtt}`.
+* **Music map** (Play → 🎛, and from the *Music map* effect in Create): the effect
+  `music_map` gives each part of the house (the Eaves, the Peak, the Tip, the Accent; found
+  by name, else the zigzag, the run that continues it and a porch / accent run; other runs
+  play the Eaves' part) what it **listens to** (Bass & kick, Vocals, Strings & pads, Hi-hats,
+  Snare, Brightness, Loudness, Spectrum), how it **moves** (glow, pulse, fill up, sparkle,
+  chase, spectrum bars) and its **colours**, or **the colour of the key** (the chroma placed
+  round the circle of fifths and averaged, glided). Drops flash the whole house. Default:
+  Accent = bass & kick pulse, Eaves = vocals glowing in the key's colour, Peak = strings &
+  pads filling the zigzag's rows, Tip = hi-hat sparkles. The sheet tries changes on the house
+  at once (`"try": true`), **Save** keeps them in the config (`music.map`), closing without
+  saving puts the saved map back, **Reset to default** clears it; live meters per part come
+  from `GET /api/music/live`. A *Music map* layer set to *my music map* follows the saved map.
+* **More looks** (group Music): *Spectrum bars* (8 bands mirrored from the middle of each run,
+  columns on the zigzag, falling peak dots), *Kick bloom* (a floor flash blooming out on each
+  kick, sized by its strength, colour stepping every bar), *Vocal glow* (a ribbon that
+  breathes with the singing, in the key's colour, shimmering with a bright voice), *String
+  swell* (the zigzag's rows fill slowly with strings and pads), *Hi-hat sparkle* (more
+  sparkles when the hats come fast), *Snare snap* (a white snap of a whole run on each
+  snare, the runs taking turns; it adds its light), *Drop hit* (the build sweeps up the gable
+  to the apex, black, a white hit, then colour bursts out from the apex; with a song map it
+  knows when the drop is coming) and *Chord colour wash*. Each costs well under a
+  millisecond a frame on the house. Presets: *Concert: whole band*, *Concert: bass drop*,
+  *Concert: vocals out front*, *Concert: strings and sparkle*, *Spectrum on the eaves*, *Dance
+  party pro* (layers aimed at each run, settings following the new music sources).
+* **Moves by itself** can also follow the deep bass, kick drum, snare, hi-hats, singing,
+  strings & pads, drums, brightness, how big the song is, the middle and the treble
+  (`modulation.SOURCES`: `sub kick snare hat vocal harmonic percussive bright energy mid
+  high`; hits flash and fall like the beat). An unknown source is refused when a scene loads.
+* **Keeping the beat tight.** A microphone hears a kick ~0.1-0.2 s late, so the lights don't
+  wait for it: the PC predicts the next hit from the drum's bar pattern and flashes on the
+  beat itself (a *flywheel*, `audio._flywheel`): a hit is due on a beat when the drum was
+  heard on each of the last four beats, or on this beat a bar and two bars ago while nothing
+  heard in the bar before went missing in the last bar (a kick on 1 and 3 is predicted on 1
+  and 3, never on 2 and 4; a missed hit is predicted at most once, so a breakdown goes
+  quiet). Listening counts as music while the sound is tonal (held chords, singing) even
+  with no drums, so a breakdown hushes the house instead of falling back to the made-up
+  song. A paused song holds the house still (all music levels at zero) while the page keeps
+  saying "paused" once a second, for at most a minute (`SONG_PAUSE_HOLD`): then the look
+  plays again, the page stops saying so and tells you, and the Music map's *Hearing* line
+  says when a paused song is holding the house. The end of the song hands back to the
+  microphone at once. Song maps also mark a drop where the bass comes back with a kick after
+  2 s or more far under its best, and start a section there. A drop is never a song
+  starting: live, the low stretch before it must have had music in it (the whole sound
+  within 20 dB of its recent best for 60 % of the time), and the PC ignores a drop within
+  2 s of the phone hearing no music (`DROP_QUIET_S`); a silent bar in a song map isn't a
+  breakdown either.
+* **When nothing follows the music.** `GET /api/status` says `look_music`: whether the look
+  playing has a Music effect, the *Beat & loudness* extra or a setting that moves with the
+  music. When a song plays or Listen starts and it doesn't, the Music card offers *▶ Concert:
+  whole band* in one tap. While a song is loaded the microphone's note is hidden.
+* **Song length.** The page refuses a song longer than 17 minutes before studying it, and
+  checks the map against the same 8 MB the PC keeps before sending (whole numbers stay
+  integers in the kept map, so it is about the size sent).
+* **Tested end to end** (`tests/test_music_e2e.py`, skipped without Playwright): a made-up
+  35 s, 120 BPM track (`tests/music_song.py`: kicks, snares on 2 and 4, eighth-note hats,
+  a C-G-Am-F pad, sung phrases, a plucked bass on the eighths at 16-20 s, a breakdown at
+  20 s, a drop at 24 s, then 3 s of silence and the next song at 33 s) is played into
+  Chromium's fake microphone and then picked as a song file, and the frames sent to the
+  house are checked: the Accent pulses on the kicks, timed from when the microphone opened
+  (within 0.1 s) and dark between them where the bass plays, the Tip sparkles with the
+  hats, the Eaves rise with the voice, the Peak follows the pad, the breakdown hushes, the
+  drop flashes white and the next song after the silence doesn't; with the song file the
+  kicks land within one frame (50 ms) and none on a bass note, pause holds still and seek
+  jumps. `tests/test_music_analysis.py` checks the hits on their own: kicks with a tight
+  or a long boom, under a pad and a voice, over a bass line, a plucked bass or guitar
+  chugs, and none from those alone.
+* **What can't be done:** an iPhone can't share the sound it is playing with a web page, so
+  on an iPhone use 🎤 Listen (the microphone) or play the song from the app; the PC's own
+  sound needs the PC's browser.
 
 **Hologram fans** (More → Hologram fans): makes looping clips for spinning LED hologram
 fans on the porch rail (Santa's sleigh, jack-o'-lantern, fireworks, snow globe...) in the
@@ -806,6 +995,7 @@ goveelights/controller.py   app state: presets, playlists, schedule, live/previe
 goveelights/schedule.py     sunset maths + schedule rules
 goveelights/app_server.py   creator app server (API, preview stream)
 goveelights/web/app.html    creator app page
+goveelights/web/music.js    music analysis: listening (mic / this PC) and song study (also the AudioWorklet tap)
 layouts/examples/            example layout files (geometry + zones)
 presets/                    built-in presets (yours go in user_presets/, not in git)
 goveelights/web/diag.html   phone page

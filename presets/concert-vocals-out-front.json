@@ -1,0 +1,51 @@
+{
+  "name": "Concert: vocals out front",
+  "tags": [
+    "Music"
+  ],
+  "layers": [
+    {
+      "effect": "vocal_glow",
+      "target": "Eaves",
+      "params": {
+        "colour": "the key",
+        "width": 0.85,
+        "shimmer": 0.55,
+        "floor": 0.1
+      }
+    },
+    {
+      "effect": "string_swell",
+      "target": "Peak",
+      "params": {
+        "colour": "the key",
+        "rise": 0.8,
+        "fall": 1.8,
+        "floor": 0.05
+      }
+    },
+    {
+      "effect": "kick_bloom",
+      "target": "Accent",
+      "params": {
+        "colors": [
+          "#ff3a6a",
+          "#ff9a3a",
+          "#c050ff"
+        ],
+        "decay": 0.35,
+        "size": 0.8,
+        "floor": 0.05
+      }
+    },
+    {
+      "effect": "hat_sparkle",
+      "target": "Peak",
+      "blend": "lighten",
+      "params": {
+        "density": 0.8,
+        "fade": 0.12
+      }
+    }
+  ]
+}

@@ -113,6 +113,7 @@ class FxUnit:
         if self.type not in FX:
             raise ValueError(f"unknown fx {self.type!r}; known: {', '.join(sorted(FX))}")
         self.fx = FX[self.type]
+        modulation.check(self.mod, f"{self.fx.label}: ")
         self.resolved = self.fx.resolve(self.params)
         self.state: dict = {}
 
@@ -138,6 +139,7 @@ class Layer:
         if self.blend not in BLENDS:
             raise ValueError(f"unknown blend {self.blend!r}; known: {', '.join(BLENDS)}")
         self.gen: Effect = EFFECTS[self.effect]
+        modulation.check(self.mod, f"{self.gen.label}: ")
         self.resolved = self.gen.resolve(self.params)
         self.units = [u if isinstance(u, FxUnit) else FxUnit(**{k: v for k, v in u.items()
                                                                if k in ("type", "params", "mod", "enabled")})
