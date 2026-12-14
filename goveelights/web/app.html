@@ -389,6 +389,7 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
 <style id="coloursCss">
 /* Play -> Colours: every colour in one look (the colours sheet), and the late-night dimming sliders */
 .pc .cscard{position:absolute;right:40px;top:0;width:44px;height:44px;background:none;border:none;border-radius:0;padding:5px 0 0;display:flex;align-items:flex-start;justify-content:center;font-size:15px;line-height:1}
+.pc [data-slot=colours] .cscard{position:static}
 .pc .cscard i{font-style:normal;display:block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:50%;background:#0b0e13b0}
 .sheet.cs{padding-bottom:0;max-height:88vh}
 .cs .csL{background:var(--p2);border:1px solid var(--line);border-radius:12px;padding:9px 10px;margin-bottom:10px}
@@ -584,8 +585,8 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
       <div class="grp">Late-night dimming</div>
       <label class="row"><input type="checkbox" id="dmEn"> <span>Dim the lights late at night</span></label>
       <div class="row" style="padding-left:30px"><span class="dim">from</span><input type="time" id="dmFrom" style="width:auto;flex:1;min-width:110px" oninput="dimUI()"></div>
-      <div class="knob dmk"><label for="dmLvl">How dim</label><input type="range" id="dmLvl" min="5" max="100" step="5" value="50" oninput="dimUI()"><output id="dmLvlO" for="dmLvl">50%</output></div>
-      <div class="knob dmk"><label for="dmFade">Fade over</label><input type="range" id="dmFade" min="0" max="120" step="5" value="30" oninput="dimUI()"><output id="dmFadeO" for="dmFade">30 min</output></div>
+      <div class="knob dmk"><label for="dmLvl">How dim</label><input type="range" id="dmLvl" min="5" max="100" step="1" value="50" oninput="dimUI()"><output id="dmLvlO" for="dmLvl">50%</output></div>
+      <div class="knob dmk"><label for="dmFade">Fade over</label><input type="range" id="dmFade" min="0" max="120" step="1" value="30" oninput="dimUI()"><output id="dmFadeO" for="dmFade">30 min</output></div>
       <p class="help" id="dmHelp" style="padding-left:30px"></p>
       <div class="row" style="padding-left:30px"><button class="grow" id="dmTry" onclick="dimTry()" style="min-height:44px">Try it now for 10 seconds</button></div>
       <p class="help" style="padding-left:30px">Shows that level on the house for 10 seconds, then puts it back as it was. Remember to Save schedule.</p>
@@ -1885,7 +1886,7 @@ const progVal = v => !v ? null : v.startsWith('playlist:') ? {playlist:v.slice(9
 const keepProg = (old, v) => old && progKey(old) === v ? old : progVal(v);
 function schedForm(){ const s = SCH; $('scEn').checked = !!s.enabled; $('scOn').value = s.on||'sunset'; $('scOffset').value = s.on_offset_min??0; $('scOnTime').value = s.on_time||'17:00'; $('scOff').value = s.off_time||'23:00';
   $('scDefault').innerHTML = progOpts(s.default); $('scLat').value = s.lat??''; $('scLon').value = s.lon??''; drawRules(); scUI();
-  const dm = s.dim||{}, mn = s.morning||{}; $('dmEn').checked = !!dm.enabled; $('dmFrom').value = dm.from||'22:00'; $('dmLvl').value = Math.round((dm.level??0.5)*100); $('dmFade').value = Math.max(0, Math.min(120, +(dm.fade_min ?? 30) || 0)); if (typeof dimUI === 'function') dimUI();
+  const dm = s.dim||{}, mn = s.morning||{}; $('dmEn').checked = !!dm.enabled; $('dmFrom').value = dm.from||'22:00'; if (typeof dimLoad === 'function') dimLoad(dm);
   $('mnEn').checked = !!mn.enabled; $('mnOn').value = mn.on_time||'06:00'; $('mnOff').value = mn.off||'sunrise'; $('mnOffT').value = mn.off_time||'07:30'; mnUI();
   $('scDusk').value = Math.max(0, +s.dusk_intro_minutes || 0) }
 function mnUI(){ $('mnOffT').style.display = $('mnOff').value === 'time' ? '' : 'none' }
@@ -1905,7 +1906,7 @@ function drawRules(){ const rs = SCH.rules = SCH.rules || [];
 function addRule(){ SCH.rules.push({name:'', from:'12-01', to:'12-31'}); drawRules() }
 const DATE_RE = /^(\d{1,2}-\d{1,2}|(thanksgiving|easter|mothers-day|fathers-day|memorial-day|labor-day|mlk-day|presidents-day)([+-]\d+)?)$/i;
 async function saveSchedule(){ for (const r of SCH.rules){ if ((r.from || r.to) && (!DATE_RE.test(r.from||'') || !DATE_RE.test(r.to||''))) return toast('Dates: MM-DD or a holiday like thanksgiving+1'); if (!r.from && !r.to && !(r.days||[]).length) return toast('Give each rule dates or days') }
-  SCH.dim = {enabled: $('dmEn').checked, from: $('dmFrom').value || '22:00', level: (+$('dmLvl').value || 50)/100, fade_min: Math.max(0, Math.min(120, Math.round(+$('dmFade').value || 0)))};
+  SCH.dim = {enabled: $('dmEn').checked, from: $('dmFrom').value || '22:00', ...dimSaved()};
   SCH.morning = {...(SCH.morning||{}), enabled: $('mnEn').checked, on_time: $('mnOn').value || '06:00', off: $('mnOff').value, off_time: $('mnOffT').value || '07:30'};
   Object.assign(SCH, {enabled:$('scEn').checked, on:$('scOn').value, on_offset_min:+$('scOffset').value, on_time:$('scOnTime').value, off_time:$('scOff').value, default:keepProg(SCH.default, $('scDefault').value), dusk_intro_minutes: Math.max(0, Math.min(120, Math.round(+$('scDusk').value || 0))), lat:$('scLat').value === '' ? null : +$('scLat').value, lon:$('scLon').value === '' ? null : +$('scLon').value});
   if (await post('schedule',{schedule:SCH})){ toast('Schedule saved'); setTimeout(refresh,300); loadTonight() } }
@@ -3765,7 +3766,8 @@ function csSlots(){
       if (p.kind === 'color') items.push({label: lab, get: () => csHex((obj.params || {})[p.name] ?? p.default),
         set: v => { obj.params = obj.params || {}; obj.params[p.name] = v }});
       else { const cur = () => { const v = (obj.params || {})[p.name]; return Array.isArray(v) && v.length ? v : (p.default || []) };
-        cur().forEach((c, k) => items.push({label: lab + ' ' + (k + 1), get: () => csHex(cur()[k]),
+        const one = lab.replace(/\b([Cc])olours\b/, '$1olour'), n = cur().length;     // 'Colours' -> 'Colour 1', 'Colour 2'
+        cur().forEach((c, k) => items.push({label: n === 1 ? one : one + ' ' + (k + 1), get: () => csHex(cur()[k]),
           set: v => { const a = [...cur()]; a[k] = v; obj.params = obj.params || {}; obj.params[p.name] = a }})) }
     };
     g.params.forEach(p => add(L, p, '', !!pal));
@@ -3786,8 +3788,8 @@ function colourBtn(el, p){
   const b = h('<button class="cscard" aria-label="Change colours" title="Change colours"><i>🎨</i></button>');
   b.addEventListener('pointerdown', e => e.stopPropagation());          // not the card's long press
   b.onclick = e => { e.stopPropagation(); coloursFor(p.id) };
-  el.appendChild(b);
-  if (p.own_copy){ const tg = el.querySelector('.tg'); if (tg) tg.textContent = [tg.textContent, 'your version'].filter(Boolean).join(' · ') }
+  (el.querySelector('[data-slot=colours]') || el).appendChild(b);       // the card's own place for it, if it has one
+  if (p.own_copy){ const tg = el.querySelector('[data-slot=tag]') || el.querySelector('.tg'); if (tg) tg.textContent = [tg.textContent, 'your version'].filter(Boolean).join(' · ') }
 }
 async function coloursFor(id){
   let r; try { r = await get('preset/colours?id=' + encodeURIComponent(id)) } catch (e){ return toast('Could not open that look') }
@@ -3813,21 +3815,27 @@ function csOpen(o){
 }
 function csClose(){ if (CS) CS.closed = true; CS = null; if (!$('csSheet')) return; $('csSheet').classList.remove('on'); $('csScrim').classList.remove('on') }
 /* The house is showing this look right now (the only time a change goes to it). */
-const csLive = () => !!CS && !!CS.id && !!ST.playing && ST.playing.kind === 'preset' && ST.playing.id === CS.id && !ST.interrupt;
+const csLive = () => { const p = ST.playing; if (!CS || !CS.id || !p || ST.interrupt) return false;
+  return p.kind === 'preset' || p.kind === 'evolve' ? p.id === CS.id : p.kind === 'playlist' ? p.item === CS.id : false };
 const csDirty = () => !!CS && JSON.stringify(CS.scene) !== CS.orig;
 
 function csList(){
   const c = CS, box = $('csBody'); box.innerHTML = ''; $('csBar').style.display = '';
-  const live = csLive();
-  box.appendChild(h(`<p class="help" style="margin-top:0">${live ? (ST.live ? 'Tap a colour to change it. The house shows each change as you make it.' : 'Tap a colour to change it. The preview at the top of the app shows each change (the house is not lit).')
+  const live = csLive(), pk = (ST.playing || {}).kind;
+  const inPl = live && pk === 'playlist' ? ` It is playing inside the playlist <b>${esc(ST.playing.name || '')}</b>: your changes stay on until the playlist moves on, so save to keep them.`
+    : live && pk === 'evolve' ? ' It is evolving: the next variations grow from your colours.' : '';
+  box.appendChild(h(`<p class="help" style="margin-top:0">${live ? (ST.live ? 'Tap a colour to change it. The house shows each change as you make it.' + inPl : 'Tap a colour to change it. The preview at the top of the app shows each change (the house is not lit).')
     : 'Tap a colour to change it. The house is not showing this look, so the preview here shows your changes.'}</p>`));
   if (!live){ c.pv = h('<canvas class="csPv" aria-label="Preview of this look"></canvas>'); box.appendChild(c.pv); csPreview() } else c.pv = null;
   const mp = (ST.master || {}).palette;
   if (mp){ const n = h(`<div class="csNote2"><span>The palette <b>${esc(mp)}</b> from Play is restyling every look right now, so colour changes won't show until it is off.</span><button class="sm">Turn it off</button></div>`);
     n.querySelector('button').onclick = async () => { if (await post('master', {palette: ''})){ ST.master = {...ST.master, palette: ''}; n.remove() } }; box.appendChild(n) }
   let count = 0;
-  csSlots().forEach(s => {
-    const sec = h(`<div class="csL"><div class="csH"><b>${esc(s.g.label || s.L.effect)}</b> <span>on ${esc(csWhere(s.L.target))}</span>${s.L.enabled === false ? ' <em>(switched off)</em>' : ''}</div></div>`);
+  const slots = csSlots(), head = s => (s.g.label || s.L.effect) + ' on ' + csWhere(s.L.target), seen = {};
+  const ORD = ['1st', '2nd', '3rd'];
+  slots.forEach(s => {
+    const k = head(s), dup = slots.filter(x => head(x) === k).length > 1, nth = seen[k] = (seen[k] || 0) + 1;
+    const sec = h(`<div class="csL"><div class="csH"><b>${esc(s.g.label || s.L.effect)}</b> <span>on ${esc(csWhere(s.L.target))}${dup ? ` (${ORD[nth - 1] || nth + 'th'})` : ''}</span>${s.L.enabled === false ? ' <em>(switched off)</em>' : ''}</div></div>`);
     if (s.pal){ const cols = PALS[s.pal];
       const pr = h(`<div class="csPal"><div class="csPalT">Colours from the palette <b>${esc(s.pal)}</b></div><div class="csPalSw" style="background:${palCss(cols)}"></div><div class="row wrap"><button class="sm" data-a="swap">Swap palette</button><button class="sm" data-a="own">Change these one by one</button></div></div>`);
       pr.querySelector('[data-a=swap]').onclick = () => csPalettes(s);
@@ -3957,21 +3965,43 @@ async function csSaveMine(){
   toast(c.builtin ? 'Saved as your version. "Put the original back" undoes it.' : 'Saved', 3000);
   await loadPresets();
 }
+/* The id the server gives a new look called `name` (controller.slug, and PresetStore.save
+   stepping around built-ins), so a clash with a look you already have can be asked about. */
+const CS_RESERVED = new Set(['con', 'prn', 'aux', 'nul', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(i => ['com' + i, 'lpt' + i])]);
+function csNewId(name){
+  let s = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'preset';
+  if (CS_RESERVED.has(s)) s += '-preset';
+  const base = s, builtin = id => PRESETS.some(p => p.id === id && p.builtin);
+  for (let k = 2; builtin(s); k++) s = base.slice(0, 60) + '-' + k;
+  return s }
+const csTaken = name => PRESETS.find(p => p.id === csNewId(name));
 function csAskName(){
   const c = CS, bar = $('csBar'); bar.innerHTML = '';
   const el = h(`<div class="csName"><label for="csNm">Name for the new look</label><input id="csNm" type="text" maxlength="60" autocomplete="off">
+    <p class="csNote warn" id="csClash" hidden></p>
     <div class="row"><button class="grow" id="csNmBack">Back</button><button class="pri grow" id="csNmGo">Save new look</button></div></div>`);
   bar.appendChild(el);
-  const inp = el.querySelector('#csNm'); inp.value = c.name + ' (my colours)'; inp.focus(); inp.select();
+  const inp = el.querySelector('#csNm'), clash = el.querySelector('#csClash'), goBtn = el.querySelector('#csNmGo');
+  let name0 = c.name + ' (my colours)';
+  for (let k = 2; csTaken(name0) && k < 100; k++) name0 = `${c.name} (my colours ${k})`;
+  inp.value = name0; inp.focus(); inp.select();
+  let replace = '';                                  // the id the owner said to replace
+  const check = () => { const t = csTaken(inp.value.trim()), id = inp.value.trim() && csNewId(inp.value.trim());
+    if (!t || replace !== id) replace = '';
+    clash.hidden = !t; if (t) clash.textContent = `You already have a look called "${t.name}". Saving replaces it: pick another name, or tap again to replace it.`;
+    goBtn.textContent = t ? (replace ? 'Tap again to replace it' : 'Replace it') : 'Save new look'; goBtn.classList.toggle('bad', !!t) };
+  inp.oninput = check; check();
   el.querySelector('#csNmBack').onclick = csBar;
   const go = async () => { const name = inp.value.trim(); if (!name) return toast('Give it a name first');
+    const t = csTaken(name);
+    if (t && replace !== t.id){ replace = t.id; check(); goBtn.textContent = 'Tap again to replace it'; return }
     await csIdle(c);
     const r = await post('preset/save', {scene: {...c.scene, name, favorite: false}}); if (!r) return;
     const showing = c.sent && csLive();
-    csClose();
+    csClose(); delete thumbs.data[r.id];
     if (showing) await post('play', {preset: r.id, fade: 0});     // the house goes on showing it, now by its new name
     toast(`Saved as "${name}"`, 3000); await loadPresets(); refresh() };
-  el.querySelector('#csNmGo').onclick = go;
+  goBtn.onclick = go;
   inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); go() } };
 }
 async function csOriginal(){
@@ -3989,31 +4019,51 @@ async function csCancel(){
   csClose(); await csIdle(c);
   if (c.sent) await post('colours/try', {scene: JSON.parse(c.orig), id: c.id});
 }
+/* Leaving the page mid-edit: the house gets the look back as it was (unsaved changes don't stay
+   on it). If the page comes back (the phone's back button), the sheet's changes go out again. */
+addEventListener('pagehide', () => { const c = CS; if (!c || !c.sent || !c.id) return; c.away = true;
+  try { fetch('/api/colours/try', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'},
+    body: JSON.stringify({scene: JSON.parse(c.orig), id: c.id})}) } catch (e) {} });
+addEventListener('pageshow', e => { const c = CS; if (!e.persisted || !c || !c.away) return; c.away = false; if (csDirty() && csLive()) csSend(c) });
 
 /* ------------------------------------------------------------- Shows -> Late-night dimming
    Two sliders (how dim, how long the fade takes) and "Try it now": the house at that level for
    10 seconds. The server ends the try by itself (Engine.dim_try), so a closed page can't leave
    the house dimmed; leaving the page also ends it at once. */
-let DT = null;
+let DT = null, DM0 = null;
+/* Shows -> schedule loaded: the sliders show the saved level and fade, and Save schedule writes
+   those back exactly (0.33, 7 min, 180 min...) unless a slider was moved. */
+function dimLoad(dm){
+  const lv = Number(dm.level ?? 0.5), fm = Number(dm.fade_min ?? 30);
+  $('dmLvl').value = Math.round((isFinite(lv) ? lv : 0.5) * 100); $('dmFade').value = Math.max(0, Math.min(120, Math.round(fm) || 0));
+  DM0 = {level: lv, fade_min: fm, lv: $('dmLvl').value, fm: $('dmFade').value};
+  dimUI();
+}
+function dimSaved(){
+  const lv = $('dmLvl').value, fm = $('dmFade').value, k = DM0 || {};
+  return {level: lv === k.lv && isFinite(k.level) ? k.level : (+lv || 50) / 100,
+          fade_min: fm === k.fm && isFinite(k.fade_min) ? k.fade_min : Math.max(0, Math.round(+fm || 0))} }
+function dimClock(hm){ const [a, b] = String(hm || '22:00').split(':').map(Number);    // '22:00' -> '10:00 PM', as the time box shows it
+  return new Date(2000, 0, 1, a || 0, b || 0).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) }
 function dimUI(){
-  const lv = +$('dmLvl').value || 50, fm = +$('dmFade').value || 0, from = $('dmFrom').value || '22:00';
-  $('dmLvlO').textContent = lv + '%'; $('dmFadeO').textContent = fm ? fm + ' min' : 'at once';
+  const v = dimSaved(), lv = Math.round(v.level * 100), fm = v.fade_min, from = dimClock($('dmFrom').value);
+  $('dmLvlO').textContent = lv + '%'; $('dmFadeO').textContent = fm > 0 ? fm + ' min' : 'at once';
   $('dmHelp').textContent = lv >= 100 ? 'At 100% nothing changes: move "How dim" left to dim.'
-    : fm ? `From ${from} the lights get slowly dimmer, reaching ${lv}% of their brightness ${fm} minutes later, and stay there until they go off.`
+    : fm > 0 ? `From ${from} the lights get slowly dimmer, reaching ${lv}% of their brightness ${fm} minutes later, and stay there until they go off.`
     : `At ${from} the lights drop straight to ${lv}% of their brightness and stay there until they go off.`;
   if (DT && Date.now() < DT.end && !DT.busy){ DT.busy = true;
-    post('dim/try', {level: lv / 100, seconds: Math.max(1, (DT.end - Date.now()) / 1000)}).finally(() => { if (DT) DT.busy = false }) }
+    post('dim/try', {level: v.level, seconds: Math.max(1, (DT.end - Date.now()) / 1000)}).finally(() => { if (DT) DT.busy = false }) }
 }
 async function dimTry(){
   if (DT){ clearInterval(DT.t); DT = null; dimTryUI(); await post('dim/try', {level: null}); return }
-  const lv = (+$('dmLvl').value || 50) / 100;
+  const lv = dimSaved().level;
   if (!await post('dim/try', {level: lv, seconds: 10})) return;
   if (!ST.live) toast('The house is not lit right now: play a look on the house to see the dimming', 3500);
   DT = {end: Date.now() + 10000, busy: false, t: setInterval(dimTryUI, 250)}; dimTryUI();
 }
 function dimTryUI(){
   const b = $('dmTry'); if (!b) return;
-  if (DT && Date.now() < DT.end){ b.textContent = `Showing ${$('dmLvl').value}% for ${Math.ceil((DT.end - Date.now()) / 1000)} s · Stop`; b.classList.add('pri') }
+  if (DT && Date.now() < DT.end){ b.textContent = `Showing ${Math.round(dimSaved().level * 100)}% for ${Math.ceil((DT.end - Date.now()) / 1000)} s · Stop`; b.classList.add('pri') }
   else { if (DT){ clearInterval(DT.t); DT = null } b.textContent = 'Try it now for 10 seconds'; b.classList.remove('pri') }
 }
 addEventListener('pagehide', () => { if (!DT) return; DT = null;

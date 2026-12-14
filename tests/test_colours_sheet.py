@@ -82,11 +82,58 @@ class ColoursTry(ColoursRig):
         with self.assertRaises(ValueError):                      # a broken scene never reaches the house
             self.h._api("colours/try", {"scene": {"layers": [{"effect": "nope"}]}, "id": "candy-cane"})
 
-    def test_not_while_evolving(self):
-        r = self.make()
-        r.ctl.play_evolve(PID)
-        sc = r.ctl.presets.get(PID)
-        self.assertFalse(self.h._api("colours/try", {"scene": sc, "id": PID})["live"])
+    def edited(self, pid, colour="#00d8ff"):
+        d = json.loads(json.dumps(self.r.ctl.presets.get(pid)))
+        d["layers"][0].setdefault("params", {})["color"] = colour
+        return d
+
+    def test_inside_a_playlist(self):
+        # in season the house mostly runs playlists: a colour change reaches the house while the
+        # playlist is on that look, the playlist carries on, and the next item plays as usual
+        r = self.r = self.make()
+        ctl = r.ctl
+        ctl.cfg.data.setdefault("playlists", {})["Evening"] = {
+            "items": [{"preset": PID, "minutes": 5}, {"preset": "candy-cane", "minutes": 5}], "fade": 0}
+        ctl.play_playlist("Evening")
+        ctl.set_live(True)
+        self.assertEqual((ctl.playing["kind"], ctl.playing["item"]), ("playlist", PID))
+        before = self.frame(r)
+        self.assertTrue(self.h._api("colours/try", {"scene": self.edited(PID), "id": PID})["live"])
+        self.assertNotEqual(self.frame(r), before)
+        self.assertEqual((ctl.playing["kind"], ctl.playing["name"], ctl.playing["item"]), ("playlist", "Evening", PID))
+        self.assertIsNotNone(ctl.playlist)                       # the playlist goes on
+        self.assertTrue(self.h._api("colours/try", {"scene": ctl.presets.get(PID), "id": PID})["live"])
+        self.assertEqual(self.frame(r), before)                  # Cancel: exactly as before
+        # a look in the playlist that is not on right now: nothing changes
+        self.assertFalse(self.h._api("colours/try", {"scene": self.edited("candy-cane"), "id": "candy-cane"})["live"])
+        with ctl.lock:
+            ctl._advance()
+        self.assertEqual(ctl.playing["item"], "candy-cane")
+        self.assertFalse(self.h._api("colours/try", {"scene": self.edited(PID), "id": PID})["live"])
+
+    def test_while_evolving(self):
+        # an evolving look: the change shows now, and the next variations grow from it
+        r = self.r = self.make()
+        ctl = r.ctl
+        ctl.play_evolve(PID, fade=0)
+        ctl.set_live(True)
+        before = self.frame(r)
+        ed = self.edited(PID)
+        self.assertTrue(self.h._api("colours/try", {"scene": ed, "id": PID})["live"])
+        self.assertNotEqual(self.frame(r), before)
+        self.assertEqual(ctl.playing, {"kind": "evolve", "id": PID, "name": ed.get("name", PID)})
+        self.assertEqual(ctl.evolve["base"]["layers"][0]["params"]["color"], "#00d8ff")
+        sc = ctl.presets.get(PID)
+        self.assertTrue(self.h._api("colours/try", {"scene": sc, "id": PID})["live"])
+        self.assertEqual(ctl.evolve["base"], sc)                 # Cancel: the variations grow from the original
+        self.assertFalse(self.h._api("colours/try", {"scene": self.edited("candy-cane"), "id": "candy-cane"})["live"])
+
+    def test_not_during_a_show_or_celebration(self):
+        r = self.r = self.make()
+        ctl = r.ctl
+        ctl.play_preset(PID, fade=0)
+        ctl.interrupt = {"label": "celebration"}
+        self.assertFalse(self.h._api("colours/try", {"scene": self.edited(PID), "id": PID})["live"])
 
 
 class SaveAsMyVersion(ColoursRig):
@@ -103,10 +150,9 @@ class SaveAsMyVersion(ColoursRig):
         self.assertEqual(self.h._api("preset/save", {"scene": mine, "id": PID})["id"], PID)
         self.assertTrue(st.own_copy(PID))
         self.assertEqual(st.get(PID)["layers"][0]["params"]["color"], "#ff4a00")
-        self.assertEqual(st.original(PID)["layers"][0].get("params", {}).get("color"),
-                         info["layers"][0].get("params", {}).get("color"))
         row = next(p for p in st.list() if p["id"] == PID)
         self.assertTrue(row["own_copy"])
+        self.assertTrue(row["builtin"])                          # still a built-in underneath
         self.assertFalse(next(p for p in st.list() if p["id"] == "candy-cane")["own_copy"])
         self.assertEqual(sha(builtin), disk)                     # the built-in file is untouched
         # Put the original back
@@ -124,9 +170,10 @@ class SaveAsMyVersion(ColoursRig):
         pid = st.save({"name": "Porch gold", "layers": [{"effect": "solid", "params": {"color": "#ffb000"}}]})
         self.assertFalse(st.builtin(pid))
         self.assertFalse(st.own_copy(pid))
-        self.assertFalse(next(p for p in st.list() if p["id"] == pid)["own_copy"])
-        with self.assertRaises(ValueError):
-            st.original(pid)
+        row = next(p for p in st.list() if p["id"] == pid)
+        self.assertFalse(row["own_copy"])
+        self.assertFalse(row["builtin"])
+        self.assertTrue(next(p for p in st.list() if p["id"] == "candy-cane")["builtin"])
 
     def test_get_endpoint(self):
         from goveelights.app_server import Server, make_handler
@@ -188,6 +235,38 @@ class DimTry(ColoursRig):
         self.assertEqual(r.ctl.cfg.data["schedule"]["dim"]["fade_min"], 0)
         self.h._api("schedule", {"schedule": {"dim": {"enabled": True, "from": "22:00", "level": 0.4, "fade_min": 90}}})
         self.assertEqual(r.ctl.cfg.data["schedule"]["dim"], {"enabled": True, "from": "22:00", "level": 0.4, "fade_min": 90})
+
+
+class DimTryRace(ColoursRig):
+    """The render thread reads Engine.dim_try while the web thread may set or clear it."""
+    def test_stop_between_reads_does_not_break_a_frame(self):
+        r = self.make()
+        e = r.ctl.engine
+        r.ctl.play_preset(PID, fade=0)
+        r.ctl.set_live(True)
+        e.dim_try = (0.3, 100.0)
+
+        def clock():                                             # Stop lands mid-tick
+            e.dim_try = None
+            return 0.0
+        e.dim_clock = clock
+        e.tick()                                                 # no TypeError
+        self.assertIsNone(e.dim_try)
+
+    def test_a_fresh_try_is_not_wiped_by_the_old_one_running_out(self):
+        r = self.make()
+        e = r.ctl.engine
+        r.ctl.play_preset(PID, fade=0)
+        r.ctl.set_live(True)
+        e.dim_try = (0.3, 1.0)                                   # ran out
+        fresh = (0.5, 1000.0)
+
+        def clock():                                             # a new try arrives mid-tick
+            e.dim_try = fresh
+            return 50.0
+        e.dim_clock = clock
+        e.tick()
+        self.assertIs(e.dim_try, fresh)
 
 
 class FadeAtOnce(unittest.TestCase):

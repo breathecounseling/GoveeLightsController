@@ -873,8 +873,7 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             if a == "colours/try":                  # Play -> Colours: the change on the house as you drag
                 return {"ok": True, "live": ctl.try_colours(b["scene"], str(b.get("id") or ""))}
             if a == "dim/try":                      # Shows -> Late-night dimming -> Try it now
-                lv = b.get("level")
-                return {"ok": True, **ctl.try_dim(None if lv is None else lv, b.get("seconds", 10))}
+                return {"ok": True, **ctl.try_dim(b.get("level"), b.get("seconds", 10))}
             if a == "preset/save":
                 return {"ok": True, "id": ctl.presets.save(b["scene"], b.get("id"))}
             if a == "preset/delete":

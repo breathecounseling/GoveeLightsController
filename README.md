@@ -213,17 +213,22 @@ so on. On your house, a layer aimed at a name you don't have plays on a stand-in
 
 Every card on Play has a 🎨 button (and Now playing has **🎨 Colours**). It opens one sheet
 with every colour in that look, layer by layer and where each plays ("Glitter on the whole
-house: Sparkle colour, Colours 1-3"), plus any palette a layer uses: swap the palette, or
+house: Sparkle colour, Colour 1-3"), plus any palette a layer uses: swap the palette, or
 **Change these one by one** to turn its colours into the layer's own. Tap a colour for the
 chooser: a big pad (across for the colour, up for brighter), a whiteness slider, house
 favourites (warm white, cool white, gold, Broncos orange and blue, red, green, ice blue,
 purple, pink) and your phone's own picker. "On the bulbs" shows how the colour really comes
 out (the bulbs' gamma 2.8 makes weak parts of a colour drop out), with a warning for colours
 that come out too dark or muddy. While the house shows that look, each change is on the
-house as you drag. At the bottom: **Save as my version** (a built-in keeps its name and
-place; your copy goes in `user_presets/`, the built-in file is never changed), **Save as
-new look**, **Put the original back** (only once you have your own version; two taps) and
-**Cancel** (the house goes back to how it was).
+house as you drag; that includes the look a playlist or holiday rotation is on right now
+(the change stays until the playlist moves on: save to keep it) and an evolving look (the
+next variations grow from your colours). At the bottom: **Save as my version** (a built-in
+keeps its name and place; your copy goes in `user_presets/`, the built-in file is never
+changed), **Save as new look** (if you already have a look with that name it asks before
+replacing it), **Put the original back** (only once you have your own version; two taps)
+and **Cancel** (the house goes back to how it was; closing the page mid-change does too).
+Your version replaces the built-in completely: if the built-in is improved in a later
+update, you won't see that until you put the original back.
 
 The Tonight checklist (Shows) lists presets that aim at parts your layout doesn't have
 and where they play instead; `GET /api/targets` has the same list. Naming your runs or
@@ -237,7 +242,9 @@ zones after the presets' names (or adding aliases) makes them look as designed.
   date, holiday (`thanksgiving+1`, `easter`...) or weekday, late-night dimming and a morning
   window. Without a location the lights come on at the fixed on time.
 * **Late-night dimming:** from a time, the lights fade down to **How dim** (5-100% of their
-  brightness) over **Fade over** (0-120 minutes; 0 drops straight there) and stay there
+  brightness) over **Fade over** (0-120 minutes, in single steps; 0 drops straight there; a
+  value saved some other way, like 180 minutes, is shown and kept as it is until you move
+  the slider) and stay there
   until they go off. **Try it now for 10 seconds** shows that level on the house, then puts
   it back exactly as it was (by itself, even if you close the page; tap it again to stop
   early).

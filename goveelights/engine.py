@@ -435,10 +435,11 @@ class Engine:
             else:
                 cols = self.render(at - self.t0, self.wall() + (at - t0))
         dim = self.dim
-        if self.dim_try is not None:
-            if self.dim_clock() < self.dim_try[1]:
-                dim = self.dim_try[0]
-            else:
+        tr = self.dim_try                       # read once: the web thread may set or clear it meanwhile
+        if tr is not None:
+            if self.dim_clock() < tr[1]:
+                dim = tr[0]
+            elif self.dim_try is tr:            # ran out (a newer try, or a Stop, is left alone)
                 self.dim_try = None
         if self.blackout:
             cols = [(0.0, 0.0, 0.0)] * len(cols)

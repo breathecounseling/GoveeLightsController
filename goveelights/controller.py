@@ -91,13 +91,6 @@ class PresetStore:
         that copy puts the original back."""
         return self.builtin(pid) and (self.user / f"{pid}.json").exists()
 
-    def original(self, pid: str) -> dict:
-        """The built-in as shipped, ignoring your copy (favourites and tags still apply)."""
-        if not self.builtin(pid):
-            raise ValueError(f"{pid!r} is not a built-in look")
-        d = json.loads((self.dir / f"{pid}.json").read_text(encoding="utf-8-sig"))
-        return self._apply_meta(pid, d, self._meta()) if isinstance(d, dict) else d
-
     def _meta(self) -> dict:
         try:
             m = json.loads((self.user / META).read_text(encoding="utf-8-sig"))
@@ -138,7 +131,9 @@ class PresetStore:
                         "favorite": bool(d.get("favorite")), "retired": d.get("retired") is True,
                         "mtime": f.stat().st_mtime,
                         # a built-in replaced by your own version (Colours -> Save as my version)
-                        "own_copy": self.split and f.parent == self.user and (self.dir / f.name).exists()})
+                        "own_copy": self.split and f.parent == self.user and (self.dir / f.name).exists(),
+                        # shipped with the app (a new look never takes its id: Save as new look checks)
+                        "builtin": self.split and (self.dir / f.name).exists()})
         self.broken = broken
         return sorted(out, key=lambda x: x["name"].lower())
 
@@ -607,13 +602,20 @@ class Controller:
         """Play -> Colours: while the house shows preset `pid`, swap in the edited copy without
         restarting it (snow piles and the like stay). Nothing else changes: it still reads as
         that preset, the schedule is not paused, and sending the original back undoes it.
-        False (and nothing done) when the house is showing something else."""
+        Inside a playlist the change holds until the playlist moves on; for an evolving look the
+        next variations grow from the edited one (its base). False (and nothing done) when the
+        house is showing something else."""
         scene = Scene.from_dict(d, self.user_palettes)          # a bad scene fails before any check
         with self.lock:
             p = self.playing or {}
-            if (not pid or p.get("kind") != "preset" or p.get("id") != pid or self.interrupt
-                    or self.evolve or self.playlist or self.map_state or self.diag_active):
+            kind = p.get("kind")
+            on = (p.get("id") == pid if kind in ("preset", "evolve")
+                  else p.get("item") == pid if kind == "playlist" else False)
+            if (not pid or not on or self.interrupt or self.map_state or self.diag_active
+                    or (kind == "evolve") != bool(self.evolve) or (kind == "playlist") != bool(self.playlist)):
                 return False
+            if self.evolve:
+                self.evolve["base"] = json.loads(json.dumps(d))
             self.scene_dict = scene.to_dict()
             self.engine.set_scene(scene, 0, continuous=True)
         return True

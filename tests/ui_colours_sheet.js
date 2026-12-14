@@ -19,8 +19,9 @@ const { chromium } = require('playwright');
   const url = process.argv[2], pid = process.argv[3], shots = process.argv[4] || '';
   const out = { errors: [], overflow: [], small: [], steps: [] };
   const browser = await chromium.launch();
+  let page;
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     page.on('pageerror', e => out.errors.push('pageerror: ' + e.message));
     page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) out.errors.push('console: ' + m.text()) });
     page.on('dialog', d => { out.errors.push('dialog: ' + d.message()); d.dismiss() });   // everything is in-page
@@ -152,6 +153,86 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => !document.querySelector('#csSheet.on'), null, { timeout: 5000 });
     out.steps.push('now playing');
 
+    // 5b. inside a playlist: Now playing -> Colours reaches the house, and says so
+    await page.evaluate(async id => {
+      await fetch('/api/playlists', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'},
+        body: JSON.stringify({playlists: {Evening: {items: [{preset: id, minutes: 30}, {preset: 'candy-cane', minutes: 30}], fade: 0}}})});
+      await fetch('/api/play', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body: JSON.stringify({playlist: 'Evening'})});
+    }, pid);
+    await page.waitForFunction(id => ST.playing && ST.playing.kind === 'playlist' && ST.playing.item === id, pid, { timeout: 6000 });
+    const P0 = await waitHex(v => v === A);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.click('#csNowBtn');
+    await page.waitForSelector('#csSheet.on', { timeout: 5000 });
+    out.plHelp = await page.textContent('#csBody .help');
+    out.plPreview = await page.$$eval('#csBody .csPv', e => e.length);
+    await page.waitForTimeout(600);
+    await shot('5b-playlist-sheet');
+    await page.click('#csBody .csSw >> nth=0');
+    await page.click('.csPre button:has-text("Green")');
+    out.plChanged = (await waitHex(v => v !== P0)) !== P0;
+    out.plPlaying = (await status()).playing;
+    await page.click('#csUse');
+    await page.click('#csCancel');
+    out.plRestored = (await waitHex(v => v === P0)) === P0;
+    await page.evaluate(async id => fetch('/api/play', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body: JSON.stringify({preset: id, fade: 0})}), pid);
+    await page.waitForFunction(id => ST.playing && ST.playing.kind === 'preset' && ST.playing.id === id, pid, { timeout: 6000 });
+    out.steps.push('playlist');
+
+    // 5c. labels: one colour of a list reads "Colour 1", two layers alike are told apart
+    await page.evaluate(() => coloursFor('paparazzi'));
+    await page.waitForSelector('#csSheet.on', { timeout: 5000 });
+    await page.waitForTimeout(300);
+    out.papLayers = await page.$$eval('#csBody .csH', els => els.map(e => e.textContent.trim()));
+    out.papSwatches = await page.$$eval('#csBody .csSw span', els => els.map(e => e.textContent.trim()));
+    await shot('5c-paparazzi-labels');
+    await page.click('#csBody [data-a=own]');
+    await page.waitForTimeout(200);
+    out.papOwn = await page.$$eval('#csBody .csSw span', els => els.map(e => e.textContent.trim()));
+    await shot('5d-paparazzi-one-by-one');
+    await page.click('#csCancel');
+    await page.waitForFunction(() => !document.querySelector('#csSheet.on'), null, { timeout: 5000 });
+    out.steps.push('labels');
+
+    // 5e. Save as new look twice: the second never quietly replaces the first
+    const askNew = async () => {
+      await card().scrollIntoViewIfNeeded();
+      await card().locator('.cscard').click();
+      await page.waitForSelector('#csSheet.on', { timeout: 5000 });
+      await page.click('#csBody .csSw >> nth=0');
+      await page.click('.csPre button:has-text("Purple")');
+      await page.click('#csUse');
+      await page.click('#csNew');
+      return page.inputValue('#csNm');
+    };
+    out.newName1 = await askNew();
+    out.newClash1 = await page.$eval('#csClash', e => !e.hidden);
+    await page.click('#csNmGo');
+    await page.waitForFunction(() => !document.querySelector('#csSheet.on'), null, { timeout: 5000 });
+    await page.waitForTimeout(500);
+    out.newName2 = await askNew();
+    out.newClash2 = await page.$eval('#csClash', e => !e.hidden);
+    await page.fill('#csNm', out.newName1);
+    out.clashText = await page.textContent('#csClash');
+    out.clashBtn = await page.textContent('#csNmGo');
+    await touch('#csSheet button', 'save as new');
+    await width('save as new');
+    await page.waitForTimeout(2600);           // the "Saved as" note from before has gone
+    await shot('9b-save-as-new-clash');
+    await page.click('#csNmGo');                   // one tap does not replace it
+    out.clashBtn2 = await page.textContent('#csNmGo');
+    out.sheetStillOpen = await page.$eval('#csSheet', e => e.classList.contains('on'));
+    await page.fill('#csNm', out.newName2);
+    out.clashGone = await page.$eval('#csClash', e => e.hidden);
+    await page.click('#csNmGo');
+    await page.waitForFunction(() => !document.querySelector('#csSheet.on'), null, { timeout: 5000 });
+    await page.waitForTimeout(500);
+    out.looks = await page.evaluate(() => PRESETS.filter(p => / \(my colours/.test(p.name)).map(p => [p.id, p.name]));
+    await page.evaluate(async id => fetch('/api/play', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body: JSON.stringify({preset: id, fade: 0})}), pid);
+    await page.waitForFunction(id => ST.playing && ST.playing.kind === 'preset' && ST.playing.id === id, pid, { timeout: 6000 });
+    await waitHex(v => v === A);
+    out.steps.push('save as new');
+
     // 6. Shows: the dimming sliders
     await page.click('#nav button[data-t="shows"]');
     await page.waitForTimeout(300);
@@ -196,8 +277,36 @@ const { chromium } = require('playwright');
     await page.locator('#dmTry').scrollIntoViewIfNeeded();
     await shot('6c-dimming-after-reload');
     out.steps.push('dimming');
+
+    // 7. a schedule saved elsewhere (0.33, 7 min; 180 min) is shown as it is and saved back unchanged
+    const keep = async dim => {
+      await page.evaluate(async dim => {
+        await fetch('/api/schedule', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body: JSON.stringify({schedule: {dim}})});
+      }, dim);
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForSelector('#presetGrid .pc', { state: 'attached', timeout: 10000 });
+      await page.waitForTimeout(400);
+      await page.click('#nav button[data-t="shows"]');
+      await page.click('#showSeg button[data-v="sched"]');
+      await page.waitForTimeout(300);
+      const shown = await page.evaluate(() => [$('dmLvlO').textContent, $('dmFadeO').textContent, $('dmHelp').textContent]);
+      await page.click('#schedCard button:has-text("Save schedule")');
+      await page.waitForTimeout(400);
+      return [shown, await page.evaluate(async () => (await (await fetch('/api/schedule')).json()).dim)];
+    };
+    [out.odd, out.oddSaved] = await keep({enabled: true, from: '22:30', level: 0.33, fade_min: 7});
+    await page.locator('#dmTry').scrollIntoViewIfNeeded();
+    await shot('6d-dimming-odd-values');
+    [out.long, out.longSaved] = await keep({enabled: true, from: '22:00', level: 0.5, fade_min: 180});
+    // moving a slider writes the slider's value
+    await page.$eval('#dmFade', el => { el.value = 45; el.dispatchEvent(new Event('input', { bubbles: true })) });
+    await page.click('#schedCard button:has-text("Save schedule")');
+    await page.waitForTimeout(400);
+    out.movedSaved = await page.evaluate(async () => (await (await fetch('/api/schedule')).json()).dim);
+    out.steps.push('kept');
   } catch (e) {
     out.errors.push('test: ' + e.message);
+    out.atFailure = await page.evaluate(() => ({playing: ST.playing, live: ST.live, sheet: !!document.querySelector('#csSheet.on')})).catch(() => null);
   } finally {
     await browser.close();
   }
