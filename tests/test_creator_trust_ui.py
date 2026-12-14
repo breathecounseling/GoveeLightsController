@@ -126,7 +126,7 @@ class HistoryAndPush(unittest.TestCase):
     HARNESS = """
 let draft = null, draftId = null, sel = 0, loadSeq = 0, savedSnap = null, ST = {live: false}, panel = 'source', PRESETS = [];
 const hist = {u: [], r: [], last: null}, posts = [], asked = [];
-const $ = () => ({}), renderEditor = () => {}, renderLayers = () => {}, staleBar = () => {}, undoUI = () => {}, nameUI = () => {};
+const $ = () => ({classList: {remove() {}, contains: () => false}}), renderEditor = () => {}, renderLayers = () => {}, staleBar = () => {}, undoUI = () => {}, nameUI = () => {};
 const tabTo = () => {}, openSheet = (t) => asked.push(t), closeSheet = () => {}, toast = () => {}, esc = s => s;
 const h = () => ({querySelector: () => ({})});
 let reply = 0; const post = (p, b) => { posts.push([Date.now(), JSON.parse(JSON.stringify(b.scene.layers[0]))]); return new Promise(z => setTimeout(() => z({ok: true}), reply)) };
@@ -136,7 +136,8 @@ function norm(){ draft.layers.forEach(L => { L.params ||= {}; L.mod ||= {}; L.fx
 let getReply = null; const get = async p => getReply;
 """
     NAMES = ("snap", "histEntry", "isDirty", "markSaved", "commit", "commitSoon", "resetHistory", "restore", "undo", "redo",
-             "PUSH_GAP", "push", "pumpPush", "changed", "askUnsaved", "blankScene", "loadDraft", "newScene", "editPreset")
+             "PUSH_GAP", "push", "pumpPush", "changed", "askUnsaved", "blankScene", "loadDraft", "newScene", "editPreset",
+             "goneIds", "housePlayingDraft", "forgetSaved")
 
     def run_js(self, body):
         from test_r3_web import APP, extract, run_node
@@ -166,6 +167,39 @@ draft.layers[0].opacity = 0.3;
 askUnsaved('q', () => went++);
 console.log(JSON.stringify([went, asked]))""")
         self.assertEqual(out, [1, ["Unsaved changes"]])
+
+    def test_undo_after_delete_does_not_bring_back_a_saved_preset_that_is_gone(self):
+        # Delete keeps the scene open, unsaved; Undo (or Redo) must not say "saved as del-me" again
+        out = self.run_js("""
+loadDraft({name:'Del me', layers:[blankLayer('solid')]}, 'del-me');
+draft.layers[0].opacity = 0.5; commit(); markSaved();                     // saved twice, two entries
+draft.layers[0].opacity = 0.4; commit();
+forgetSaved('del-me');                                                    // what Delete does
+const now = [draftId, isDirty()];
+undo(); const u1 = [draftId, isDirty()];
+undo(); const u2 = [draftId, isDirty()];
+redo(); redo(); const r = [draftId, isDirty()];
+console.log(JSON.stringify([now, u1, u2, r]))""")
+        self.assertEqual(out, [[None, True], [None, True], [None, True], [None, True]])
+
+    def test_the_house_playing_a_deleted_preset_still_counts_as_this_scene(self):
+        # after Delete the house still carries the old id; coming back to Create must not ask
+        out = self.run_js("""
+loadDraft({name:'Del me', layers:[blankLayer('solid')]}, 'del-me');
+draft.layers[0].opacity = 0.4; commit();
+forgetSaved('del-me');
+console.log(JSON.stringify([housePlayingDraft({kind:'scene', id:'del-me', name:'Del me'}),
+  housePlayingDraft({kind:'preset', id:'del-me', name:'Del me'}),
+  housePlayingDraft({kind:'preset', id:'icicles', name:'Icicles'})]))""")
+        self.assertEqual(out, [True, True, False])
+
+    def test_start_over_shows_the_blank_on_the_phone_too(self):
+        # phone only: the blank goes to the engine so the drawing matches the editor (the house is dark)
+        out = self.run_js("""
+loadDraft({name:'Mine', layers:[blankLayer('solid')]}, 'mine');
+ST.live = false; newScene();
+setTimeout(() => console.log(JSON.stringify([posts.length, draft.name])), 50)""")
+        self.assertEqual(out, [1, "New scene"])
 
     def test_push_sends_at_once_then_paced_one_at_a_time_and_always_the_last(self):
         out = self.run_js("""
@@ -198,7 +232,7 @@ class CreatorTrustInTheBrowser(unittest.TestCase):
         self.assertEqual(out["errors"], [], out)
         self.assertEqual(out["overflow"], [], out)
         self.assertEqual(out["small"], [], out)
-        self.assertEqual(out["steps"], ["drag", "tap", "guard", "stale", "mod", "random", "save", "builtin"], out)
+        self.assertEqual(out["steps"], ["drag", "tap", "guard", "stale", "mod", "random", "save", "builtin", "review"], out)
 
         # 1. live drag: >= 15 scene posts in a 2 s drag, >= 10 distinct house frames, the last
         #    post within 100 ms of release and carrying the final value
@@ -267,6 +301,25 @@ class CreatorTrustInTheBrowser(unittest.TestCase):
         self.assertTrue(b["restored"], b)
         self.assertEqual(b["draftIdAfterRestore"], "icicles", b)
         self.assertIn("Delete preset", b["mine"], b)
+
+        # 9. the review's cases
+        v = out["review"]
+        self.assertEqual(v["playingBefore"], "trust-solid", v)
+        # Edit on the now-playing card while it already plays your unsaved scene: straight to Create
+        self.assertEqual(v["editNowPlaying"], {"sheet": False, "id": "trust-solid", "name": "Trust solid",
+                                               "opacity": 0.5, "dirty": True, "tab": True}, v)
+        # the phone wakes on Create after the house moved on: no old scene back on the first nudge
+        self.assertEqual(v["wakeClean"], "icicles", v)
+        self.assertEqual(v["wakeNudgePlaying"], "icicles", v)
+        self.assertTrue(v["wakeDirtyBar"], v)
+        self.assertEqual(v["barButtons"], [["Edit Candy cane", True], ["Put my scene back on", False]], v)
+        self.assertEqual(v["backOn"], "trust-solid", v)
+        # every field on the Save sheet is a 44 px target
+        self.assertTrue(v["saveInputs"] and all(hh >= 44 for _, hh in v["saveInputs"]), v)
+        # Delete: open and unsaved; Undo doesn't bring back a "saved" preset that is gone
+        self.assertEqual((v["afterDelete"]["id"], v["afterDelete"]["dirty"]), (None, True), v)
+        self.assertEqual((v["afterDeleteUndo"]["id"], v["afterDeleteUndo"]["dirty"]), (None, True), v)
+        self.assertFalse(v["barAfterDelete"], v)
         print("\ncreator trust:", json.dumps({"drag": out["drag"], "tapMedianMs": out["tapMedianMs"], "taps": lat}),
               file=sys.stderr)
 

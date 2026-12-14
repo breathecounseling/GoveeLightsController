@@ -306,7 +306,7 @@ h2 .sp{flex:1}
 .banner{background:#3a2d0b;border:1px solid var(--warn);border-radius:12px;padding:10px;margin-bottom:12px;font-size:13.5px}
 /* the editor's questions: unsaved changes, Replace?, the house moved on (track A: trust) */
 .ask p{margin:0 0 6px;font-size:14.5px}.ask button{display:block;width:100%;min-height:48px;margin-top:8px}
-.svs .chip,.svs button{min-height:44px;min-width:44px}
+.svs .chip,.svs button,.svs input[type=text]{min-height:44px;min-width:44px}.svs input[type=range]{height:44px}
 #staleBar .row{margin-top:8px}#staleBar button{min-height:44px}
 .item{display:grid;grid-template-columns:1fr 64px auto auto;gap:6px;margin-bottom:6px;align-items:center}
 .rule{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--p2);border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:8px}
@@ -1512,6 +1512,11 @@ function restore(e, s){ loadSeq++; draft = JSON.parse(e.s); draftId = e.id; save
 // Undo shows the layer the undone change was on (or, back across a load, the layer you had picked then)
 function undo(){ commit(); if (!hist.u.length) return; const gone = hist.last, e = hist.u.pop(); hist.r.push(gone); restore(e, gone.id === e.id ? gone.sel : e.sel) }
 function redo(){ if (!hist.r.length) return; hist.u.push(hist.last); const e = hist.r.pop(); restore(e, e.sel) }
+/* A preset was deleted: no history entry may say "saved as it" any more (Undo after Delete
+   gives the scene back unsaved), and the house still carrying its old id is still this scene. */
+const goneIds = new Set();
+function forgetSaved(id){ goneIds.add(id); if (draftId === id){ draftId = null; savedSnap = null }
+  [hist.last, ...hist.u, ...hist.r].forEach(e => { if (e && e.id === id){ e.id = null; e.sv = null } }); nameUI() }
 function undoUI(){ $('undoB').disabled = !hist.u.length; $('redoB').disabled = !hist.r.length }
 /* Live push: the house follows the finger. The first change goes at once; while changes keep
    coming the newest goes every PUSH_GAP ms, one request at a time (a slow link never piles
@@ -1537,12 +1542,13 @@ function askUnsaved(question, go){
   el.querySelector('[data-a=keep]').onclick = closeSheet;
   el.querySelector('[data-a=discard]').onclick = () => { closeSheet(); go(); toast('Discarded. Undo ↶ brings it back.', 3000) };
   el.querySelector('[data-a=save]').onclick = () => saveSheet(go);
-  openSheet('Unsaved changes', el);
+  $('toast').classList.remove('show'); openSheet('Unsaved changes', el);
 }
 /* Is the house playing this editor's scene? (nothing playing counts as yes: nothing to catch up on) */
 function housePlayingDraft(p){
   if (!p || !draft) return true;
   if (draftId && (p.id === draftId || p.item === draftId)) return true;
+  if (!draftId && p.id && goneIds.has(p.id) && (p.name || '') === (draft.name || '')) return true;   // you deleted it; it's still this one
   return p.kind === 'scene' && (p.name || '') === (draft.name || '') && (p.id || null) === (draftId || null);
 }
 /* Coming back to Create after the house moved on (Play, a playlist, the schedule, another phone):
@@ -1556,6 +1562,10 @@ async function houseCheck(){
   if (!isDirty()) return fromHouse(r);
   staleBar(r);
 }
+/* The phone wakes (unlock, back to the browser) on Create: the house may have moved on meanwhile. */
+function wakeCheck(){ if (document.visibilityState === 'visible' && draft && $('s-create').classList.contains('on')) houseCheck() }
+document.addEventListener('visibilitychange', wakeCheck);
+window.addEventListener('pageshow', e => { if (e.persisted) wakeCheck() });
 function fromHouse(r){ const p = r.playing || {};
   // a preset id only when it is one (an evolve or a playlist is playing something made from it)
   loadDraft(r.scene, p.kind === 'preset' || (p.kind === 'scene' && p.id) ? p.id || null : null) }
@@ -1565,7 +1575,7 @@ function staleBar(r){
   if (!bar){ bar = h('<div id="staleBar" class="banner" role="status"></div>'); $('s-create').prepend(bar) }
   const nm = (r.playing && r.playing.name) || r.scene.name || 'something else';
   bar.innerHTML = `The house is now playing <b>${esc(nm)}</b>. You have unsaved changes to <b>${esc(draft.name || 'Untitled')}</b>.
-    <div class="row"><button class="grow" data-a="that">Edit ${esc(nm)}</button><button class="grow pri" data-a="mine">Keep my scene</button></div>`;
+    <div class="row"><button class="grow pri" data-a="that">Edit ${esc(nm)}</button><button class="grow" data-a="mine">Put my scene back on</button></div>`;
   bar.querySelector('[data-a=that]').onclick = () => fromHouse(r);
   bar.querySelector('[data-a=mine]').onclick = () => { staleBar(null); push() };   // the house goes back to what you're editing
   bar.style.display = '';
@@ -1583,7 +1593,8 @@ function loadDraft(d, id, s=0){
 }
 async function editCurrent(quiet){
   const seq = loadSeq, r = await get('scene');
-  if (quiet && seq !== loadSeq) return;                           // something else was opened meanwhile  if (!quiet && draft && housePlayingDraft(r.playing)) return tabTo('create', true);   // it's already here
+  if (quiet && seq !== loadSeq) return;                           // something else was opened meanwhile
+  if (!quiet && draft && housePlayingDraft(r.playing)) return tabTo('create', true);   // it's already here
   const go = () => { if (r.scene) fromHouse(r); else loadDraft(blankScene(), null);   // a blank is sent on the first edit, not on opening the tab
     if (!quiet) tabTo('create', true) };
   if (!quiet && draft) return askUnsaved(`Edit ${(r.playing && r.playing.name) || 'what is playing'} instead?`, go);
@@ -1598,8 +1609,9 @@ async function editPreset(id){
     const tx = (d.layers || []).findIndex(L => L.effect === 'peak_text'); if (tx >= 0) panel = 'source';
     loadDraft(d, id, Math.max(tx, 0)); push(); tabTo('create', true) });
 }
-/* Start over: a blank scene. It goes to the house only when the house is showing what you edit. */
-function newScene(){ return askUnsaved('Start over with a blank scene?', () => { loadDraft(blankScene(), null); if (ST && ST.live) push() }) }
+/* Start over: a blank scene. It is sent like any edit: on the phone's drawing, and on the house
+   only when the house is live (showing what you edit). */
+function newScene(){ return askUnsaved('Start over with a blank scene?', () => { loadDraft(blankScene(), null); push() }) }
 function norm(){ draft.layers.forEach(L => { L.params ||= {}; L.mod ||= {}; L.fx ||= []; L.fx.forEach(u => { u.params ||= {}; u.mod ||= {} }); if (L.enabled === undefined) L.enabled = true }) }
 function loadPicker(){
   const b = p => `<button data-id="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc((p.tags||[]).join(' · '))}</span></button>`, old = oldPresets();
@@ -1917,7 +1929,7 @@ function saveSheet(after){
       clearTimeout(b._arm); b._arm = 0; b.disabled = true; await act(); b.disabled = false } };
   const sd = el.querySelector('#sd'); if (sd) twice(sd, 'Tap again to delete it', async () => {
     const r = await post('preset/delete', {id:draftId}); if (!r) return;
-    const nm = draft.name; draftId = null; savedSnap = null; closeSheet();   // still open here, saved nowhere: unsaved
+    const nm = draft.name; forgetSaved(draftId); closeSheet();   // still open here, saved nowhere: unsaved (Undo too)
     renderEditor(); await loadPresets().catch(() => {});
     toast(`Deleted "${nm}". It stays open here until you leave it.`, 3000) });
   const rs = el.querySelector('#rs'); if (rs) twice(rs, 'Tap again to restore the original', async () => {
@@ -1925,7 +1937,7 @@ function saveSheet(after){
     const d = await get('preset?id='+encodeURIComponent(id)).catch(() => null); closeSheet();
     if (d){ loadDraft(d, id); push() }                     // your version goes on the undo list
     await loadPresets().catch(() => {}); toast(`Back to the original "${(d && d.name) || id}". Undo ↶ brings yours back to edit.`, 3000) });
-  openSheet(builtin ? 'Save' : 'Save preset', el);
+  $('toast').classList.remove('show'); openSheet(builtin ? 'Save' : 'Save preset', el);
 }
 
 // ------------------------------------------------------------- playlists

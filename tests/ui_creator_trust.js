@@ -292,6 +292,70 @@ const { chromium } = require('playwright');
       await page.evaluate(() => closeSheet());
       out.steps.push('builtin');
     }
+
+    // ---------------------------------------------------------------- 9. the review's cases
+    {
+      const v = out.review = {};
+      // Edit on the now-playing card when the house already plays your unsaved scene: no question
+      await openClean('trust-solid');
+      await nudge(0.5);
+      await page.waitForTimeout(500);
+      v.playingBefore = (await playing()).id;
+      await page.click('#nav button[data-t="play"]');
+      await page.waitForTimeout(200);
+      await page.locator('#s-play button', { hasText: /^Edit$/ }).first().click();
+      await page.waitForTimeout(500);
+      v.editNowPlaying = { sheet: await sheetOpen(), ...(await state()),
+        tab: await page.evaluate(() => $('s-create').classList.contains('on')) };
+      if (v.editNowPlaying.sheet) { await shot('review-edit-now-playing'); await page.evaluate(() => closeSheet()) }
+      // the phone wakes on Create after the house moved on: Create shows what plays now
+      await openClean('trust-solid');
+      await page.waitForTimeout(400);
+      await page.evaluate(async () => { await post('play', { preset: 'icicles' }) });
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await page.waitForFunction(() => draftId === 'icicles', null, { timeout: 5000 }).catch(() => {});
+      v.wakeClean = (await state()).id;
+      await page.evaluate(() => { panel = 'mix'; renderEditor() });
+      await nudge(0.6);
+      await page.waitForTimeout(500);
+      v.wakeNudgePlaying = (await playing()).id;
+      // ... and with unsaved changes the bar asks instead
+      await openClean('trust-solid');
+      await nudge(0.45);
+      await page.waitForTimeout(500);
+      await page.evaluate(async () => { await post('play', { preset: 'candy-cane' }) });
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      v.wakeDirtyBar = await page.waitForSelector('#staleBar', { state: 'visible', timeout: 5000 }).then(() => true).catch(() => false);
+      v.barButtons = await page.evaluate(() => [...document.querySelectorAll('#staleBar button')].map(b => [b.textContent.trim(), b.classList.contains('pri')]));
+      await shot('stale-bar-on-wake');
+      await tapText('Put my scene back on', '#staleBar');
+      await page.waitForTimeout(400);
+      v.backOn = (await playing()).id;
+      // Delete one of yours: it stays open unsaved, Undo doesn't make it "saved" again, no stale bar
+      await page.evaluate(async () => { await post('preset/save', { scene: { name: 'Del me', brightness: 1, layers: [{ effect: 'solid', params: { color: '#2266ff' }, opacity: 1 }] } }); await loadPresets() });
+      await openClean('del-me');
+      await nudge(0.7);
+      await page.waitForTimeout(400);
+      await page.evaluate(() => saveSheet());
+      await page.waitForTimeout(250);
+      v.saveInputs = await page.evaluate(() => [...document.querySelectorAll('#sheetBody input')].filter(i => i.offsetParent !== null)
+        .map(i => [i.id, Math.round(i.getBoundingClientRect().height)]));
+      await tapText('Delete preset');
+      await tapText('Tap again');
+      await page.waitForFunction(() => !draftId, null, { timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      v.afterDelete = await state();
+      await page.click('#undoB');
+      v.afterDeleteUndo = await state();
+      await page.click('#redoB');
+      await page.click('#nav button[data-t="play"]');
+      await page.waitForTimeout(200);
+      await page.click('#nav button[data-t="create"]');
+      await page.waitForTimeout(800);
+      v.barAfterDelete = await page.isVisible('#staleBar');
+      await shot('after-delete-back-to-create');
+      out.steps.push('review');
+    }
   } catch (e) {
     out.errors.push('flow: ' + e.message.split('\n')[0]);
   } finally {
