@@ -32,6 +32,7 @@ import random
 from .. import geometry as geo
 from ..color import BLACK, hash01, lerp, noise2
 from ..effects import Param, frame_effect
+from ..effects import Tone
 from ..sparkle import glint, glint_star
 from . import hexcanvas as hx
 
@@ -298,6 +299,7 @@ def _sn_env(x: float, length: float) -> float:
           help="share of shooting stars that streak diagonally down across the zigzag rows instead "
                "of along the roofline (when the target has a zigzag)"),
     Param("seed", "int", 3, "Seed", 0, 9999, 1, help="which bulbs are stars, and the shooting stars' paths"),
+    Tone("glint_color", "#ffffff", "Star blaze colour", "now and then a star blazes towards this colour and lingers"),
 ], "A calm deep-blue night over the house: sparse stars twinkle softly, each at its own pace, "
    "while the sky drifts slowly between blue and indigo. Every few seconds a shooting star "
    "streaks across the top of the house, over a gable apex and down the slope, with a bright "
@@ -326,6 +328,7 @@ def starry_night(t, ctx, P, st):
     # ---- stars
     cols = P["star_colors"] or [WHITE]
     nc = len(cols)
+    gw = P.get("glint_color", WHITE)
     depth, sp, slv = P["twinkle"], P["twinkle_speed"], P["star_level"]
     for i, (rate, ph, base, pick) in st["stars"].items():
         w = noise2(clock * rate * sp + ph, i * 1.618, seed + 11)
@@ -337,7 +340,7 @@ def starry_night(t, ctx, P, st):
         ci = 0 if pick < 0.6 or nc == 1 else 1 + int((pick - 0.6) / 0.4 * (nc - 1)) % (nc - 1)
         c = cols[ci]
         if hot and g > 0.05:
-            c = (c[0] + (1 - c[0]) * g, c[1] + (1 - c[1]) * g, c[2] + (1 - c[2]) * g)
+            c = (c[0] + (gw[0] - c[0]) * g, c[1] + (gw[1] - c[1]) * g, c[2] + (gw[2] - c[2]) * g)
         s = frame[i]
         k = 1.0 - min(1.0, b * 1.3)                                 # the star outshines the sky behind it
         frame[i] = (s[0] * k + c[0] * b, s[1] * k + c[1] * b, s[2] * k + c[2] * b)
@@ -649,6 +652,7 @@ def _gw_timeline(clock: float, P: dict, st: dict) -> tuple[str, float]:
     Param("unwrap_every", "number", 0, "Unwrap every (s)", 0, 900, 1,
           help="the ribbon unties, the zigzag bursts into sparkles, then it wraps itself again; 0 = never"),
     Param("seed", "int", 9, "Seed", 0, 9999, 1),
+    Tone("sparkle_color", "#ffffff", "Sparkle colour", "the brightest sparkles when it unwraps, and the shine on the bow's knot"),
 ], "The front of the house wrapped like a present: wrapping paper with subtle diagonal stripes "
    "or polka dots, a ribbon running down through the apex to the porch and a band across the "
    "zigzag, and a big shimmering bow on the gable apex. Starts by tying the ribbon (the bands "
@@ -663,6 +667,7 @@ def gift_wrap(t, ctx, P, st):
     g = _gw_geometry(L, idx)
     clock = ctx.clock
     seed = P["seed"]
+    spk = P.get("sparkle_color", WHITE)
     if P["palette"] in GW_PALETTES:
         paper, patc, rib, bowc = GW_PALETTES[P["palette"]]
     else:
@@ -739,7 +744,7 @@ def gift_wrap(t, ctx, P, st):
                 if since < 0.15:
                     e = max(e, 1.0 - since / 0.15)                    # the ring's bright front
                 pick = hash01(i, seed, 8)
-                sc = WHITE if pick < 0.35 else rib if pick < 0.7 else bowc if pick < 0.85 else patc
+                sc = spk if pick < 0.35 else rib if pick < 0.7 else bowc if pick < 0.85 else patc
                 c = (c[0] + sc[0] * e, c[1] + sc[1] * e, c[2] + sc[2] * e)
         frame[i] = c
 
@@ -768,7 +773,7 @@ def gift_wrap(t, ctx, P, st):
 
     # ---- bow
     bow, br = g["bow"], g["bow_r"]
-    knotc = lerp(bowc, WHITE, 0.45)
+    knotc = lerp(bowc, spk, 0.45)
     if bow_on > 0:
         rise = (age * 2.5 if phase == "unwrap" else 0.0)          # unwrapping: the bow lifts away
         for i, d in bow.items():
@@ -963,6 +968,8 @@ def _ad_order(nd: int, mode: str, seed: int) -> list[int]:
     Param("intro", "number", 6, "Opening intro (s)", 0, 30, 0.5,
           help="when the scene starts the doors open one by one up to today, then today's pops; 0 = no intro"),
     Param("seed", "int", 24, "Seed", 0, 9999, 1, help="door order when scattered, and the sparkle pattern"),
+    Tone("today_peak", "#fff2cc", "Today's door at its peak", "today's door glows towards this at the top of each pulse",
+         exact=TODAY_PEAK),
 ], "An advent calendar on the zigzag: 24 doors in rows like a real calendar. On day D of "
    "December the first D doors glow warm gold, today's pulses and sparkles, and the rest wait as "
    "dim warm placeholders; the outline frames it and the apex is its star. On the 24th everything "
@@ -1028,7 +1035,7 @@ def advent(t, ctx, P, st):
                 continue
             fl = math.exp(-pop / 0.35) if 0 <= pop < 3 else 0.0
             v = 0.35 + 0.65 * pulse                            # a deep, slow breath...
-            top = lerp(tc, TODAY_PEAK, _smooth((pulse - 0.6) / 0.4))   # ...glowing near white at its peak
+            top = lerp(tc, P.get("today_peak", TODAY_PEAK), _smooth((pulse - 0.6) / 0.4))   # ...glowing near white at its peak
             for i in door:
                 gl = glint(i, clock, 1.4 * spk, 0.02, 0.2, seed + 2, 2)[0] if spk > 0 else 0.0
                 c = (top[0] * v, top[1] * v, top[2] * v)

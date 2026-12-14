@@ -31,6 +31,7 @@ import math
 from ..audio import NO_BEAT, env, pulse
 from ..color import BLACK
 from ..effects import EFFECTS, Param, coord, frame_effect
+from ..effects import Tone
 from ..fx import fx
 from .occasions import field
 
@@ -175,10 +176,13 @@ def _mix(a, b, f):
           help="on: the house goes dark in a breakdown and every run hits white on the drop"),
     Param("phrase", "int", 32, "Drop every (beats)", 0, 128, 4,
           help="without music: a staged drop every so many beats (0: none)"),
+    Tone("flash_color", "#ffffff", "Flash colour",
+         "the leading row's burn, the apex on the beat, the downbeat flash and the hit on the drop"),
 ], "The gable zigzag as a bass meter: rows light from the bottom up on every kick, flash and change "
    "colour on the beat; a wave runs out along the roofline on each beat, the house flashes white on "
    "the downbeat, goes dark in a breakdown and hits white on the drop.", group=GROUP)
 def music_rows(t, ctx, P, st):
+    hot = P.get("flash_color", WHITE)
     dt = min(MAX_DT, max(0.0, ctx.dt))
     L = ctx.layout
     F = field(L, ctx.idx)
@@ -216,12 +220,12 @@ def music_rows(t, ctx, P, st):
         fill = max(0.0, min(1.0, lit - r))
         c = _mix(cur, top, r / max(1, n - 1) * 0.6)                                # a little gradient upwards
         if 0.0 < fill < 1.0 or (fill >= 1.0 and lit - r < 2.0):
-            c = _mix(c, WHITE, 0.35 * beat * fill)                                # the leading row burns white
+            c = _mix(c, hot, 0.35 * beat * fill)                                # the leading row burns white
         v = (fl + (1.0 - fl) * fill) * boost
         c = (c[0] * v, c[1] * v, c[2] * v)
         w = max(hit * 0.9, down * 0.6 * fill)
         if w > 0:
-            c = _mix(c, WHITE, w)
+            c = _mix(c, hot, w)
         if keep < 1.0:
             c = (c[0] * keep, c[1] * keep, c[2] * keep)
         for i in row:
@@ -256,12 +260,12 @@ def music_rows(t, ctx, P, st):
                          c[1] + (cur[1] + (1 - cur[1]) * 0.4 - c[1]) * e,
                          c[2] + (cur[2] + (1 - cur[2]) * 0.4 - c[2]) * e)
             if hw > 0:
-                c = _mix(c, WHITE, hw * 0.85)
+                c = _mix(c, hot, hw * 0.85)
             if keep < 1.0:
                 c = (c[0] * keep, c[1] * keep, c[2] * keep)
             frame[i] = c
         for i in F["apex"]:
-            frame[i] = _mix(frame[i], WHITE, max(beat, hit) * keep)
+            frame[i] = _mix(frame[i], hot, max(beat, hit) * keep)
     return frame
 
 
@@ -283,10 +287,12 @@ def music_rows(t, ctx, P, st):
           help="on: the house goes dark in a breakdown and every run hits white on the drop"),
     Param("phrase", "int", 32, "Drop every (beats)", 0, 128, 4,
           help="without music: a staged drop every so many beats (0: none)"),
+    Tone("flash_color", "#ffffff", "Flash colour", "the dots flash towards this on the beat, and every run hits it on the drop"),
 ], "Dots drift, then jump ahead on every beat and turn round every few beats; colours step on the beat, "
    "the whole house pulses with it and the brightness rides the loudness; dark in a breakdown, white on "
    "the drop.", group=GROUP)
 def beat_chase(t, ctx, P, st):
+    hot = P.get("flash_color", WHITE)
     dt = min(MAX_DT, max(0.0, ctx.dt))
     idle = P["idle"] == "tempo"
     m = pulse(ctx, P["decay"], idle, ctx.beats)
@@ -317,7 +323,7 @@ def beat_chase(t, ctx, P, st):
         bc = cols[cnt % len(cols)]
         bg = (bg[0] + (bc[0] - bg[0]) * pv, bg[1] + (bc[1] - bg[1]) * pv, bg[2] + (bc[2] - bg[2]) * pv)
     if hit > 0:
-        bg = _mix(bg, WHITE, hit * 0.9)
+        bg = _mix(bg, hot, hit * 0.9)
     if keep < 1.0:
         bg = (bg[0] * keep, bg[1] * keep, bg[2] * keep)
     frame = [BLACK] * ctx.layout.n
@@ -335,7 +341,7 @@ def beat_chase(t, ctx, P, st):
             frame[i] = bg
             continue
         c = cols[(best + cnt) % len(cols)]
-        c = _mix(c, WHITE, max(white, hit))
+        c = _mix(c, hot, max(white, hit))
         f = min(1.0, cov / min(1.0, w)) * bright
         c = _mix(bg, c, f)
         if keep < 1.0:

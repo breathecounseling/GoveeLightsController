@@ -67,6 +67,7 @@ from .. import geometry as geo
 from .. import livedata
 from ..color import BLACK, hash01, lerp
 from ..effects import Param, frame_effect
+from ..effects import Tone
 from . import dusk_depth as dd
 from . import hexcanvas as hx
 from . import night_sky as ns
@@ -240,6 +241,14 @@ _TINT = {
     "Thanksgiving": ((0.58, 0.34, 0.0), (1.0, 0.70, 0.15)),
     "Halloween": ((0.42, 0.0, 0.58), (1.0, 0.42, 0.0)),
 }
+PORCH, GARAGE, LINE, APEX = cct(2200), cct(2700), cct(3500), cct(4000)    # the gallery's whites
+GABLE, GLINT = _TINT["none"]
+
+
+def _hex(c) -> str:
+    return "#" + "".join(f"{round(v * 255):02x}" for v in c)
+
+
 BREATH = 0.08           # the zigzag breathes +-8%...
 BREATH_PERIOD = 45.0    # ...this slowly, so the look is never a frozen frame between glints
 SW_GAIN = 0.30          # the porch swell: +30% on the wash
@@ -266,7 +275,8 @@ def _sun(P) -> float | None:
 def _gallery_static(ctx, H, P, el) -> list:
     """The still frame. Cached under one key per target and params: a new sun step (0.5
     degrees) replaces the entry instead of adding one, so a night does not pile up frames."""
-    key = ("light_craft.gallery", _sig(ctx), P["wash"], P["line"], P["tint"])
+    tones = tuple(P.get(k) for k in ("porch_color", "garage_color", "line_color", "apex_color", "gable_color"))
+    key = ("light_craft.gallery", _sig(ctx), P["wash"], P["line"], P["tint"], tones)
     hit = ctx.cache.get(key)
     if hit is not None and hit[0] is ctx.layout and hit[1] == el:
         return hit[2]
@@ -274,11 +284,14 @@ def _gallery_static(ctx, H, P, el) -> list:
     frame = [BLACK] * len(px)
     wash, line = P["wash"], P["line"]
     field, _ = _TINT.get(P["tint"], _TINT["none"])
+    own = P["tint"] == "none" and P.get("gable_color", GABLE) is not GABLE    # a gable colour of the owner's
+    if own:
+        field = P["gable_color"]
     deep = 0.0
     if el is not None:
         wash *= 1.0 + 0.3 * _smooth((0.5 - el) / 6.0)        # after sunset the porch glows warmer
         deep = _smooth((-6.0 - el) / 12.0)                    # civil dusk -> astronomical night
-    warm, garage, neutral = cct(2200), cct(2700), cct(3500)
+    warm, garage, neutral = P.get("porch_color", PORCH), P.get("garage_color", GARAGE), P.get("line_color", LINE)
     for c in H["chains"]:
         if c is H["top"]:
             for i in c.order:
@@ -299,12 +312,12 @@ def _gallery_static(ctx, H, P, el) -> list:
         f = r / max(1, nz - 1)
         gain = (1.0 + 0.22 * f) * (1.0 - 0.14 * deep)
         col = _sc(field, gain)
-        if deep and P["tint"] == "none":
+        if deep and P["tint"] == "none" and not own:
             col = (0.0, 0.0, max(FLOOR, col[2]))
         for i in row:
             frame[i] = _floor(tuple(max(FLOOR, v) if v > 0 else 0.0 for v in col))
     for i in H["apex_cells"]:
-        frame[i] = _floor(_sc(cct(4000), 0.6))
+        frame[i] = _floor(_sc(P.get("apex_color", APEX), 0.6))
     for i in H["rest"]:
         frame[i] = _floor(_sc(neutral, line))
     ctx.cache[key] = (ctx.layout, el, frame)
@@ -497,6 +510,15 @@ def _glint_paint(frame, H, tr, age, gcol, base) -> None:
     Param("dusk_aware", "bool", False, "Follow the sun",
           help="warmer porch wash after sunset and a deeper blue zigzag through the night"),
     Param("seed", "int", 11, "Seed", 0, 9999, 1),
+    Tone("porch_color", _hex(PORCH), "Porch wash colour", "the lowest run washing the porch and garage walls (2200 K amber)",
+         exact=PORCH),
+    Tone("line_color", _hex(LINE), "Roofline colour", "the top roofline and the gable outline (neutral 3500 K)", exact=LINE),
+    Tone("garage_color", _hex(GARAGE), "Garage peak colour", "the peaks of the lowest run (2700 K)", exact=GARAGE),
+    Tone("apex_color", _hex(APEX), "Apex jewel colour", "the bulbs at the apex (4000 K)", exact=APEX),
+    Tone("gable_color", _hex(GABLE), "Gable colour (no tint)",
+         "the zigzag when Holiday tint is none; the default deepens to pure blue at night with Follow the sun",
+         exact=GABLE),
+    Tone("glint_color", _hex(GLINT), "Glint colour (no tint)", "the gold glint when Holiday tint is none", exact=GLINT),
 ], "Architectural lighting for every night: a warm amber wash on the porch and garage walls "
    "(every 4th downlight a touch brighter), a crisp neutral line along the roofline, a cobalt "
    "gable that breathes very slowly and a white jewel at the apex. About once a minute a gold "
@@ -523,6 +545,8 @@ def gallery(t, ctx, P, st):
         return base
     frame = list(base)
     gcol = _TINT.get(P["tint"], _TINT["none"])[1]
+    if P["tint"] == "none":
+        gcol = P.get("glint_color", gcol)
     for age, _ in live:
         _swell_paint(frame, tr, age, base)
         _glint_paint(frame, H, tr, age, gcol, base)
@@ -603,7 +627,8 @@ def _ring_delays(ctx, H) -> list:
 
 
 def _chime_base(ctx, H, P) -> list:
-    key = ("light_craft.chimes", _sig(ctx), P["base_level"])
+    amber, warm, bell = P.get("porch_color", AMBER), P.get("line_color", WARM_WHITE), P.get("bell_color", BELL_GOLD)
+    key = ("light_craft.chimes", _sig(ctx), P["base_level"], amber, warm, bell)
     hit = ctx.cache.get(key)
     if hit is not None and hit[0] is ctx.layout:
         return hit[1]
@@ -611,17 +636,17 @@ def _chime_base(ctx, H, P) -> list:
     bl = P["base_level"]
     frame = [BLACK] * len(px)
     for c in H["chains"]:
-        col = _sc(AMBER, 0.35 * bl) if c is H["low"] else _sc(WARM_WHITE, 0.45 * bl)
+        col = _sc(amber, 0.35 * bl) if c is H["low"] else _sc(warm, 0.45 * bl)
         for i in c.order:
             frame[i] = col
     for r, row in enumerate(H["zig"]):
-        col = _sc(WARM_WHITE, (ZIG_BASE[0] if r == 0 else ZIG_BASE[1]) * bl)
+        col = _sc(warm, (ZIG_BASE[0] if r == 0 else ZIG_BASE[1]) * bl)
         for i in row:
             frame[i] = col
     for i in H["apex_cells"]:
-        frame[i] = _sc(BELL_GOLD, 0.3 * bl)
+        frame[i] = _sc(bell, 0.3 * bl)
     for i in H["rest"]:
-        frame[i] = _sc(WARM_WHITE, 0.45 * bl)
+        frame[i] = _sc(warm, 0.45 * bl)
     ctx.cache[key] = (ctx.layout, frame)
     return frame
 
@@ -660,6 +685,11 @@ def chime_events(wall: float, quarters: bool = True, ticks: bool = False) -> lis
           help="ring three o'clock every 20 seconds, whatever the time, to see it"),
     Param("base_level", "number", 1.0, "Base brightness", 0.5, 1.5, 0.05),
     Param("seed", "int", 5, "Seed", 0, 9999, 1),
+    Tone("line_color", "#ff781e", "Roofline and gable colour", "the warm glow between chimes"),
+    Tone("porch_color", "#ff8000", "Porch colour", "the lowest run's amber glow", exact=AMBER),
+    Tone("bell_color", "#ffb833", "Bell colour", "the gold bell at the apex and the minute ticks", exact=BELL_GOLD),
+    Tone("ping_colors", ["#ffb82e", "#ffffff", "#ffb82e", "#ff7a00"], "Quarter ping colours",
+         "the quick pings at :15, :30 and :45, in turn", "colors", PING_COLS),
 ], "The house rings the hours. A warm roofline, porch and gable with a gold bell at the apex; "
    "at the top of each hour the apex flashes white once per hour struck (3 strikes at 3 "
    "o'clock, 3.5 s apart) and each ring spreads from the apex through the gable, down the "
@@ -695,7 +725,9 @@ def chimes(t, ctx, P, st):
     frame = list(base)
     cols = P["colors"]
     white = cols[0]
-    gold = cols[1] if len(cols) > 1 else BELL_GOLD
+    bell = P.get("bell_color", BELL_GOLD)
+    gold = cols[1] if len(cols) > 1 else bell
+    pings = P.get("ping_colors") or PING_COLS
     apex = H["apex_cells"] or ([min(H["idx"], key=lambda i: -L.pixels[i].y)] if H["idx"] else [])
     apex_set = set(apex)
     delays = _ring_delays(ctx, H)
@@ -708,7 +740,7 @@ def chimes(t, ctx, P, st):
         if kind in ("ping", "tick"):
             tau = PING_TAU if kind == "ping" else TICK_TAU
             v = math.exp(-age / tau) * min(1.0, age / 0.03 + 0.2) if age < tau * 5 else 0.0
-            pc = PING_COLS[k % 4] if kind == "ping" else BELL_GOLD
+            pc = pings[k % len(pings)] if kind == "ping" else bell
             for i in apex if v else ():
                 a = frame[i]
                 frame[i] = (a[0] + pc[0] * v, a[1] + pc[1] * v, a[2] + pc[2] * v)
@@ -1080,6 +1112,8 @@ def beam_angles(t: float, G: dict, P: dict) -> list[float]:
     Param("converge_every", "number", 12, "Meet at the apex every (s)", 0, 120, 1,
           help="all beams swing onto the apex, the gable flashes white, then they part; 0 = never"),
     Param("seed", "int", 8, "Seed", 0, 9999, 1),
+    Tone("foot_color", "#ff8c26", "Lamp glow colour", "the warm glow on the porch at the foot of each lamp", exact=FOOT_COL),
+    Tone("flash_color", "#ffffff", "Apex flash colour", "the Tip and the gable flash as the beams meet at the apex"),
 ], "Searchlights standing on the lawn sweep across the house in mirrored pairs and cross over "
    "the front gable; where two beams cross, the light turns gold. Once a swing the outer pair "
    "dips low and rakes along the porch and garage. The porch glows warm at the foot of each "
@@ -1094,6 +1128,7 @@ def searchlights(t, ctx, P, st):
     H = house(ctx)
     G = _beams_geo(ctx, H, P["beams"])
     base = P["base_color"]
+    foot, flash = P.get("foot_color", FOOT_COL), P.get("flash_color", WHITE)
     if H["top"] is not None:
         for i in H["top"].order:
             frame[i] = base
@@ -1105,7 +1140,7 @@ def searchlights(t, ctx, P, st):
             if v > 0:
                 i = order[j]
                 a = frame[i]
-                c = _sc(FOOT_COL, 0.55 * v)
+                c = _sc(foot, 0.55 * v)
                 frame[i] = (max(a[0], c[0]), max(a[1], c[1]), max(a[2], c[2]))
     angs = beam_angles(t, G, P)
     dirs = [(bm["ox"], bm["oy"], math.sin(a), math.cos(a)) for bm, a in zip(G["beams"], angs)]
@@ -1146,8 +1181,8 @@ def searchlights(t, ctx, P, st):
             env = _smooth(since / 0.15)
             for i in G["tip"]:
                 a = frame[i]
-                frame[i] = (max(a[0], env), max(a[1], env), max(a[2], env))
+                frame[i] = (max(a[0], flash[0] * env), max(a[1], flash[1] * env), max(a[2], flash[2] * env))
         elif since < 0.6:                              # two frames of the whole gable white
             for i in G["gable"]:
-                frame[i] = WHITE
+                frame[i] = flash
     return _clamp(frame, H["idx"])
