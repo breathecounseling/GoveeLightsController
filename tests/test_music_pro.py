@@ -874,6 +874,25 @@ class Endpoints(unittest.TestCase):
         ctl.play_preset("concert-whole-band", fade=0)
         self.assertTrue(self.call("music/settings")[1]["playing_map"])
 
+    def test_says_whether_the_look_follows_music(self):
+        """The Music card offers a look that follows music when a song or Listen starts and
+        nothing on the house would: status()["look_music"]."""
+        ctl = self.r.ctl
+        self.assertFalse(ctl.status()["look_music"])                       # nothing playing
+        ctl.play_preset("christmas-twinkle", fade=0)
+        self.assertFalse(ctl.status()["look_music"])
+        for pid in ("concert-whole-band", "spectrum-on-the-eaves", "dance-party-pro"):
+            ctl.play_preset(pid, fade=0)
+            self.assertTrue(ctl.status()["look_music"], pid)
+        twinkle = {"effect": "twinkle", "params": {"colors": ["#fff4e0"]}}
+        for layer, follows in (({**twinkle, "mod": {"density": {"source": "bass", "depth": 0.5}}}, True),
+                               ({**twinkle, "mod": {"density": {"source": "lfo", "rate": 0.1, "depth": 0.5}}}, False),
+                               ({**twinkle, "fx": [{"type": "beat", "params": {}}]}, True),
+                               ({**twinkle, "fx": [{"type": "beat", "params": {}, "enabled": False}]}, False),
+                               ({"effect": "spectrum", "params": {}, "enabled": False}, False)):
+            ctl.play_scene({"name": "t", "layers": [{"effect": "solid", "params": {"colors": ["#102030"]}}, layer]}, fade=0)
+            self.assertEqual(ctl.status()["look_music"], follows, layer)
+
     def test_tap_along_sets_the_offset(self):
         e = self.r.ctl.engine
         self.call("beat", {"level": 0.6, "bass": 0.7, "bpm": 120, "phase": 0.0})

@@ -64,7 +64,7 @@ const { chromium } = require('playwright');
     const t0 = Date.now();
     await page.waitForTimeout(9000);
     out.listening = await page.evaluate(() => ({ pressed: $('listenBtn').getAttribute('aria-pressed'), text: $('listenBtn').textContent, note: $('listenNote').textContent,
-      bpm: LS.bpm }));
+      bpm: LS.bpm, noLook: !$('musNoLook').hidden, lookMusic: ST.look_music }));
     out.beatWindow = (Date.now() - t0) / 1000;
     await width('listening'); await touch('#musCard button:not([hidden]), #musCard summary', 'listening');
     await shot('2-listening');
@@ -79,15 +79,23 @@ const { chromium } = require('playwright');
     await shot('3-studying');
     await page.waitForFunction(() => !$('songPlayer').hidden, null, { timeout: 60000 });
     await page.waitForFunction(() => $('songN').textContent !== '', null, { timeout: 10000 });   // the saved list reloads after the upload
-    out.ready = await page.evaluate(() => ({ name: $('songName').textContent, note: $('songNote').textContent, id: SONG.id, saved: $('songN').textContent }));
+    out.ready = await page.evaluate(() => ({ name: $('songName').textContent, note: $('songNote').textContent, id: SONG.id, saved: $('songN').textContent,
+      micNote: !$('listenNote').hidden, noLook: !$('musNoLook').hidden }));
     await width('song ready'); await touch('#musCard button:not([hidden]), #musCard summary', 'song ready');
     await shot('4-song-ready');
     out.steps.push('studied');
     const p0 = out.plays.length;
     await page.click('#songPlay');
     await page.waitForTimeout(2200);
-    out.playing = await page.evaluate(() => ({ btn: $('songPlay').textContent, time: $('songTime').textContent, t: $('songAudio').currentTime }));
+    out.playing = await page.evaluate(() => ({ btn: $('songPlay').textContent, time: $('songTime').textContent, t: $('songAudio').currentTime,
+      noLook: !$('musNoLook').hidden, micNote: !$('listenNote').hidden }));
+    await touch('#musCard button:not([hidden]), #musCard summary', 'song playing');
     await shot('5-song-playing');
+    // nothing on the house follows music: one tap puts on a look that does
+    await page.click('#musNoLook button');
+    await page.waitForFunction(() => ST && ST.look_music === true, null, { timeout: 5000 }).catch(() => {});
+    out.lookOn = await page.evaluate(() => ({ noLook: !$('musNoLook').hidden, lookMusic: ST.look_music, playing: ST.playing && ST.playing.id }));
+    await shot('5b-look-on');
     // ⏱ Lights early / late -> Tap along: 8 taps 0.1 s after the song's beats (the audio clock)
     await page.click('#musicRow button:nth-child(2)');
     await page.waitForSelector('#sheet.on #tapPad', { timeout: 5000 });

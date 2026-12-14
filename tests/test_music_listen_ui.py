@@ -163,6 +163,11 @@ class MusicInTheBrowser(unittest.TestCase):
 
         # --- playing: position updates, pause, seek
         self.assertEqual(out["playing"]["btn"], "⏸ Pause")
+        # nothing on the house followed music: the card offered a look that does, once a song played
+        self.assertEqual((out["listening"]["noLook"], out["listening"]["lookMusic"]), (True, False))
+        self.assertEqual((out["ready"]["micNote"], out["ready"]["noLook"]), (False, False))   # the mic's note is for Listen
+        self.assertEqual((out["playing"]["noLook"], out["playing"]["micNote"]), (True, False))
+        self.assertEqual(out["lookOn"], {"noLook": False, "lookMusic": True, "playing": "concert-whole-band"})
         self.assertGreater(out["playing"]["t"], 1.5)
         posts = [p for p in out["playPosts"] if not p.get("stop")]
         self.assertTrue(all(p["id"] == sid and p["rate"] == 1 for p in posts))

@@ -753,6 +753,25 @@ class Controller:
                 return True
         return False
 
+    def _look_hears_music(self) -> bool:
+        """Does anything in the look playing follow the music: a Music effect, the Beat &
+        loudness extra, or a setting that moves with the music? (The Music card offers a
+        look that does when a song or Listen starts and nothing would.)"""
+        from . import effects, modulation
+
+        def moves(mods) -> bool:
+            return any(isinstance(m, dict) and m.get("source", "lfo") in modulation.MUSIC for m in (mods or {}).values())
+        for L in (self.scene_dict or {}).get("layers", []):
+            if L.get("enabled", True) is False:
+                continue
+            ef = effects.EFFECTS.get(L.get("effect", ""))
+            if ef is not None and ef.group == "Music" or moves(L.get("mod")):
+                return True
+            if any(x.get("enabled", True) is not False and (x.get("type") == "beat" or moves(x.get("mod")))
+                   for x in L.get("fx") or [] if isinstance(x, dict)):
+                return True
+        return False
+
     def music_live(self) -> dict:
         """What each part of the house is hearing now (the Music map's meters), and the
         eight bands: from the music when there is some, else nothing (all 0)."""
@@ -3052,6 +3071,7 @@ class Controller:
             "visitor_queue": len(self.vqueue),
             "remote_url": self.cfg.data.get("server", {}).get("remote_url", ""),
             "music": round((e.audio.snapshot(e.wall()) or {}).get("presence", 0.0), 2),
+            "look_music": self._look_hears_music(),
             "health": {self.cfg.devices.get(m, {}).get("name", m): {
                 "ok": h["miss"] == 0, "reasserts_15min": len([t for t in h["reasserts"] if time.time() - t < 900]),
                 "paused": h["paused"]} for m, h in health.items()},

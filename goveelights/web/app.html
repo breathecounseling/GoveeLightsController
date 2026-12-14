@@ -328,6 +328,7 @@ h2 .sp{flex:1}
 #pcBtn.on.hit{background:#7c3aed}
 .mus button.sm,.mus summary{min-height:44px}
 .mus [hidden]{display:none!important}
+#musNoLook{margin:4px 0 2px}#musNoLook p{margin:0 0 6px}#musNoLook button{min-height:44px;width:100%}
 .mrow{flex-wrap:wrap;gap:8px;margin-top:2px}
 .mrow #songSeek{flex:1;min-width:120px;height:44px}
 .mrow #songTime{font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -660,6 +661,7 @@ body.hvon{overflow:hidden}
       <div class="row mrow"><button class="sm" id="songPlay" onclick="songPlayPause()">▶ Play</button><input type="range" id="songSeek" min="0" max="1" step="0.1" value="0" aria-label="Where in the song"><output id="songTime">0:00 / 0:00</output></div>
     </div>
     <audio id="songAudio" preload="auto" hidden></audio>
+    <div id="musNoLook" hidden><p class="help">Nothing on the house follows music yet: the look playing ignores it.</p><button class="pri wide" onclick="musNoLookPlay()">▶ Concert: whole band</button></div>
     <p class="help" id="songNote" aria-live="polite">🎵 Play a song is the most exact: the song is studied once (10–20 seconds), then plays here and the lights know every beat before it comes.</p>
     <div class="grp mstep">2 · Pick a look</div>
     <div class="mlooks" id="musLooks" role="group" aria-label="Looks that follow the music"></div>
@@ -1520,7 +1522,7 @@ function listenSupport(src){
 }
 /* "Listen to this PC" is for desktop browsers: phones can't share their own sound. */
 function pcListenable(){ return !listenSupport('pc') && !!(window.matchMedia && matchMedia('(pointer: fine)').matches) && !/iPhone|iPad|Android/i.test(navigator.userAgent) }
-function listenNote(html){ const n = $('listenNote'); html = html || 'Lights follow the music this phone hears'; if (n._h !== html) n.innerHTML = n._h = html }
+function listenNote(html){ const n = $('listenNote'); html = html || 'Lights follow the music this phone hears'; if (n._h !== html) n.innerHTML = n._h = html; musNoLookUI() }
 function listenExplain(why){
   const r = ST.remote_url;
   if (why === 'insecure') listenNote(`The mic only works on a secure page: open ${r ? `<a href="${esc(r)}">${esc(r)}</a>` : 'your https address (REMOTE.md)'} or localhost on the PC.`);
@@ -1534,6 +1536,7 @@ function listenUI(){
   const p = $('pcBtn'), pon = !!LS.on && LS.src === 'pc';
   p.hidden = !pcListenable(); p.classList.toggle('on', pon); p.setAttribute('aria-pressed', pon ? 'true' : 'false');
   p.textContent = pon ? '🖥 Listening to this PC' : '🖥 Listen to this PC';
+  musNoLookUI();
 }
 /* Keep the screen on while listening: the phone's auto-lock hides the page, which stops
    listening. Without the Wake Lock API the note asks to keep the screen on instead. */
@@ -1798,7 +1801,7 @@ async function songForget(s){
     const r = await fetch('/api/song?id=' + encodeURIComponent(s.id), {method: 'DELETE', headers: {'X-Requested-With': 'lights'}});
     if (!r.ok) throw 0;
     const k = songKnown(); for (const x of Object.keys(k)) if (k[x].id === s.id) delete k[x]; store.set('songsKnown', JSON.stringify(k));
-    if (SONG.id === s.id){ songStopPosting(); SONG.id = null; $('songPlayer').hidden = true; $('songAudio').pause() }
+    if (SONG.id === s.id){ songStopPosting(); SONG.id = null; $('songPlayer').hidden = true; $('songAudio').pause(); musNoLookUI() }
   } catch (e) { toast('Couldn’t forget that song.') }
   songLoadList();
 }
@@ -1812,7 +1815,7 @@ async function songPick(file){
   songStopPosting(); a.pause();
   if (SONG.url) URL.revokeObjectURL(SONG.url);
   SONG.url = URL.createObjectURL(file); a.src = SONG.url;
-  SONG.name = songTitle(file.name); SONG.id = null; SONG.beats = null; $('songPlayer').hidden = true; songNote('');
+  SONG.name = songTitle(file.name); SONG.id = null; SONG.beats = null; $('songPlayer').hidden = true; songNote(''); musNoLookUI();
   const key = songKey(file), known = songKnown()[key];
   if (known && !SONG.list.some(s => s.id === known.id)) await songLoadList();
   if (known && SONG.list.some(s => s.id === known.id)){ SONG.id = known.id; SONG.beats = known.beats || null; return songReady() }
@@ -1844,7 +1847,7 @@ async function songPick(file){
   } finally { SONG.busy = false; $('songPick').disabled = false; songProg(null); $('songFile').value = '' }
 }
 function songReady(){
-  $('songPlayer').hidden = false; $('songName').textContent = SONG.name;
+  $('songPlayer').hidden = false; musNoLookUI(); $('songName').textContent = SONG.name;
   const s = SONG.studied; SONG.studied = null;
   SONG.note = null;
   songNote((s ? `Studied in ${s.secs < 1 ? 'under a second' : s.secs.toFixed(0) + ' s'}${s.bpm ? ` · ${Math.round(s.bpm)} BPM` : ''} · ${s.sections} part${s.sections === 1 ? '' : 's'}${s.drops ? ` · ${s.drops} drop${s.drops === 1 ? '' : 's'}` : ''}. ` : '')
@@ -1896,15 +1899,15 @@ function songPauseCheck(){
   songNote('⏸ Paused for a minute, so the house went back to its look. Press Play and the lights follow the song again.');
 }
 function songResumed(){ SONG.pausedAt = 0; if (SONG.note != null){ songNote(SONG.note); SONG.note = null } }
-function songStopPosting(){ const was = !!SONG.timer; clearInterval(SONG.timer); SONG.timer = null; SONG.playing = false; if (was) songPost(true); songWakeOff() }
+function songStopPosting(){ const was = !!SONG.timer; clearInterval(SONG.timer); SONG.timer = null; SONG.playing = false; if (was) songPost(true); songWakeOff(); musNoLookUI() }
 function songWakeOff(){ if (SONG.wake){ SONG.wake.release().catch(() => {}); SONG.wake = null } }
 function songWire(){
   const a = $('songAudio'), sk = $('songSeek');
   $('songFile').addEventListener('change', e => songPick(e.target.files && e.target.files[0]));
   // 'playing', not 'play': the sound really starts then (the audio clock stands still until it does)
-  a.addEventListener('playing', async () => { SONG.playing = true; songResumed(); songPostMoving(); songEvery(250); songTimeUI();
+  a.addEventListener('playing', async () => { SONG.playing = true; songResumed(); musNoLookUI(); songPostMoving(); songEvery(250); songTimeUI();
     if (navigator.wakeLock && navigator.wakeLock.request) try { SONG.wake = await navigator.wakeLock.request('screen') } catch (e) {} });
-  a.addEventListener('pause', () => { if (a.ended) return; SONG.playing = false; songPost(); songEvery(1000); songPaused(); songWakeOff(); songTimeUI() });
+  a.addEventListener('pause', () => { if (a.ended) return; SONG.playing = false; musNoLookUI(); songPost(); songEvery(1000); songPaused(); songWakeOff(); songTimeUI() });
   a.addEventListener('ended', () => { songStopPosting(); songResumed(); songTimeUI() });
   a.addEventListener('seeked', () => { if (a.paused){ if (SONG.timer) songPost() } else songPostMoving(); songTimeUI() });
   a.addEventListener('ratechange', songPost);
@@ -1917,10 +1920,19 @@ function songWire(){
   $('songSaved').addEventListener('toggle', () => { if ($('songSaved').open) songLoadList() });   // asked for when opened, not with the page
   musLooksUI();
 }
+/* A song or Listen started and nothing in the look playing follows the music: one tap puts
+   on a look that does. The microphone's note is for Listen: hidden while a song is loaded. */
+function musNoLookUI(){
+  const box = $('musNoLook'); if (!box) return;
+  box.hidden = !((SONG.playing || LS.on) && ST && ST.look_music === false);
+  const n = $('listenNote'); n.hidden = !!SONG.id && !LS.on && !LS.starting && (!n._h || n._h === 'Lights follow the music this phone hears');
+}
+async function musNoLookPlay(){ $('musNoLook').hidden = true; await playPreset('concert-whole-band') }
 /* 2 · Pick a look: the looks made for the music (Concert presets); the one playing is lit. */
 const MUS_LOOKS = [['concert-whole-band', 'Concert: whole band'], ['concert-bass-drop', 'Concert: bass drop'], ['concert-vocals-out-front', 'Concert: vocals out front'],
   ['concert-strings-and-sparkle', 'Concert: strings and sparkle'], ['spectrum-on-the-eaves', 'Spectrum on the eaves'], ['dance-party-pro', 'Dance party pro']];
 function musLooksUI(){
+  musNoLookUI();
   const box = $('musLooks'); if (!box) return;
   if (!box.childElementCount) for (const [id, name] of MUS_LOOKS){
     const b = h(`<button data-look="${esc(id)}" aria-pressed="false">${esc(name)}</button>`);
