@@ -293,8 +293,8 @@ little moving previews are now drawn in a separate helper process (`python -m
 goveelights.thumbs`, started the first time a preview is needed, at a lower priority, and
 stopped when the app stops or after 10 minutes unused), on another processor core, so the
 house keeps its 20 frames a second while you browse. Only the previews you can see are
-drawn; closing the list stops the rest. If the helper can't start, the app draws them
-itself in the gaps between the house's frames (slower previews, the house still first).
+drawn; closing the list stops the rest. If the helper can't start or stops, the app draws
+them itself in the gaps between the house's frames (slower previews, the house still first).
 
 **Effects stutter.** Lower the frame rate (More → Output; 20 fps is a good default) and
 keep the computer on a wired or strong Wi-Fi connection. More → **Output health** says

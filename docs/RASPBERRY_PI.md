@@ -281,14 +281,16 @@ python3 tools/bench.py --effects                         # every effect alone, t
 python3 tools/bench.py --scene user_presets/my-look.json # a look you saved in Create
 ```
 
-Create also says how heavy the look you are building is (the editor gets `cost_ms`, the
-time one frame of it takes, next to `budget_ms`, the 50 ms a frame has at 20 fps).
+Create will also say how heavy the look you are building is (once the editing screen shows
+it): how many milliseconds one frame of it takes, next to the 50 ms a frame has at 20 fps.
 
 If a frame ever takes longer than the computer has (a very heavy show, an old Pi), the
 app doesn't stutter: it steps down to 15 frames a second, then 12, and goes back up to
 20 when it can. It counts only the time the computer spends drawing the look (CPU time),
 not time spent waiting while the app answers the phone, so opening the effect list never
-slows the house down. The look and the timing of a show stay the same; only the in-between
+slows the house down. But if frames keep going out late anyway (three in three seconds:
+another program has the computer busy, or a one-core Pi is drawing previews too), it counts
+the full time again and steps down as before. The look and the timing of a show stay the same; only the in-between
 frames get fewer. A banner on the Play page says when it's doing this, and More → Output
 shows the frame times and has a switch to turn it off.
 
