@@ -440,6 +440,26 @@ phone; the app is designed phone-first.
       such as *Glow: Amount*, drifts on its own:
       gentle wave, rise and fall, ramp, pulse, flicker or steps, once every so many seconds
       or with the tempo, by "how much"; or it follows the music's loudness, bass or beat).
+  * **When it plays** (each layer, Dec 2026): a layer can **start** later (5 s, 10 s,
+    30 s…, or **when another layer arrives**: a Path when its light gets to the end of its
+    route, any other layer once it has come in), **come in over** a few seconds, **stay** for a
+    while or for good, and **go out over** a few seconds. **Exact times** has sliders;
+    **▶ Watch from the start** plays the look's timeline from 0 on the house (other edits
+    keep it running where it is); **Always on** clears it. **The whole look repeats** every
+    30 s, 1, 2 or 5 minutes: every layer's times start again, like a loop. The **Timeline**
+    strip above the layers shows when each one plays (a faded edge is a fade); drag a bar,
+    or use the arrow keys, to move its start; the yellow line is where the house is now.
+    Times are real seconds, not sped up or slowed by the look's speed.
+  * **How strong** can move by itself too (∿ next to it): with the beat, the bass, a slow
+    wave… so a layer pulses in and out.
+  * **Path** (in *Along the lights*): tap the parts of the house in the order the light
+    should go (the same part again for more of the house there; **Take off the last**,
+    **Start again**, or **Add from the list**). It travels the route in **Time to get there**,
+    then flashes the last part or fills the route, and can go again after a pause.
+  * **Music** card (under Quick changes): **🎤 Listen** (the phone's microphone, as on Play),
+    **♪ Pretend music** (a made-up 120 bpm song, for trying beat and bass settings with no
+    music; it stops after 10 minutes or when the phone starts listening), and a three-bar
+    meter (loudness, bass, beat) of what the lights hear.
   * **The big house view** (tap the preview, or ⤢ See it big): the house full screen
     (turn the phone sideways for more room), pinch with two fingers to zoom and drag with two
     fingers to move around (in every mode), or **Zoom on the Peak**, and a tap does what you
@@ -602,7 +622,10 @@ Every feature has test buttons so you don't have to wait for snow or a touchdown
 
 **Shows** (Shows → Shows): cue lists of presets with transitions: cut, crossfade, wipe
 across the house (either way), rise up the gable, iris from the apex, flash, and fade through
-black. A show takes over and then hands back to whatever was playing (or loops).
+black. A show takes over and then hands back to whatever was playing (or loops). A cue can
+**play on** one part of the house only (the rest keeps what was on, and parts add up: a Peak cue
+then a Porch cue leaves both), and **▶ From here** plays a show from that cue (built-in shows
+too).
 **Showtimes** run a show automatically, e.g. every hour 5–10 pm on chosen days, while the
 lights are on.
 
@@ -1097,6 +1120,16 @@ Ctrl+C stops playback and hands the lights back to the Govee app.
   an effect works bottom to top across the zigzag (fills, rising fire).
 * **Scenes/presets** (`presets/*.json`) stack layers with blend modes `normal`, `add`,
   `multiply`, `screen`, `lighten` and `mask`, plus `opacity` and `target` (a run or zone name; see *Presets on your house*).
+  Optional, and left out when unused (older files read and save byte for byte as before):
+  a layer's `life` `{start_s, fade_in_s, hold_s, fade_out_s, after}` (seconds on the scene's
+  timeline, which starts at its first frame; `after: k` counts `start_s` from layer k's
+  arrival: a `path` layer's `travel_s`, any other layer's `fade_in_s`), the scene's
+  `length_s` (the timeline loops), and `mod._opacity` (an LFO or music source on `opacity`).
+  A scene is checked once when it is read or saved: wrong types, unknown modulation
+  shapes/sources, out-of-range values or `after` loops are refused with a plain message
+  (HTTP 400 from the app), opacity and brightness are clamped to 0..1, so nothing fails
+  frame by frame later. Show cues take `"only": "<part>"`; `POST /api/show/play` takes
+  `"from": <cue index>`.
 * **Output** is behind `Output.send_frame(run_id, pixels)` (`goveelights/output.py`), so a
   WLED output can replace the Govee razer one without touching effects. Unchanged frames
   are resent once a second, so the lights recover if a UDP packet is lost.
