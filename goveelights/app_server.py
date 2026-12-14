@@ -498,6 +498,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 return self._file("vendor/qrcode.js", "text/javascript")
             if path == "/static/music.js":            # Play: listening and song analysis (also the AudioWorklet tap)
                 return self._file("music.js", "text/javascript")
+            if path == "/static/station.js":          # Play -> Radio station: its sheet, and sending songs' sound
+                return self._file("station.js", "text/javascript")
             if path == "/login":
                 return self._file("login.html", "text/html; charset=utf-8")
             if path == "/api/auth":

@@ -38,6 +38,11 @@ const fs = require('fs');
   const uploads = {};
   async function station(route){
     const r = route.request(), u = new URL(r.url()), m = r.method();
+    if (u.pathname === '/api/status'){                // the contract: status carries station {on_air, now, next}
+      const res = await route.fetch(), j = await res.json(), v = view();
+      j.station = { on_air: v.on_air, now: v.now, next: v.next };
+      return json(route, j);
+    }
     if (u.pathname === '/api/songs'){
       const res = await route.fetch(), j = await res.json();
       for (const s of j.songs || []){ SONGS[s.id] = { name: s.name, duration: s.duration }; if (AUDIO[s.id]) s.audio = true }
@@ -78,7 +83,7 @@ const fs = require('fs');
     page.on('console', m => { if (m.type() === 'error' && !/favicon|status of 500/.test(m.text())) out.errors.push('console: ' + m.text()) });
     let accept = true;
     page.on('dialog', d => { out.dialogs.push(d.message()); accept ? d.accept() : d.dismiss() });
-    await page.route(/\/api\/(station(\/cmd)?|songs|song\/audio)(\?.*)?$/, station);
+    await page.route(/\/api\/(station(\/cmd)?|songs|song\/audio|status)(\?.*)?$/, station);
     const width = async (p, where) => {
       const w = await p.evaluate(() => [document.documentElement.scrollWidth, document.body.scrollWidth, innerWidth]);
       if (w[0] > w[2] || w[1] > w[2]) out.overflow.push(`${where}: ${w.join('/')}`);
@@ -252,7 +257,7 @@ const fs = require('fs');
     const mp = await context.newPage();
     mp.on('pageerror', e => out.errors.push('mic pageerror: ' + e.message));
     mp.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) out.errors.push('mic console: ' + m.text()) });
-    await mp.route(/\/api\/(station(\/cmd)?|songs|song\/audio)(\?.*)?$/, station);
+    await mp.route(/\/api\/(station(\/cmd)?|songs|song\/audio|status)(\?.*)?$/, station);
     await mp.addInitScript(() => {
       const fake = [['default', 'audioinput', 'Default'], ['mic-usb', 'audioinput', 'Microphone (USB)'], ['line-in', 'audioinput', 'Line In (Realtek Audio)'], ['spk', 'audiooutput', 'Speakers']]
         .map(([deviceId, kind, label]) => ({ deviceId, kind, label, groupId: 'g-' + deviceId, toJSON(){ return { deviceId, kind, label } } }));

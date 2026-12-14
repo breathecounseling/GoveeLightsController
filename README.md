@@ -711,7 +711,10 @@ chords, hi-hats):
   with `POST /api/station/cmd {cmd: play|pause|stop|next|prev|play_id, id}`. `/api/status`'s
   `station {on_air, now, next}` (every 2 s) moves the card along; the whole state is fetched
   when that changes and every second while the sheet is open; between fetches the position
-  runs on the phone's clock. The status line is worked out on the page (on air / paused /
+  runs on the phone's clock. The station's page code is `web/station.js` (`/static/station.js`,
+  ~7 kB gzipped), loaded only once `/api/status` has a `station` part — a lights computer
+  without one shows "doesn't have the radio station yet", asks nothing of `/api/station` and
+  sends no sound — or when a song's sound is sent. The status line is worked out on the page (on air / paused /
   off air until the next window — sunset from the schedule's location, by the same formula
   as `schedule.sun_times` — / stopped inside the window / no songs / `player.error`).
 * **Yard sign.** `printSign()` adds "Tune to <frequency> FM" and the on-air hours once the
