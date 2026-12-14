@@ -445,20 +445,25 @@ phone; the app is designed phone-first.
     route, any other layer once it has come in), **come in over** a few seconds, **stay** for a
     while or for good, and **go out over** a few seconds. **Exact times** has sliders;
     **▶ Watch from the start** plays the look's timeline from 0 on the house (other edits
-    keep it running where it is); **Always on** clears it. **The whole look repeats** every
-    30 s, 1, 2 or 5 minutes: every layer's times start again, like a loop. The **Timeline**
-    strip above the layers shows when each one plays (a faded edge is a fade); drag a bar,
-    or use the arrow keys, to move its start; the yellow line is where the house is now.
+    keep it running where it is; opening a saved look starts it from 0 too); **Always on**
+    clears it. **The whole look repeats** every 30 s, 1, 2 or 5 minutes: every layer's times
+    start again, like a loop (a layer that would start after the repeat says it never shows).
+    The **Timeline** strip above the layers shows when each one plays (a faded edge is a
+    fade; each row names the layer's effect, number and part); drag a bar, or use the arrow
+    keys, to move its start; swiping up or down on it still scrolls the page; the yellow line
+    is where the house is now.
     Times are real seconds, not sped up or slowed by the look's speed.
   * **How strong** can move by itself too (∿ next to it): with the beat, the bass, a slow
     wave… so a layer pulses in and out.
   * **Path** (in *Along the lights*): tap the parts of the house in the order the light
     should go (the same part again for more of the house there; **Take off the last**,
     **Start again**, or **Add from the list**). It travels the route in **Time to get there**,
-    then flashes the last part or fills the route, and can go again after a pause.
+    then flashes the last part or fills the route, and can go again after a pause (never
+    shorter than the flash or fill, so it always shows).
   * **Music** card (under Quick changes): **🎤 Listen** (the phone's microphone, as on Play),
     **♪ Pretend music** (a made-up 120 bpm song, for trying beat and bass settings with no
-    music; it stops after 10 minutes or when the phone starts listening), and a three-bar
+    music; it stops after 10 minutes or when the phone starts listening, and your own tempo
+    comes back when it stops), and a three-bar
     meter (loudness, bass, beat) of what the lights hear.
   * **The big house view** (tap the preview, or ⤢ See it big): the house full screen
     (turn the phone sideways for more room), pinch with two fingers to zoom and drag with two
@@ -623,9 +628,10 @@ Every feature has test buttons so you don't have to wait for snow or a touchdown
 **Shows** (Shows → Shows): cue lists of presets with transitions: cut, crossfade, wipe
 across the house (either way), rise up the gable, iris from the apex, flash, and fade through
 black. A show takes over and then hands back to whatever was playing (or loops). A cue can
-**play on** one part of the house only (the rest keeps what was on, and parts add up: a Peak cue
-then a Porch cue leaves both), and **▶ From here** plays a show from that cue (built-in shows
-too).
+**play on** one part of the house only (the rest keeps what was on, at its own speed, and parts
+add up: a Peak cue then a Porch cue leaves both; a second cue on the same part fades from the
+first; after a celebration pauses the show, it comes back the same way), and **▶ From here**
+plays a show from that cue (built-in shows too).
 **Showtimes** run a show automatically, e.g. every hour 5–10 pm on chosen days, while the
 lights are on.
 

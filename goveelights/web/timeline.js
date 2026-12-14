@@ -24,14 +24,19 @@ const css = `
 #tlStrip .tlhead b{font-size:14px}#tlStrip .tlhead .dim{font-size:12px;flex:1}
 .tlrows{position:relative}
 .tlrow{display:flex;align-items:center;gap:8px;min-height:44px}
-.tlrow .tln{flex:none;width:74px;font-size:12px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tlrow.sel .tln{color:var(--text);font-weight:600}
-.tltrack{position:relative;flex:1;height:44px;background:var(--p2);border-radius:8px;touch-action:none}
+.tlrow .tln{flex:none;width:74px;font-size:12px;color:var(--dim);line-height:1.25}
+.tlrow .tln b,.tlrow .tln small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
+.tlrow .tln small{font-size:10.5px}
+.tlrow.sel .tln{color:var(--text)}.tlrow.sel .tln b{font-weight:600}
+.tltrack{position:relative;flex:1;height:44px;background:var(--p2);border-radius:8px;touch-action:pan-y}
 .tlbar{position:absolute;top:0;bottom:0;border:8px solid transparent;border-left:0;border-right:0;background-clip:padding-box!important;border-radius:14px;min-width:6px;cursor:grab;outline-offset:2px}
 .tlbar::after{content:'';position:absolute;top:-8px;bottom:-8px;left:-19px;right:-19px}
 .tlrow.sel .tlbar{box-shadow:inset 0 0 0 2px var(--blue)}
 .tlcur{position:absolute;top:0;bottom:0;width:2px;background:var(--warn);pointer-events:none;left:0}
-.tlticks{display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim);margin-left:82px}
+.tlticks{position:relative;height:14px;font-size:10.5px;color:var(--dim);margin-left:82px}
+.tlticks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.tlticks span:first-child{transform:none}.tlticks span.end{transform:translateX(-100%)}
+.tlnever{font-size:13px;color:var(--warn);margin:8px 0 0}
 .tlwhen .grp{margin-top:10px}
 .tlwhen .tgt{display:flex;flex-wrap:wrap;gap:6px}
 .tlwhen .chip{min-width:52px}
@@ -110,6 +115,12 @@ function fixAfter(){
   draft.layers.forEach(L => { const a = L.life && L.life.after; if (Number.isInteger(a) && draft.layers[a]) S.tgt.set(L, draft.layers[a]); else S.tgt.delete(L) });
   return moved;
 }
+/* ⋯ Copy this layer (before the copy goes in): the copy waits for the same layer as the
+   original, wherever the insert moves it. */
+function copied(L, C){
+  const a = L.life && L.life.after, T = S.tgt.get(L) || (Number.isInteger(a) ? draft.layers[a] : null);
+  if (T && T !== L) S.tgt.set(C, T);
+}
 const used = () => !!draft && (draft.length_s != null || draft.layers.some(L => L.life));
 function sayLife(L, i){
   const f = L.life; if (!f) return 'Always on, from the moment the look starts.';
@@ -119,6 +130,25 @@ function sayLife(L, i){
   const fi = num(f.fade_in_s), how = fi ? `, comes in over ${secs(fi)}` : '';
   const stay = f.hold_s == null ? ', then stays' : `, stays ${secs(f.hold_s)}${num(f.fade_out_s) ? `, goes over ${secs(num(f.fade_out_s))}` : ', then goes'}`;
   return `${from}${how}${stay}.`;
+}
+
+/* A layer the repeat cuts off: it starts at or after the loop goes back to 0 (it never
+   shows), or it is still coming in then (it never shows fully). '' when it is fine. */
+function neverShows(i){
+  const len = draft.length_s; if (!len) return '';
+  const s = starts()[i], fi = num((draft.layers[i].life || {}).fade_in_s);
+  if (s >= len) return `This starts at ${secs(s)}, but the look repeats every ${secs(len)}, so it never shows. Start it earlier, or let the look repeat later.`;
+  if (s + fi > len) return `This is still coming in when the look repeats (every ${secs(len)}), so it never shows fully. Start it earlier, bring it in faster, or let the look repeat later.`;
+  return '';
+}
+/* The strip's name for layer i: its effect, and its number and part, so layers with the same
+   effect can be told apart. */
+const whereName = L => { const t = L.target; return !t || t === 'all' ? 'everywhere' : Array.isArray(t) ? t.map(tgtName).join(', ') : tgtName(t) };
+/* Tick marks at round numbers of seconds (0, 5, 10, … rather than quarters). */
+function ticks(T){
+  const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200].find(v => T / v <= 5) || Math.ceil(T / 5);
+  const out = []; for (let v = 0; v <= T + 1e-9; v += step) out.push(v);
+  return out;
 }
 
 // ------------------------------------------------------------------ When it plays
@@ -166,6 +196,7 @@ function when(L, card){
   card.appendChild(row);
   chips(card, 'The whole look repeats', LOOPS, v => (draft.length_s ?? null) === v, v => { if (v == null) delete draft.length_s; else draft.length_s = v });
   card.appendChild(h('<p class="help">Repeating starts every layer\'s times again from the beginning, like a loop.</p>'));
+  const never = neverShows(i); if (never) card.appendChild(h(`<p class="tlnever" role="status">${esc(never)}</p>`));
   opacityButton(L);
   drawStrip();
 }
@@ -244,9 +275,10 @@ function drawStrip(){
     const a = Math.min(100, fi / len * 100), b = forever ? 100 : Math.max(a, 100 - num(f.fade_out_s) / len * 100);
     const col = L.enabled === false ? '96,104,118' : '96,165,250';
     const bg = `linear-gradient(90deg,rgba(${col},.15) 0%,rgba(${col},.9) ${a}%,rgba(${col},.9) ${b}%,rgba(${col},${forever ? .9 : .15}) 100%)`;
-    const row = h(`<div class="tlrow ${i === sel ? 'sel' : ''}"><span class="tln">${esc(fxName(L))}</span><div class="tltrack"><div class="tlbar" role="slider" tabindex="0" style="left:${left}%;width:${width}%;background:${bg}"></div></div></div>`);
+    const never = neverShows(i);
+    const row = h(`<div class="tlrow ${i === sel ? 'sel' : ''}"><span class="tln"><b>${esc(fxName(L))}</b><small>${i + 1} · ${esc(whereName(L))}</small></span><div class="tltrack"><div class="tlbar" role="slider" tabindex="0" style="left:${Math.min(left, 100 - width)}%;width:${width}%;background:${never && s >= draft.length_s ? 'repeating-linear-gradient(90deg,var(--warn) 0 3px,transparent 3px 6px)' : bg}"></div></div></div>`);
     const bar = row.querySelector('.tlbar');
-    bar.setAttribute('aria-label', `Layer ${i + 1} of ${n}, ${fxName(L)}: starts at ${secs(s)}. Drag, or use the arrow keys, to move it`);
+    bar.setAttribute('aria-label', `Layer ${i + 1} of ${n}, ${fxName(L)} ${whereName(L) === 'everywhere' ? 'everywhere' : 'on ' + whereName(L)}: starts at ${secs(s)}${never && s >= draft.length_s ? ', after the look repeats, so it never shows' : ''}. Drag, or use the arrow keys, to move it`);
     bar.setAttribute('aria-valuemin', 0); bar.setAttribute('aria-valuemax', T); bar.setAttribute('aria-valuenow', s);
     bar.setAttribute('aria-valuetext', `starts at ${secs(s)}`);
     bar.onkeydown = e => { const d = e.key === 'ArrowRight' ? 0.5 : e.key === 'ArrowLeft' ? -0.5 : 0; if (!d) return; e.preventDefault();
@@ -273,7 +305,8 @@ function drawStrip(){
     rows.appendChild(row);
   });
   rows.appendChild(h('<div class="tlcur" aria-hidden="true"></div>'));
-  box.querySelector('.tlticks').innerHTML = [0, T / 4, T / 2, 3 * T / 4, T].map(v => `<span>${secs(Math.round(v))}</span>`).join('');
+  const tk = ticks(T);
+  box.querySelector('.tlticks').innerHTML = tk.map(v => `<span ${Math.abs(v - T) < 1e-9 && v ? 'class="end" ' : ''}style="left:${v / T * 100}%">${secs(v)}</span>`).join('');
   box.querySelector('.tlhead .dim').textContent = draft.length_s ? `repeats every ${secs(draft.length_s)}` : 'from when the look starts';
   cursor();
 }
@@ -288,7 +321,7 @@ function cursor(){
   if (S.anchor.len) t %= S.anchor.len;
   const x0 = track.offsetLeft, w = track.clientWidth;
   cur.style.left = (x0 + Math.min(1, t / T) * w) + 'px';
-  $('tlNow').textContent = secs(Math.floor(t));
+  $('tlNow').textContent = t > T ? `past ${secs(T)}` : secs(Math.floor(t));
 }
 
 // ------------------------------------------------------------------ the Music card
@@ -368,5 +401,5 @@ function cues(box){
 }
 function init0(){ if (!S.css0){ S.css0 = true; document.head.appendChild(h(`<style>${css}</style>`)) } }
 
-window.TL = {when, cues, starts, fixAfter, drawStrip};
+window.TL = {when, cues, starts, fixAfter, drawStrip, copied};
 })();

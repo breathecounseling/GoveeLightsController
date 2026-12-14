@@ -414,14 +414,17 @@ Tip) → under **When it plays**, **Comes in over: 10 s** → **▶ Watch from t
 6. **The whole look repeats: 1 min** (or 30 s, 2 min, 5 min) to play it again and again.
    Without it, it builds once and stays.
 
-The **Timeline** strip above the layers shows when each layer plays; drag a bar to start it
-earlier or later. The yellow line is where the house is now.
+The **Timeline** strip above the layers shows when each layer plays (each row: the effect,
+then the layer's number and part); drag a bar to start it earlier or later. The yellow line is
+where the house is now. Opening a saved look in Create starts its timeline from 0. If a layer
+starts after **The whole look repeats** goes back to the start, When it plays says it never
+shows.
 
 **Pulse with the music:** next to **How strong** (in *Advanced*), **∿ Make it move by itself
 or with the music** → **Beat**. To try it without music, **♪ Pretend music** in the Music card
 (under Quick changes) plays a made-up 120 bpm song for the lights to follow; the meter shows
 loudness, bass and the beat. It stops after 10 minutes, or as soon as the phone listens
-(**🎤 Listen**).
+(**🎤 Listen**), and then your own tempo comes back.
 
 **In a show:** each cue can **Play on** one part only (Shows → Shows → the cue → *Plays on*):
 the rest of the house keeps what was on. **▶ From here** plays the show from that cue, handy

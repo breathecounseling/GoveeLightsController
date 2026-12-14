@@ -2348,14 +2348,16 @@ function undoUI(){ $('undoB').disabled = !hist.u.length; $('redoB').disabled = !
    coming the newest goes every PUSH_GAP ms, one request at a time (a slow link never piles
    up), and the last value always goes. Undo steps still come from commitSoon. */
 const PUSH_GAP = 70;
-let pushWant = false, pushBusy = false, pushTimer = null, pushAt = -1e9;
-function push(){ pushWant = true; pumpPush() }
+let pushWant = false, pushBusy = false, pushTimer = null, pushAt = -1e9, pushFresh = false;
+/* fresh: a look just opened, so its timeline starts at 0 (an edit keeps it where it is) */
+function push(fresh){ pushWant = true; if (fresh === true) pushFresh = true; pumpPush() }
 function pumpPush(){
   if (!pushWant || pushBusy || pushTimer || !draft) return;
   const wait = PUSH_GAP - (performance.now() - pushAt);
   if (wait > 0){ pushTimer = setTimeout(() => { pushTimer = null; pumpPush() }, wait); return }
   pushWant = false; pushBusy = true; pushAt = performance.now();
-  post('scene', {scene: draft, id: draftId}).then(r => { if (r && r.cost_ms != null) lastSceneCost = r }).catch(() => {}).finally(() => { pushBusy = false; pumpPush() });
+  const body = {scene: draft, id: draftId}; if (pushFresh){ body.restart = true; pushFresh = false }
+  post('scene', body).then(r => { if (r && r.cost_ms != null) lastSceneCost = r }).catch(() => {}).finally(() => { pushBusy = false; pumpPush() });
 }
 function changed(rerender){ push(); commitSoon(); if (rerender) renderEditor(); else { renderLayers(); nameUI() } }
 
@@ -2433,7 +2435,7 @@ async function editPreset(id){
     if (seq !== loadSeq && isDirty()) return;                     // you started editing something else meanwhile
     // a word preset opens on its words (and the Single letter / Marquee switch), not the trim under them
     const tx = (d.layers || []).findIndex(L => L.effect === 'peak_text'); if (tx >= 0) panel = 'source';
-    loadDraft(d, id, Math.max(tx, 0)); push(); tabTo('create', true) });
+    loadDraft(d, id, Math.max(tx, 0)); push(true); tabTo('create', true) });
 }
 /* Start over: a blank scene. It is sent like any edit: on the phone's drawing, and on the house
    only when the house is live (showing what you edit). */
@@ -2536,7 +2538,7 @@ function layerMenu(i){
     const a = b.dataset.a;
     if (a==='up' && i<ls.length-1){ [ls[i],ls[i+1]]=[ls[i+1],ls[i]]; sel=i+1 }
     if (a==='down' && i>0){ [ls[i],ls[i-1]]=[ls[i-1],ls[i]]; sel=i-1 }
-    if (a==='dup'){ ls.splice(i+1,0,JSON.parse(JSON.stringify(L))); sel=i+1 }
+    if (a==='dup'){ const C = JSON.parse(JSON.stringify(L)); if (window.TL) TL.copied(L, C); ls.splice(i+1,0,C); sel=i+1 }
     if (a==='del' && ls.length > 1){ ls.splice(i,1); sel=Math.max(0,i-1) }
     closeSheet(); changed(true) });
   openSheet(fxName(L) + ' layer', el);
@@ -3178,7 +3180,7 @@ function saveSheet(after){
   const rs = el.querySelector('#rs'); if (rs) twice(rs, 'Tap again to restore the original', async () => {
     const id = draftId, r = await post('preset/delete', {id}); if (!r) return;
     const d = await get('preset?id='+encodeURIComponent(id)).catch(() => null); closeSheet();
-    if (d){ loadDraft(d, id); push() }                     // your version goes on the undo list
+    if (d){ loadDraft(d, id); push(true) }                 // your version goes on the undo list
     await loadPresets().catch(() => {}); toast(`Back to the original "${(d && d.name) || id}". Undo ↶ brings yours back to edit.`, 3000) });
   $('toast').classList.remove('show'); openSheet(builtin ? 'Save' : 'Save preset', el);
 }
