@@ -37,7 +37,8 @@ snapshot() then also gives
     "drop_next": s until the next drop when it is known (a song map), else NO_BEAT,
     "source": "mic" | "pc" | "song"
 
-(from a phone that sends only level and bass they are worked out from those two).
+(from a phone that sends only level and bass, the bands and the kick are worked out from
+those two, and vocal and harmonic are 0: it can't tell singing or strings; basic() is True).
 
 Song mode (the way light shows are made for concerts): the browser analyses a whole
 audio file ahead of time into a *song map* (SongStore: user_songs/<id>.json), plays it,
@@ -760,6 +761,17 @@ class AudioState:
             return None                         # the song has ended
         return c.song.features(pos)
 
+    def basic(self, now: float | None = None) -> bool:
+        """True when the music comes from an older phone's page (loudness and bass only, no
+        bands): the music map can't hear singing, strings or the drums apart."""
+        now = self.clock() if now is None else now
+        with self.lock:
+            sg = self._song_now(now)
+            if sg is not None and self.song.playing:
+                return False
+            k = self._live(now)
+            return k is not None and self.sources[k].bands is None
+
     # ------------------------------------------------------------ the tap-along calibration
     def calibrate(self, kind: str, taps: list, now: float | None = None, lag: float = 0.0) -> dict:
         """"Tap along" to the beat you hear: how far the beats heard are from the beats we
@@ -853,8 +865,10 @@ class AudioState:
                 out["snare_age"] = out["hat_age"] = NO_BEAT
                 out["snare"] = out["hat"] = 0.0
             lv = s.lv
-            out["vocal"] = lv.get("vocal", bands[3] * 0.6) * p
-            out["harmonic"] = lv.get("harmonic", 0.5 * (bands[2] + bands[3])) * p
+            # an older phone sends only loudness and bass: it can't tell singing or strings,
+            # so those stay dark rather than following the loudness (basic() says so)
+            out["vocal"] = lv.get("vocal", 0.0) * p
+            out["harmonic"] = lv.get("harmonic", 0.0) * p
             out["percussive"] = lv.get("percussive", s.bass) * p
             out["bright"] = lv.get("bright", 0.35 + 0.3 * bands[6])
             out["energy"] = lv.get("energy", s.level) * p
@@ -1037,7 +1051,7 @@ def full(a: dict | None) -> dict | None:
     out["kick_age"], out["kick"] = a.get("beat_age", NO_BEAT), bs
     out["snare_age"] = out["hat_age"] = NO_BEAT
     out["snare"] = out["hat"] = 0.0
-    out["vocal"], out["harmonic"], out["percussive"] = bands[3] * 0.6, 0.5 * (bands[2] + bands[3]), bs
+    out["vocal"], out["harmonic"], out["percussive"] = 0.0, 0.0, bs
     out["bright"], out["energy"] = 0.35 + 0.3 * bands[6] / p, lv
     out["chroma"], out["key"] = ZERO12, None
     out["section_age"] = out["drop_age"] = out["drop_next"] = NO_BEAT

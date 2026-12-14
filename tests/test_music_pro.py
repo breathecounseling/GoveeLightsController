@@ -129,6 +129,19 @@ class Updates(unittest.TestCase):
         self.assertGreater(a["bands"][1], a["bands"][7])          # the bass band from its bass
         for k in ("vocal", "harmonic", "percussive", "energy"):
             self.assertTrue(0.0 <= a[k] <= 1.0, k)
+        # it can't hear singing or strings: those parts stay dark instead of following the
+        # loudness, and basic() says so (the Music map tells the owner to reload that page)
+        s.update({"level": 0.8, "bass": 0.9, "bpm": 120, "phase": 0.0, "beat": True}, now=10.2)
+        a = s.snapshot(10.25)
+        self.assertEqual((a["vocal"], a["harmonic"]), (0.0, 0.0))
+        self.assertTrue(s.basic(10.25))
+        from goveelights.effects_ext import music_pro
+        m = music_pro.meters(a)
+        self.assertEqual(m["Eaves"], 0.0, m)
+        self.assertEqual(m["Peak"], 0.0, m)
+        self.assertGreater(m["Accent"], 0.5, m)
+        s.update({"level": 0.8, "bass": 0.9, "bands": [0.5] * 8, "vocal": 0.6}, now=10.3)    # the page reloaded
+        self.assertFalse(s.basic(10.35))
 
     def test_a_newer_phone_hits_render_ahead_and_fade_with_presence(self):
         s = A.AudioState(clock=lambda: 10.0)

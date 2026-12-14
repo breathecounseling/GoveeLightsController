@@ -5442,6 +5442,7 @@ function mmSets(v){
 }
 function mmHearing(L){
   if (L && L.song && L.song.playing) return `Following the song <b>${esc(L.song.name)}</b>: the lights read its map, exactly on time.`;
+  if (L && L.presence > 0.05 && L.basic) return 'Hearing a phone whose Lights page is out of date: it only sends how loud the music is and the bass, so Vocals and Strings & pads stay dark. On that phone, close the Lights page and open it again for the full music map.';
   if (L && L.presence > 0.05 && MM_SOURCE[L.source]) return `Hearing ${MM_SOURCE[L.source]}. The bars by each part show what it hears.`;
   return 'No music coming in: the parts dance to a made-up song on the tempo. Start 🎤 Listen or play a song and the bars by each part show what it hears.';
 }

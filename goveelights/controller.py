@@ -761,7 +761,7 @@ class Controller:
         a = e.audio.snapshot(e.wall())
         return {"source": a.get("source") if a else None, "presence": round(a["presence"], 2) if a else 0.0,
                 "parts": music_pro.meters(a), "bands": [round(v, 3) for v in a["bands"]] if a else [0.0] * 8,
-                "song": e.audio.song_state(e.wall())}
+                "song": e.audio.song_state(e.wall()), "basic": e.audio.basic(e.wall())}
 
     def song_save(self, b: dict) -> dict:
         return self.songs.save(b)
