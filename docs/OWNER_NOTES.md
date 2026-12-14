@@ -107,6 +107,21 @@ itself after 4 minutes without a tap, and always before a scheduled show (so a c
 plays. Nothing is marked until you mark it. Marking a bulb shifts the later bulbs one step,
 so tonight's show would look very slightly different: mark bulbs after Thanksgiving night.
 
+## Making your own looks: nothing is lost by surprise (Dec 2026)
+
+The effect creator audit found ways to lose work in Create; they are fixed:
+
+* Dragging a slider now moves the house while your finger moves (before, nothing was sent
+  until you stopped). A single tap reaches the bulbs in about 35 ms on the home network.
+* **• unsaved** next to the name means you have changes. *Start over* (was *New*), *Open…*
+  and *Edit* ask first. *Discard* still leaves the old scene one **Undo** away.
+* Play something on Play, then come back to Create: it shows what's playing. If you had
+  unsaved changes it asks instead, so your first nudge never puts the old scene back.
+* *Save as new* with a name you already used asks before replacing (it used to overwrite
+  silently). Your own copy of a built-in is *Save as my version*; *Restore the original*
+  removes it. Your presets live in `user_presets/`; the built-ins in `presets/` are never
+  written.
+
 ## Project diary
 
 * Phase 1: diagnostics (`python -m goveelights diag`): discovery, bulb counts, walker and
