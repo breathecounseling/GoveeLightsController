@@ -86,6 +86,7 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => !$('songProg').hidden || !$('songPlayer').hidden, null, { timeout: 8000 });
     await shot('3-studying');
     await page.waitForFunction(() => !$('songPlayer').hidden, null, { timeout: 60000 });
+    await page.waitForFunction(() => $('songN').textContent !== '', null, { timeout: 10000 });   // the saved list reloads after the upload
     out.ready = await page.evaluate(() => ({ name: $('songName').textContent, note: $('songNote').textContent, id: SONG.id, saved: $('songN').textContent,
       off: $('kSongOff').value, offOut: $('oSongOff').textContent }));
     await width('song ready'); await touch('#musCard button:not([hidden]), #musCard summary', 'song ready');
