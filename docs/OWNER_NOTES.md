@@ -194,6 +194,26 @@ you see just the slice that falls on that part.
 
 Adding a look to a playlist saves only that: other changes you have made in Shows and not
 saved stay unsaved. A look that is already in the playlist isn't added twice.
+## Making your own look (Create)
+
+Everything is on the Create tab; the bar at the top (Undo, Showing on, Save) never scrolls
+away. Set **Showing on** to **The house** to tune from the street, **This phone** to try
+things without the neighbours seeing. *This phone* turns the house off (it says "house
+off"), and if a show, touchdown or playlist is on it asks before ending it.
+
+1. **Warm white with gold glints:** Change › Solid colour (or keep Gradient drift) and pick
+   *Warm white* under Colours. **+ Layer → Sparkle on top**, then pick *Gold* for its
+   colours. More or fewer glints: **More sparkle**, or *How it looks* on the sparkle layer.
+2. **Broncos with a different Peak:** Colours → **Teams** → *Broncos* (your Game day team
+   comes first). **+ Layer → A different look on part of the house**, tap the Peak on the
+   drawing (once for the top half, again for the whole Peak and Tip), then Change › to,
+   say, Twinkle. It covers the Broncos colours only there.
+3. **Tweak a built-in:** Open… a preset, then **Calmer / Livelier / Brighter / Dimmer /
+   New colours** until it is right, and Save (Undo goes back a step at a time).
+
+Stuck? **Surprise me…** with *Colours* kept gives new looks in your colours. The chip by the name
+(**Load: light / OK / heavy**) says how hard the look works the computer; heavy looks can
+stutter.
 
 ## Project diary
 

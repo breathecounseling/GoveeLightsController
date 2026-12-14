@@ -167,8 +167,11 @@ class PageStaticTests(unittest.TestCase):
             self.assertRegex(HTML, r'<label class="hck"><span>[^<]+</span><input type="checkbox" id="%s"' % cid)
 
     def test_create_name_has_its_own_row_and_header_name_wraps(self):
-        create = HTML[HTML.index('<section id="s-create">'):HTML.index('<div id="layerList">')]
-        self.assertLess(create.index('id="nameBtn"'), create.index('class="tb"'))
+        # the name heads Create's sticky bar, on a row of its own above Undo / Showing on / Save
+        create = HTML[HTML.index('<section id="s-create">'):HTML.index('<div id="layerList"')]
+        self.assertLess(create.index('class="edbar"'), create.index('id="nameBtn"'))
+        self.assertLess(create.index('id="nameBtn"'), create.index('</div>\n    <div class="edrow">'))
+        self.assertLess(create.index('</div>\n    <div class="edrow">'), create.index('id="undoB"'))
         self.assertRegex(CSS, r"\.hd h1 span\{[^}]*-webkit-line-clamp:2")
         self.assertIn(".hd.stopping .live.on .lt{display:none}", CSS)
 

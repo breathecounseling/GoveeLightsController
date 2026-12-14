@@ -367,3 +367,47 @@ LOOKS = {
 for _n, _d in LOOKS.items():
     if _n in FX:
         FX[_n].description = _d
+
+# One plain sentence per FX setting, shown under its ⓘ on the Create screen.
+HELP = {
+    ("trails", "length"): "How long the glow behind anything moving takes to fade out.",
+    ("blur", "radius"): "How many bulbs each side get softened together.",
+    ("glow", "radius"): "How far the halo spreads from a lit bulb.",
+    ("glow", "amount"): "How bright the halo is next to the lit bulb.",
+    ("mirror", "axis"): "Each run: every run mirrored around its own middle. Left → right: the whole house folds in the middle.",
+    ("kaleido", "segments"): "How many copies of the pattern fit along each run.",
+    ("kaleido", "flip"): "On: every other copy runs backwards, so the copies meet edge to edge.",
+    ("echo", "delay"): "How far behind the original the copy follows.",
+    ("echo", "mix"): "How bright the copy is compared with the original.",
+    ("echo", "shift"): "Moves the copy along the lights by this many bulbs.",
+    ("strobe", "rate"): "How many flashes each second. Keep it low on a house.",
+    ("strobe", "duty"): "How much of each flash the lights stay on.",
+    ("hue", "shift"): "Turns every colour this far round the colour wheel.",
+    ("hue", "spin"): "Keeps the colours turning round the wheel by themselves.",
+    ("hue", "spread"): "Gives bulbs further along a different turn, for a rainbow sweep.",
+    ("adjust", "brightness"): "Brighter or dimmer than the layer on its own.",
+    ("adjust", "saturation"): "Lower for paler colours, higher for stronger ones.",
+    ("adjust", "contrast"): "Higher makes bright parts brighter and dim parts dimmer.",
+    ("colorize", "colors"): "The new colours, from the darkest parts of the layer to the brightest.",
+    ("colorize", "offset"): "Slides which colour goes with which brightness.",
+    ("pixelate", "size"): "How many bulbs share one colour.",
+    ("gate", "threshold"): "Bulbs dimmer than this turn off.",
+    ("glitter", "density"): "How often each bulb flashes. Higher is busier.",
+    ("glitter", "decay"): "How long each flash takes to fade.",
+    ("glitter", "attack"): "How quickly each flash lights up.",
+    ("glitter", "whiteness"): "How white the middle of a flash gets.",
+    ("glitter", "sparkle"): "The colour of the brightest flashes.",
+    ("glitter", "bloom"): "How much a flash lights the bulbs next to it.",
+    ("glitter", "seed"): "A different random pattern of flashes; nothing else changes.",
+    ("shimmer", "depth"): "How much each bulb's brightness moves.",
+    ("shimmer", "rate"): "How quickly the bulbs flicker.",
+    ("shimmer", "sheen_speed"): "How fast the bright bands move along.",
+    ("shimmer", "sheen_width"): "How wide each bright band is.",
+    ("shimmer", "seed"): "A different random pattern; nothing else changes.",
+}
+for (_n, _p), _h in HELP.items():
+    for _q in FX[_n].params if _n in FX else ():
+        if _q.name == _p:
+            _q.help = _h
+if "colorize" in FX:
+    FX["colorize"].label = "Recolour"            # the id stays "colorize"

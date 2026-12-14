@@ -24,6 +24,7 @@ from .fx import FX
 from .modulation import SHAPES, SOURCES
 from .palettes import BUILTIN, all_palettes, categories
 from .scene import BLEND_INFO, BLENDS
+from .team_colours import team_palettes
 from . import addrun, calendar_builtin, colororder, effect_blurbs
 from .cloud import CloudError
 from . import firstrun
@@ -448,7 +449,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                                        "shapes": SHAPES, "mod_sources": SOURCES})
                 if path == "/api/palettes":
                     return self._json({"palettes": all_palettes(ctl.user_palettes), "builtin": list(BUILTIN),
-                                       "user": list(ctl.user_palettes), "categories": categories(ctl.user_palettes)})
+                                       "user": list(ctl.user_palettes), "categories": categories(ctl.user_palettes),
+                                       "teams": team_palettes(ctl.cfg.data.get("game"), getattr(ctl, "games", None))})
                 if path == "/api/thumb":
                     pid = q.get("id", [""])[0]
                     meta = next((p for p in ctl.presets.list() if p["id"] == pid), None)
