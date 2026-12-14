@@ -1581,6 +1581,19 @@ function sourcePanel(L, card){
   const plist = h('<div style="margin-top:6px"></div>');
   g.params.forEach(p => { if (skip.has(p.name)) return; if (L.palette && (p.kind==='colors' || (p.kind==='color' && p.name!=='background'))) return; plist.appendChild(paramRow(L, p)) });
   card.appendChild(plist);
+  colourRows(L, g, plist, skip, card);
+}
+// The colours an effect used to draw built in (a flash's white, a spark's gold: params marked
+// keeps_palette) sit together under "Colours" at the end of its settings. A palette leaves
+// them alone, so they stay on show under one; an effect with only these has no palette row.
+function colourRows(L, g, plist, skip, card){
+  const tones = g.params.filter(p => p.keeps_palette && !skip.has(p.name)); if (!tones.length) return;
+  const head = h('<div class="grp tonegrp">Colours</div>');
+  if (L.palette){ plist.appendChild(head); tones.forEach(p => plist.appendChild(paramRow(L, p))) }
+  else plist.insertBefore(head, plist.children[g.params.filter(p => !skip.has(p.name)).indexOf(tones[0])] || null);
+  if (g.params.some(p => (p.kind === 'color' || p.kind === 'colors') && !p.keeps_palette)) return;
+  const pg = [...card.querySelectorAll(':scope > .grp')].find(e => e.textContent === 'Palette');
+  if (pg){ pg.nextElementSibling?.remove(); pg.remove() }
 }
 function swatchOwn(L){ const g = EFX[L.effect]; let cols=[]; g.params.forEach(p => { if (p.kind==='colors') cols = cols.concat(val(L,p)); else if (p.kind==='color' && p.name!=='background') cols.push(val(L,p)) }); return cols.length ? palCss(cols) : '#333' }
 function effectPicker(L){
