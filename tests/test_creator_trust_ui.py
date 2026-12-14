@@ -142,7 +142,7 @@ let getReply = null; const get = async p => getReply;
     def run_js(self, body):
         from test_r3_web import APP, extract, run_node
         src = "\n".join(extract(APP, n) for n in self.NAMES)
-        return run_node(self.HARNESS + "let pushWant = false, pushBusy = false, pushTimer = null, pushAt = -1e9;\n" + src + body)
+        return run_node(self.HARNESS + "let pushWant = false, pushBusy = false, pushTimer = null, pushAt = -1e9, pushFresh = false;\n" + src + body)
 
     def test_loading_another_scene_is_undoable_with_its_id_and_selection(self):
         out = self.run_js("""

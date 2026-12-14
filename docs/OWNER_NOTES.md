@@ -389,6 +389,51 @@ previews were drawn by the same program that drives the lights. Now:
   uses it; while a change is still being timed it is marked as the last look's number). `tools/bench.py --scene user_presets/<your look>.json` times a saved look,
   `--effects` every effect and FX.
 
+## Make the house build up over time (Dec 2026)
+
+A look can now unfold: the eaves first, then a light running to the Peak, then the Peak
+coming in. Everything is in **Create**, on each layer's **When it plays** part.
+
+**The Peak fades in over 10 seconds** (6 taps): **+ Layer** → **A different look on part of
+the house** → tap the Peak on the drawing (once for the top half, again for the whole Peak and
+Tip) → under **When it plays**, **Comes in over: 10 s** → **▶ Watch from the start**.
+
+**Build it up, one part after another:**
+
+1. Start from a quiet base (say **Gradient drift** on the whole house, or Warm white).
+2. **+ Layer → Something else… → Path** (*Along the lights*). Under **The route**, tap the parts
+   in the order the light should go: the North wall, then the Eaves, then the Peak. Tap a part
+   again for more of the house there; a wrong step comes off with its ✕. **Time to get there**
+   sets how long it takes; **When it gets there** flashes the last part or fills the route.
+3. **+ Layer → A different look on part of the house**, tap the Peak, pick its look. Under
+   **When it plays**, **Starts: When Path arrives**, and **Comes in over: 5 s**. The Peak now
+   waits for the light to reach it.
+4. More layers can start later still: **Starts: 30 s**, or when another layer is in.
+5. **▶ Watch from the start** to see it from the beginning on the house. Changing anything
+   else keeps the timeline running where it is, so you can tune the end without waiting.
+6. **The whole look repeats: 1 min** (or 30 s, 2 min, 5 min) to play it again and again.
+   Without it, it builds once and stays.
+
+The **Timeline** strip above the layers shows when each layer plays (each row: the effect,
+then the layer's number and part); drag a bar to start it earlier or later. The yellow line is
+where the house is now. Opening a saved look in Create starts its timeline from 0. If a layer
+starts after **The whole look repeats** goes back to the start, When it plays says it never
+shows.
+
+**Pulse with the music:** next to **How strong** (in *Advanced*), **∿ Make it move by itself
+or with the music** → **Beat**. To try it without music, **♪ Pretend music** in the Music card
+(under Quick changes) plays a made-up 120 bpm song for the lights to follow; the meter shows
+loudness, bass and the beat. It stops after 10 minutes, or as soon as the phone listens
+(**🎤 Listen**), and then your own tempo comes back.
+
+**In a show:** each cue can **Play on** one part only (Shows → Shows → the cue → *Plays on*):
+the rest of the house keeps what was on. **▶ From here** plays the show from that cue, handy
+for checking the end of a show without sitting through it.
+
+Good to know: the times are real seconds, whatever the look's speed. The previews in the
+effect list start at 0, so a layer that starts later looks dark there. Older copies of the
+program ignore **When it plays** (they play every layer all the time) and don't know Path.
+
 ## Project diary
 
 * Phase 1: diagnostics (`python -m goveelights diag`): discovery, bulb counts, walker and

@@ -23,6 +23,7 @@ BLURBS: dict[str, str] = {
     "solid": "One steady colour: warm white, gold, anything.",
     "chase": "Evenly spaced dots marching along the lights.",
     "comet": "Bright heads racing along with fading tails.",
+    "path": "A light runs through the parts you pick, in order.",
     "wipe": "Colours paint themselves along, one over another.",
     "wave": "Soft bands of light and dark rolling along.",
     "candy_cane": "Red and white stripes sliding slowly along.",
@@ -138,6 +139,7 @@ WHOLE_HOUSE = {
 # moods. The picker searches these right after the one-liner.
 KEYWORDS = {
     "music_map": "music concert dance party sound bass vocals singing strings drums",
+    "path": "fuse route journey order",
     "spectrum": "music equaliser equalizer eq frequency sound bars",
     "kick_bloom": "music bass kick drum dance party",
     "vocal_glow": "music singing singer voice vocals",

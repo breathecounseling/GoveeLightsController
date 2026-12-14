@@ -22,6 +22,7 @@ from . import schedule as sched
 from . import audio as _audio
 from . import station as _station
 from .audio import OFFSET_MS
+from .audio import env as audio_env
 from .bulbcheck import BulbCheck, clear_rehung, section_indices
 from .cloud import CloudError, CloudKey, CloudRunOutput, GoveeCloud
 from .config import Config, write_json
@@ -389,6 +390,8 @@ class Controller:
         self.lan = self.diag.lan
         self.presets = presets or PresetStore()
         self.lock = threading.RLock()
+        self._pretend_bpm: float | None = None     # the tempo before Pretend music (put back after)
+        self._pretend_set: float | None = None     # the tempo Pretend music set
         self.engine: Engine | None = None
         # preview tiles: drawn on one low-priority thread between the house's frames, and
         # kept per house layout and colours (thumbs.py)
@@ -691,6 +694,40 @@ class Controller:
                 e.master["bpm"] = float(round(bpm))
         return {"bpm": e.master.get("bpm")}
 
+    def music_pretend(self, on: bool, bpm: float = 120.0) -> dict:
+        """Create -> "Pretend music": a made-up song at `bpm` (120) for the lights to follow
+        until it is turned off, a phone starts listening, or ten minutes pass. The master
+        tempo follows it, so tempo-synced settings keep time with it too."""
+        e = self.engine
+        was_on = self._pretend_bpm is not None
+        e.audio.pretend(bool(on), bpm, e.wall())
+        if on:
+            if not was_on:
+                self._pretend_bpm = float(e.master.get("bpm", 120.0))   # the tempo it puts back
+            e.master["bpm"] = self._pretend_set = float(round(max(30.0, min(300.0, float(bpm)))))
+        else:
+            self._pretend_over()
+        return self.music_meter()
+
+    def _pretend_over(self):
+        """Pretend music has ended (turned off, ten minutes up, or a phone listening): the
+        tempo it set goes back to the one before it, unless something else (a phone, tap
+        tempo) has set a tempo meanwhile."""
+        was, self._pretend_bpm = self._pretend_bpm, None
+        if was is not None and self.engine.master.get("bpm") == self._pretend_set:
+            self.engine.master["bpm"] = was
+
+    def music_meter(self) -> dict:
+        """Create's music meter: loudness, bass and the beat (0..1) of the music the lights
+        hear right now, where it comes from, and whether "Pretend music" is on."""
+        e = self.engine
+        now = e.wall()
+        a = e.audio.snapshot(now) or {}
+        return {"level": round(float(a.get("level", 0.0)), 3), "bass": round(float(a.get("bass", 0.0)), 3),
+                "beat": round(audio_env(float(a.get("beat_age", 99.0)), 0.18) * float(a.get("presence", 0.0)), 3),
+                "presence": round(float(a.get("presence", 0.0)), 2), "source": a.get("source"),
+                "bpm": e.master.get("bpm"), "pretend": e.audio.pretending(now)}
+
     # --------------------------------------------------------- music: songs, timing, the music map
     def music_offsets(self) -> dict:
         """"Lights early / late" per kind of source, ms (the microphone's is the older
@@ -983,6 +1020,14 @@ class Controller:
     COST_FRAMES = 10
     TILE_PROCESS = True        # draw preview tiles in a helper process (thumbs.py); False: in this one
 
+    def timeline(self) -> dict:
+        """Where the playing scene's timeline is (Create's When strip): timeline_s, seconds
+        since it started (within its length), and length_s (None: it doesn't loop)."""
+        sc = self.engine.scene
+        t = sc.timeline_t() if isinstance(sc, Scene) else None
+        return {"timeline_s": None if t is None else round(t, 3),
+                "length_s": sc.length_s if isinstance(sc, Scene) else None}
+
     def scene_cost(self, scene_dict: dict | None = None, measure: bool = True) -> dict:
         """How heavy a look is to draw: cost_ms is the CPU time one frame of it takes (the
         average of COST_FRAMES frames, timed in the tile helper so it never delays the house),
@@ -1153,8 +1198,11 @@ class Controller:
         log.info("speed is per look now: the old app-wide speed (%r) is back to 1x", raw)
 
     def play_scene(self, d: dict, label: dict | None = None, fade: float = 0.0, manual: bool = True,
-                   keep_playlist: bool = False, continuous: bool = False):
+                   keep_playlist: bool = False, continuous: bool = False, from_start: bool = False):
+        """from_start: a live edit (continuous) whose timeline starts again from 0 (Create ->
+        When -> Play from the start); other edits keep the timeline where it is."""
         scene = Scene.from_dict(d, self.user_palettes)
+        scene.from_start = bool(from_start)
         if manual:
             self._tests_stop("you picked something")
         with self.lock:
@@ -1290,7 +1338,7 @@ class Controller:
     # ---------------------------------------------------- interruptions
     def start_interrupt(self, d: dict, seconds: float, label: str, force_live: bool = False,
                         fade: float = 0.3, transition: str = "crossfade", resume_show: bool = False,
-                        look: str | None = None) -> bool:
+                        look: str | None = None, only: str | None = None) -> bool:
         """Play a scene for a while (celebration, countdown), then put back what was playing.
         resume_show: a running show is paused, not ended, and picks up again afterwards.
         look: the preset id it plays (a show cue, a visitor's pick), which then plays at its
@@ -1314,14 +1362,16 @@ class Controller:
                                   "look": self.look}
             it = self.interrupt
             if resume_show and it.get("show"):
-                it["resume"] = {"show": it["show"], "label": it.get("label"), "at": time.time()}
+                # what the show had on the lights, for a part-only cue to go back over
+                it["resume"] = {"show": it["show"], "label": it.get("label"), "at": time.time(),
+                                "under": (self.engine.scene, float(self.engine.master.get("speed", 1.0)))}
             elif not resume_show:
                 it.pop("resume", None)                # anything else replaces a paused show for good
             self.interrupt["until"] = time.time() + seconds
             self.interrupt["label"] = label
             for k in ("show", "visitor", "scoreboard", "event"):
                 self.interrupt.pop(k, None)
-            self.engine.set_scene(sc, fade, transition=transition,
+            self.engine.set_scene(sc, fade, transition=transition, only=only,
                                   speed=self._enter_look(self._preset_look(look) if look else self._other_look()))
             self.playing = {"kind": "event", "name": label}
             if force_live:
@@ -1367,8 +1417,9 @@ class Controller:
         self.interrupt = {"scene": st["scene"], "playing": st["playing"], "live": st["live"],
                           "label": rs.get("label") or f"Show: {show['name']}", "show": show, "look": st.get("look")}
         self.interrupt["until"] = self._show_until(show, cues)
-        self.engine.set_scene(sc, 1.5, transition=cue.get("transition", "crossfade"),
-                              speed=self._enter_look(self._cue_look(cue)))
+        only = self._cue_only(cue)
+        self.engine.set_scene(sc, 1.5, transition=cue.get("transition", "crossfade"), only=only,
+                              speed=self._enter_look(self._cue_look(cue)), under=rs.get("under") if only else None)
         self.playing = {"kind": "event", "name": self.interrupt["label"]}
         log.info("show %s resumes after the interruption", show["name"])
         return True
@@ -1436,6 +1487,13 @@ class Controller:
         return [c for c in (show or {}).get("cues", []) if shows_builtin.cue_ok(c)]
 
     @staticmethod
+    def _cue_only(cue: dict) -> str | None:
+        """A cue's "only": the part of the house it plays on (the rest keeps what was on);
+        None: the whole house."""
+        v = cue.get("only")
+        return v if isinstance(v, str) and v and v != "all" else None
+
+    @staticmethod
     def _cue_secs(cue: dict) -> float:
         try:
             secs = max(1.0, float(cue.get("seconds", 20)))
@@ -1485,11 +1543,15 @@ class Controller:
             return float(st.get("stop_at") or 10 ** 12)
         return st["next_at"] + rest + 3
 
-    def play_show(self, name: str, manual: bool = True, force_live: bool | None = None) -> bool:
+    def play_show(self, name: str, manual: bool = True, force_live: bool | None = None, start: int = 0) -> bool:
+        """start: the cue to begin at (0: the first; Shows -> "▶ from this cue")."""
         show = self.show_def(name)
         cues = self._show_cues(show)
         if not cues:
             raise ValueError(f"show {name!r} has no cues")
+        if isinstance(start, bool) or not isinstance(start, int) or not 0 <= start < len(cues):
+            raise ValueError(f"show {name!r} has no cue {start + 1 if isinstance(start, int) else start!r}"
+                             f" (it has {len(cues)})")
         if manual:
             self._tests_stop("you picked something")
             with self.lock:
@@ -1497,17 +1559,19 @@ class Controller:
             self._manual()
         now = time.time()
         anchor, aidx = self._show_anchor(cues, now)
-        st = {"name": name, "idx": 0, "loop": (show or {}).get("end") == "loop", "anchor": anchor,
+        if start and aidx is not None and start > aidx:
+            anchor = None                             # started past the countdown: no moment to keep
+        st = {"name": name, "idx": start, "loop": (show or {}).get("end") == "loop", "anchor": anchor,
               "anchor_idx": aidx, "owns": anchor, "next_at": None}
-        first = cues[0]
+        first = cues[start]
         with self.lock:
             ok = self.start_interrupt(self._cue_scene(first, st, now), 10 ** 12, f"Show: {name}",
                                       force_live=manual if force_live is None else force_live,
                                       fade=float(first.get("fade", 1.5)),
                                       transition=first.get("transition", "crossfade"),
-                                      look=self._cue_look(first).get("id"))
+                                      look=self._cue_look(first).get("id"), only=self._cue_only(first))
             if ok:
-                st["next_at"] = self._cue_end(st, cues, 0, now)
+                st["next_at"] = self._cue_end(st, cues, start, now)
                 self.interrupt["show"] = st
                 self.interrupt["until"] = self._show_until(st, cues)
         return ok
@@ -1543,7 +1607,7 @@ class Controller:
         try:
             sc = Scene.from_dict(self._cue_scene(cue, st, now), self.user_palettes)
             self.engine.set_scene(sc, float(cue.get("fade", 1.5)), transition=cue.get("transition", "crossfade"),
-                                  speed=self._enter_look(self._cue_look(cue)))
+                                  speed=self._enter_look(self._cue_look(cue)), only=self._cue_only(cue))
         except (OSError, ValueError, KeyError, TypeError) as e:
             log.warning("show cue %s failed: %s", cue, e)
         st["next_at"] = self._cue_end(st, cues, nxt, now)
@@ -2891,6 +2955,8 @@ class Controller:
                 self._advance()
             self._evolve_tick(now)
             self._match_tick(now)
+            if self._pretend_bpm is not None and not self.engine.audio.pretending(self.engine.wall()):
+                self._pretend_over()                     # ten minutes up, or a phone started listening
         self.bulbcheck.tick(now)
         self.colourtest.tick(now)
         self._events_tick()
@@ -3199,6 +3265,8 @@ class Controller:
             "remote_url": self.cfg.data.get("server", {}).get("remote_url", ""),
             "station": self.station.brief(),
             "music": round((e.audio.snapshot(e.wall()) or {}).get("presence", 0.0), 2),
+            "pretend": e.audio.pretending(e.wall()),
+            "timeline": self.timeline(),           # where the playing scene's timeline is (Create -> When)
             "look_music": self._look_hears_music(),
             "health": {self.cfg.devices.get(m, {}).get("name", m): {
                 "ok": h["miss"] == 0, "reasserts_15min": len([t for t in h["reasserts"] if time.time() - t < 900]),

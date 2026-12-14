@@ -101,7 +101,7 @@ class FindStartFinishInTheBrowser(unittest.TestCase):
         self.assertEqual(out["startHere"], START_HERE)
         self.assertEqual(out["groups"][0], "Start here")
         self.assertEqual(out["groups"][-1], "Scenes")
-        self.assertLessEqual(out["pickerHeight"], 5000)
+        self.assertLessEqual(out["pickerHeight"], 5200)          # ~85 effects in 2 columns (5040 px with Path)
         self.assertEqual(out["blurbsCut"], [])
         self.assertFalse(out["hasUtility"])
         # 3. preview, then close
