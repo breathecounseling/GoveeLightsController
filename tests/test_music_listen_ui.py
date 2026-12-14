@@ -92,7 +92,9 @@ class MusicInTheBrowser(unittest.TestCase):
         self.assertTrue(idle["tapHidden"])
         self.assertTrue(idle["playerHidden"])
         self.assertFalse(idle["sync"])                    # the listening timing shows while listening
-        self.assertEqual(idle["songOffset"], 40)          # read from /api/music/settings
+        self.assertEqual(idle["songOffset"], 70)          # the default until one is saved
+        self.assertEqual(idle["asked"], [])               # nothing asked of the song endpoints with the page
+        self.assertFalse(idle["savedOpen"])
 
         # --- listening: the updates the real server took
         self.assertTrue(out["worklet"])                   # raw samples through the AudioWorklet tap
@@ -155,11 +157,11 @@ class MusicInTheBrowser(unittest.TestCase):
         self.assertGreater(m["hits"]["hat"], 40)
         self.assertGreater(m["downbeats"], 8)
         ready = out["ready"]
-        self.assertEqual((ready["name"], ready["id"], ready["saved"]), ("Test Song", "song1", "1"))
+        self.assertEqual((ready["name"], ready["id"], ready["saved"]), ("Test Song", "song1", " (1)"))
         self.assertIn("Studied in", ready["note"])
         self.assertIn("120 BPM", ready["note"])
         self.assertIn("screen on", ready["note"])
-        self.assertEqual((ready["off"], ready["offOut"]), ("40", "+40 ms"))
+        self.assertEqual((ready["off"], ready["offOut"]), ("70", "+70 ms"))
 
         # --- playing: position updates, pause, seek
         self.assertEqual(out["playing"]["btn"], "⏸ Pause")
@@ -182,7 +184,7 @@ class MusicInTheBrowser(unittest.TestCase):
         self.assertIn("after the lights flash", tap["res"])
         self.assertEqual(len(out["settings"]), 1, out["settings"])
         self.assertEqual(list(out["settings"][0]["offset_ms"]), ["song"])
-        self.assertAlmostEqual(out["settings"][0]["offset_ms"]["song"], 40 - tap["d"], delta=1)
+        self.assertAlmostEqual(out["settings"][0]["offset_ms"]["song"], 70 - tap["d"], delta=1)
         self.assertEqual(out["afterTap"]["off"], out["settings"][0]["offset_ms"]["song"])
 
         # --- forgetting asks first and only then sends DELETE
@@ -190,7 +192,7 @@ class MusicInTheBrowser(unittest.TestCase):
         self.assertEqual(len(out["deletes"]), 1)
         self.assertEqual(out["deletes"][0][0], "DELETE")
         self.assertTrue(out["deletes"][0][1].endswith("/api/song?id=song1"))
-        self.assertEqual(out["forgot"], {"player": True, "saved": True})
+        self.assertEqual(out["forgot"], {"player": True, "n": " (0)", "list": "None yet."})
 
         # --- a desktop browser offers the PC's own sound, and says what to tick without it
         self.assertEqual(out["desktop"], {"pc": True, "text": "🖥 Listen to this PC"})

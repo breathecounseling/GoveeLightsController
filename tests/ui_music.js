@@ -25,6 +25,8 @@ const { chromium } = require('playwright');
     page.on('response', async r => { if (r.url().endsWith('/api/beat') && r.request().method() === 'POST') out.beatReplies.push(r.status()) });
     // the song endpoints, per the contract (the server side is another track's)
     let songs = [];
+    const asked = new Set();                     // song / music endpoints the page asked for
+    page.on('request', r => { const p = new URL(r.url()).pathname; if (/^\/api\/(songs?|music)/.test(p)) asked.add(r.method() + ' ' + p) });
     await page.route(u => u.pathname === '/api/songs', r => r.fulfill({ json: { songs } }));
     await page.route(u => u.pathname === '/api/song' && !u.search, async r => {
       if (r.request().method() !== 'POST') return r.fulfill({ status: 405, json: { ok: false } });
@@ -37,7 +39,8 @@ const { chromium } = require('playwright');
     await page.route(u => u.pathname === '/api/song/play', r => { out.plays.push({ at: Date.now(), body: JSON.parse(r.request().postData()) }); r.fulfill({ json: { ok: true } }) });
     await page.route(u => u.pathname === '/api/music/settings', r => {
       if (r.request().method() === 'POST') out.settings.push(JSON.parse(r.request().postData()));
-      r.fulfill({ json: { ok: true, offset_ms: { mic: 70, pc: 70, song: 40 } } });
+      const b = r.request().method() === 'POST' ? JSON.parse(r.request().postData()) : {};
+      r.fulfill({ json: { ok: true, offset_ms: Object.assign({ mic: 70, pc: 70, song: 70 }, b.offset_ms) } });
     });
     const width = async (where) => {
       const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.body.scrollWidth, innerWidth]);
@@ -56,7 +59,8 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => document.querySelector('#songSaved') && MUS, null, { timeout: 5000 });
     await page.locator('#musCard').scrollIntoViewIfNeeded();
     out.idle = await page.evaluate(() => ({ sync: $('syncRow').offsetParent !== null, pcHidden: $('pcBtn').hidden, tapHidden: $('tapAlongBtn').hidden, note: $('listenNote').textContent,
-      savedHidden: $('songSaved').hidden, playerHidden: $('songPlayer').hidden, songOffset: MUS.offset.song }));
+      savedOpen: $('songSaved').open, playerHidden: $('songPlayer').hidden, songOffset: MUS.offset.song }));
+    out.idle.asked = [...asked];
     await width('idle'); await touch('#musCard button:not([hidden]), #musCard summary', 'idle');
     await shot('1-music-card');
     out.steps.push('idle');
@@ -127,7 +131,7 @@ const { chromium } = require('playwright');
     page.once('dialog', d => d.accept());
     await page.click('#songList button');
     await page.waitForTimeout(500);
-    out.forgot = await page.evaluate(() => ({ player: $('songPlayer').hidden, saved: $('songSaved').hidden }));
+    out.forgot = await page.evaluate(() => ({ player: $('songPlayer').hidden, n: $('songN').textContent, list: $('songList').textContent }));
     out.steps.push('forgot');
     out.songMaps = out.songMaps.map(m => ({ name: m.name, duration: m.duration, fps: m.fps, bpm: m.bpm, key: m.key, n: m.frames.vocal.length,
       frameKeys: Object.keys(m.frames).sort(), bandsN: m.frames.bands.length, band0: m.frames.bands[100], chroma0: m.frames.chroma[100],

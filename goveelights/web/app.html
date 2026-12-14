@@ -643,7 +643,7 @@ body.hvon{overflow:hidden}
     </div>
     <audio id="songAudio" preload="auto" hidden></audio>
     <p class="help" id="songNote" aria-live="polite"></p>
-    <details id="songSaved" hidden><summary class="dim">Songs already studied (<span id="songN">0</span>)</summary><p class="help" style="margin-top:0">Pick the same file again to play one: its study is reused.</p><div id="songList"></div></details>
+    <details id="songSaved"><summary class="dim">Songs already studied<span id="songN"></span></summary><p class="help" style="margin-top:0">Pick the same file again to play one: its study is reused.</p><div id="songList"></div></details>
   </div>
   <div class="card" id="txtCard">
     <h2><span class="sp">Words on the Peak</span><span class="dim" style="font-size:12px;font-weight:400">type, preview, play</span></h2>
@@ -1592,7 +1592,7 @@ async function listenToggle(src){
   L.timer = setInterval(listenTick, 15);
   listenWake(LS);
   listenUI();
-  listenNote(ac.state === 'running' ? (src === 'pc' ? 'Listening to this PC… play some music.' : 'Listening… play some music.') : 'The browser is holding the audio paused. Tap Listen again (twice) to retry.');
+  listenNote(ac.state === 'running' ? (src === 'pc' ? 'Listening to this PC… play some music. You can switch to your music player: keep this tab open.' : 'Listening… play some music.') : 'The browser is holding the audio paused. Tap Listen again (twice) to retry.');
 }
 function listenStop(msg){
   const was = LS; LS = {on: false};
@@ -1613,6 +1613,7 @@ function listenBlock(L, d){
   r.copyWithin(0, n); r.set(x, r.length - n);
   const now = performance.now() / 1000;
   listenFrame(L, r, now - Math.max(0, Math.min(0.2, L.ac.currentTime - d.t)));
+  listenTick();                                   // sends and the note: on time even in a background tab
 }
 /* One analysis frame (the last 2048 samples, the last one heard at t): every feature from
    music.js, plus the old beat tracker on the 40-180 Hz flux (onsets -> tempo -> phase lock).
@@ -1655,7 +1656,7 @@ function listenTick(){
     const bars = f ? '<span class="spec" aria-hidden="true">' + f.bands.map(v => `<i style="height:${Math.round(3 + v * 15)}px"></i>`).join('') + '</span>' : '';
     const what = f ? [f.vocal > 0.4 && 'singing', f.harmonic > 0.45 && 'chords', f.percussive > 0.3 && 'drums'].filter(Boolean).join(' · ') : '';
     listenNote(paused ? 'The browser is holding the audio paused. Tap Listen again (twice) to retry.'
-      : `Listening · ${L.bpm ? Math.round(L.bpm) + ' BPM' : 'finding the beat…'} ${bars}${what ? ' <span class="dim">' + what + '</span>' : ''}${L.noWake ? ' · keep the screen on' : ''}`) }
+      : `Listening · ${L.bpm ? Math.round(L.bpm) + ' BPM' : 'finding the beat…'} ${bars}${what ? ' <span class="dim">' + what + '</span>' : ''}${L.noWake && L.src !== 'pc' ? ' · keep the screen on' : ''}`) }
 }
 /* One update for the lights (the fields of POST /api/beat): loudness, bass, the beat grid,
    and what music.js hears: 8 bands, the strongest kick/snare/hat since the last update and
@@ -1695,13 +1696,15 @@ async function listenSend(L, now){
 // ------------------------------------------------------------- music timing: "Lights early / late" per source
 /* Each source has its own timing (ms the lights run ahead of the sound): the microphone,
    this PC's sound, and a song played here (whose speakers may lag: Bluetooth ~0.2 s).
-   Saved on the lights computer (/api/music/settings); the microphone's is also the
+   Saved on the lights computer (POST /api/music/settings); the microphone's is also the
    "Early / late" slider above. */
-const MUS = {offset: {mic: 70, pc: 70, song: 70}, loaded: false};
-async function musicSettingsLoad(){
-  try { const r = await fetch('/api/music/settings'); if (!r.ok) throw 0; const j = await r.json();
-    if (j && j.offset_ms) for (const k of ['mic', 'pc', 'song']) if (typeof j.offset_ms[k] === 'number') MUS.offset[k] = j.offset_ms[k];
-    MUS.loaded = true } catch (e) { MUS.offset.mic = ST.audio_offset_ms ?? MUS.offset.mic }
+const MUS = {offset: {mic: 70, pc: 70, song: 70}};
+/* The saved timings, from the status (music.offset_ms, or the old audio_offset_ms for the
+   microphone) and from each save's reply. */
+function musicSettingsFrom(j){
+  const o = j && (j.offset_ms || (j.music && j.music.offset_ms));
+  if (j && typeof j.audio_offset_ms === 'number') MUS.offset.mic = j.audio_offset_ms;
+  if (o){ for (const k of ['mic', 'pc', 'song']) if (typeof o[k] === 'number') MUS.offset[k] = o[k] }
   songOffsetUI();
 }
 async function musicOffsetSave(src, ms){
@@ -1713,6 +1716,7 @@ async function musicOffsetSave(src, ms){
       body: JSON.stringify({offset_ms: {[src]: ms}})});
     if (r.status === 401){ location.href = '/login'; return false }
     if (!r.ok && src !== 'mic'){ toast('The lights computer couldn’t save that timing (update the app there).', 3500); return false }
+    if (r.ok) musicSettingsFrom(await r.json().catch(() => null));
   } catch (e) { if (src !== 'mic'){ toast('Couldn’t reach the lights computer.'); return false } }
   songOffsetUI();
   return true;
@@ -1787,8 +1791,8 @@ async function songLoadList(){
   songListUI();
 }
 function songListUI(){
-  const box = $('songList'), d = $('songSaved'); $('songN').textContent = SONG.list.length; d.hidden = !SONG.list.length;
-  box.innerHTML = '';
+  const box = $('songList'); $('songN').textContent = ' (' + SONG.list.length + ')';
+  box.innerHTML = SONG.list.length ? '' : '<p class="help">None yet.</p>';
   for (const s of SONG.list){
     const row = h(`<div class="row songrow"><div class="grow"><b>${esc(s.name)}</b><div class="dim" style="font-size:12px">${mmss(s.duration)}${s.bpm ? ' · ' + Math.round(s.bpm) + ' BPM' : ''}</div></div><button class="sm">Forget</button></div>`);
     row.querySelector('button').onclick = () => songForget(s);
@@ -1814,6 +1818,7 @@ async function songPick(file){
   SONG.url = URL.createObjectURL(file); a.src = SONG.url;
   SONG.name = songTitle(file.name); SONG.id = null; SONG.beats = null; $('songPlayer').hidden = true; songNote('');
   const key = songKey(file), known = songKnown()[key];
+  if (known && !SONG.list.some(s => s.id === known.id)) await songLoadList();
   if (known && SONG.list.some(s => s.id === known.id)){ SONG.id = known.id; SONG.beats = known.beats || null; return songReady() }
   SONG.busy = true; $('songPick').disabled = true;
   try {
@@ -1880,13 +1885,16 @@ function songWire(){
   const ko = $('kSongOff'), saveOff = debounce(v => musicOffsetSave('song', v), 250);
   ko.addEventListener('input', () => { $('oSongOff').textContent = fmtMs(+ko.value); saveOff(+ko.value) });
   $('pcBtn').hidden = !pcListenable();
-  songLoadList(); musicSettingsLoad();
+  $('songSaved').addEventListener('toggle', () => { if ($('songSaved').open) songLoadList() });   // asked for when opened, not with the page
+  musicSettingsFrom(ST);
 }
 /* Battery and privacy: stop listening as soon as the page is hidden (app switch, screen
-   off); the wake lock above keeps auto-lock from doing that. Coming back, a wake lock the
+   off); the wake lock above keeps auto-lock from doing that. Listening to this PC keeps
+   going in a background tab (the music player is usually in front); the worklet's blocks
+   drive it there, as background timers are slowed to once a second. Coming back, a wake lock the
    system dropped is asked for again. */
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden' && (LS.on || LS.starting)) listenStop('Listening stopped when the screen went off. Tap Listen to start again.');
+  if (document.visibilityState === 'hidden' && (LS.on || LS.starting) && LS.src !== 'pc') listenStop('Listening stopped when the screen went off. Tap Listen to start again.');
   else if (document.visibilityState === 'visible' && LS.on && (!LS.wake || LS.wake.released)) listenWake(LS);
 });
 window.addEventListener('pagehide', () => { if (LS.on) listenStop('') });
