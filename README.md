@@ -343,8 +343,12 @@ If a pull stops with "Your local changes ... would be overwritten" in `presets/`
 phone; the app is designed phone-first.
 
 * **Play:** animated preset cards rendered by the real engine, favourites (★) and tag
-  filters. Quick knobs for brightness, **master speed**, **hue** and **tap tempo**, plus
+  filters. Quick knobs for brightness, **speed of this look**, **hue** and **tap tempo**, plus
   one-tap **palette restyle** of whatever is playing. Long-press a card to edit it.
+  * Speed belongs to each look: the knob changes the look on the lights, and a saved look
+    remembers it (playlists, shows, the schedule and evolve play each look at its own
+    speed; Reset puts it back to 1×). An unsaved look starts at 1× and keeps its speed
+    when you save it. In a crossfade each look keeps its own speed until it has faded.
 * **Create:** a rack per layer: **Source** (20 generators, including 2D ones that use the
   house shape: ripple, sweep, plasma, aurora, bursts; they treat the eaves, the gable, the
   Tip and the porch as one picture in the house's true proportions, so rings are round,
@@ -565,7 +569,7 @@ microphone hears the music and the house keeps time with it:
   the same moment, so a beat lands on the Eaves, the Peak, the Tip and the Accent together.
 * The detected tempo becomes the master tempo (the one *Tap tempo* sets; never saved, so
   your own tap tempo comes back after a restart), and every tempo-synced LFO glides onto
-  the music's beat, whatever the master Speed.
+  the music's beat, whatever the look's Speed.
 * Effects see the music for about 2 seconds after the last update, then it fades out in a
   second, so nothing sticks if the phone locks. In a quiet room or between songs the
   effects go back to the master tempo. The screen is kept on while listening (where the

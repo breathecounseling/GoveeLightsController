@@ -791,6 +791,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             if a == "master":
                 ctl.set_master(b)
                 return {"ok": True}
+            if a == "look/speed":                  # Play: Speed of this look ({"speed"} or {"reset": true})
+                return {"ok": True, "look": ctl.set_look_speed(b)}
             if a == "beat":                        # Play -> Listen: the phone hears the music
                 return {"ok": True, **ctl.beat(b, auth.client_ip(self))}
             if a == "palettes":

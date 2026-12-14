@@ -107,6 +107,32 @@ itself after 4 minutes without a tap, and always before a scheduled show (so a c
 plays. Nothing is marked until you mark it. Marking a bulb shifts the later bulbs one step,
 so tonight's show would look very slightly different: mark bulbs after Thanksgiving night.
 
+## Speed is each look's own (Dec 2026)
+
+Your words: "Speed should be per effect not a global setting". The Speed knob on Play →
+Now playing is now **Speed of this look**: it shows and changes the speed of the look on the
+lights, and a saved look remembers it ("Remembered for this look only."). Slow down *Comets*
+and switch to *Fireworks*: Fireworks plays at its own speed (1× until you change it), and
+*Comets* is slow again the next time it comes on, from a tap, a playlist, a show, the
+schedule, the calendar or Tonight. **Reset** (shown only when it isn't 1×) puts it back to 1×.
+
+* Where it lives: `user_presets/_meta.json`, next to the favourites; preset files are not
+  touched. Deleting one of your own presets forgets its speed.
+* Playlists and shows play each look at that look's speed. *Evolve* plays every variation
+  at the speed of the preset it started from.
+* An unsaved look in Create starts at 1× and keeps the speed you give it while you edit;
+  *Save* / *Save as new* carries that speed to the saved preset. Editing a saved preset in
+  Create uses (and sets) that preset's speed.
+* Things the app makes up on the spot (countdowns, scoreboards, celebrations, the dusk sky,
+  the camera pattern) play at 1×; the knob still works on them but isn't remembered. When
+  one ends, the look it interrupted comes back at its own speed.
+* In a crossfade the look going out keeps its speed until it has faded; the one coming in
+  starts at its own (motion never jumps: only the rate changes).
+* **After the update the old app-wide speed is back to 1×.** It is not copied to every
+  look: set the speed on the looks you want faster or slower.
+* Each layer's own *speed* slider in Create is separate and unchanged; brightness, hue and
+  tempo are still for everything.
+
 ## Project diary
 
 * Phase 1: diagnostics (`python -m goveelights diag`): discovery, bulb counts, walker and
