@@ -11,7 +11,8 @@ the whole house, along the lights.
 Timing comes from the scene's timeline, not the speed slider: the trip starts when the
 layer starts (its "life" start, scene.py) and takes travel_s seconds, so another layer
 can start the moment it arrives (life "after": this layer; Effect.arrival below). With
-"Again" on it waits pause_s and goes again.
+"Again" on it waits pause_s (at least as long as the arrival flash or fill takes) and goes
+again.
 
 Only the layer's own target is drawn (normally Everywhere), so a route can be cropped
 like any other layer.
@@ -91,7 +92,9 @@ def path(t, ctx, P, st):
     if since < 0:
         return out
     if P["again"]:
-        since %= trip + max(0.0, P["pause_s"])
+        # the arrival action gets its moment even with no pause (else it would never show)
+        act = FLASH_S if P["arrive"] == "flash" else FILL_S if P["arrive"] == "fill" else 0.0
+        since %= trip + max(0.0, P["pause_s"], act)
     head = since / trip * (n - 1) if n > 1 else since / trip
     after = since - trip                          # seconds since it arrived (< 0: on the way)
     tail, behind = max(0.0, P["tail"]), max(0.0, min(1.0, P["behind"]))
@@ -102,9 +105,9 @@ def path(t, ctx, P, st):
     flash = math.exp(-after / FLASH_S * 3.0) if after >= 0 and P["arrive"] == "flash" else 0.0
     last = set()
     if flash > 0.003:
-        # the last part of the route: the bulbs of the last name (the whole route if none)
-        tail_n = len(_order(ctx, P["route"][-1:])) if P["route"] else n
-        last = set(seq[max(0, n - tail_n):])
+        # the last part of the route: the bulbs of the last name (the whole route if none),
+        # wherever the route first reached them (an earlier part may already cover them)
+        last = set(_order(ctx, P["route"][-1:])) if P["route"] else set(seq)
     for k, i in enumerate(seq):
         if i not in mine:
             continue

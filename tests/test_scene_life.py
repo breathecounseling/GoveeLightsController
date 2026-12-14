@@ -421,5 +421,165 @@ class PretendMusicAndTheTimeline(unittest.TestCase):
         self.assertLess(ctl.timeline()["timeline_s"], 1)
         self.assertEqual(ctl.status()["timeline"], ctl.timeline())
 
+class PartCuesKeepTheirPlace(unittest.TestCase):
+    """Part-only show cues (OnlyOn): the rest of the house keeps its own look and speed, a
+    second cue on the same part fades from the first, and a show a celebration paused comes
+    back over its own base, not over the celebration."""
+    S = staticmethod(lambda c: Scene.from_dict({"layers": [{"effect": "solid", "params": {"color": c}}]}))
+
+    def test_base_keeps_its_speed_under_a_part_cue(self):
+        L = house()
+        e = Engine(L, _Null())
+        base = Scene.from_dict({"layers": [{"effect": "rainbow"}]})
+        e.set_scene(base, speed=0.25)
+        t = 100.0
+        for k in range(11):
+            e.render(t + k * 0.1)
+        c0 = base.layers[0].clock
+        e.set_scene(self.S("#0000ff"), fade_s=0, only="Peak", speed=3.0)
+        for k in range(11, 21):
+            e.render(t + k * 0.1)
+        self.assertAlmostEqual(base.layers[0].clock - c0, 0.25, delta=0.01)   # not 3x
+        self.assertEqual(e.master["speed"], 3.0)          # the cue's look has its own
+        # a second part: the first part keeps the speed it had, the newest follows the slider
+        first = e.scene.parts[-1][1]
+        e.set_scene(self.S("#00ff00"), fade_s=0, only="Porch", speed=0.5)
+        self.assertEqual(e.scene.parts[0][2], 3.0)
+        self.assertIsNone(e.scene.parts[1][2])
+        self.assertIs(e.scene.parts[0][1], first)
+
+    def test_second_cue_on_the_same_part_fades_from_the_first(self):
+        L = house()
+        e = Engine(L, _Null())
+        e.set_scene(self.S("#ff0000"))
+        e.render(e.now())
+        e.set_scene(self.S("#0000ff"), fade_s=0, only="Peak")
+        i = L.layer_indices("Peak")[0]
+        self.assertEqual(e.render(e.now() + 0.1)[i], (0.0, 0.0, 1.0))
+        e.set_scene(self.S("#00ff00"), fade_s=10, only="Peak", transition="crossfade")
+        start = e.render(e.now() + 0.01)[i]
+        self.assertLess(start[0], 0.05)                   # never the red base
+        self.assertGreater(start[2], 0.9)                 # still the blue cue
+        mid = e.render(e.now() + 5)[i]
+        self.assertLess(mid[0], 0.05)
+        self.assertTrue(0.3 < mid[1] < 0.7 and 0.3 < mid[2] < 0.7, mid)
+        end = e.render(e.now() + 11)[i]
+        self.assertEqual(end, (0.0, 1.0, 0.0))
+        self.assertEqual(e.scene.leaving, [])             # nothing kept once the fade is done
+
+    def test_show_resumes_over_its_own_base_after_a_celebration(self):
+        from datetime import datetime
+        from test_integration import Rig
+        r = Rig(self, datetime(2026, 12, 10, 19, 0).astimezone(), {"schedule": {"enabled": False}})
+        ctl = r.ctl
+        ctl.cfg.data["shows"] = {"Mine": {"end": "resume", "cues": [
+            {"preset": "candy-cane", "seconds": 60, "fade": 0},
+            {"preset": "comets", "seconds": 60, "fade": 0, "only": "Peak"}]}}
+        ctl.play_show("Mine")
+        r.tick(61, schedule=False)
+        base = ctl.engine.scene.base
+        L = ctl.engine.layout
+        peak = set(L.layer_indices("Peak"))
+        t = ctl.engine.now() + 3
+        want = [c for i, c in enumerate(ctl.engine.scene.base.render(t, L, ctl.engine.master)) if i not in peak][:20]
+        cel = {"name": "Celebration", "layers": [{"effect": "solid", "params": {"color": "#00ff00"}}]}
+        self.assertTrue(ctl.start_interrupt(cel, 5, "Celebration", resume_show=True))
+        ctl.end_interrupt()
+        sc = ctl.engine.scene
+        self.assertIsInstance(sc, OnlyOn)
+        self.assertIs(sc.base, base)
+        self.assertEqual(ctl.interrupt["show"]["idx"], 1)
+        cols = ctl.engine.render(ctl.engine.now() + 3)          # after the 1.5 s crossfade back
+        rest = [c for i, c in enumerate(cols) if i not in peak][:20]
+        self.assertNotIn((0.0, 1.0, 0.0), rest)
+        self.assertEqual(len(rest), len(want))
+
+
+class ModulationLimits(unittest.TestCase):
+    """Numbers that would overflow on every frame are refused when the scene is read (and so
+    when it is saved), not logged 20 times a second."""
+
+    def scene(self, spec, where="_opacity"):
+        return Scene.from_dict({"layers": [{"effect": "solid", "params": {"color": "#ffffff"},
+                                            "mod": {where: spec}}]})
+
+    def test_huge_numbers_are_refused(self):
+        for spec in ({"shape": "sine", "rate": 1e308}, {"shape": "random", "rate": 1e308},
+                     {"shape": "step", "phase": 1.7e308}, {"sync": True, "beats": 1e300},
+                     {"source": "beat", "decay": 1e300}, {"depth": 1e308}, {"rate": -1e9}):
+            with self.assertRaises(ValueError, msg=spec):
+                self.scene(spec)
+
+    def test_ordinary_numbers_still_play(self):
+        L = house()
+        for spec in ({"shape": "step", "rate": 100, "phase": -1e6, "depth": -1},
+                     {"sync": True, "beats": 0}, {"source": "kick", "decay": 0, "depth": 0.5}):
+            sc = self.scene(spec)
+            for t in (0.0, 1e6, 3e7):
+                sc.render(t, L, {"speed": 1.0, "bpm": 120.0}, None)
+
+
+class PretendMusicEnds(unittest.TestCase):
+    def setUp(self):
+        from datetime import datetime
+        from test_integration import Rig
+        self.r = Rig(self, datetime(2026, 12, 10, 19, 0).astimezone(), {"schedule": {"enabled": False}})
+        self.ctl = self.r.ctl
+
+    def test_a_phone_listening_ends_it_for_good(self):
+        from goveelights.audio import AudioState
+        a, t = AudioState(), 1000.0
+        a.pretend(True, 120, now=t)
+        a.update({"level": 0.5, "bass": 0.5, "bpm": 128, "phase": 0.0}, now=t + 5, client="phone")
+        self.assertEqual(a.snapshot(t + 5.1)["source"], "mic")
+        self.assertFalse(a.pretending(t + 5.1))
+        self.assertIsNone(a.snapshot(t + 60))              # no made-up song afterwards
+
+    def test_the_tempo_comes_back(self):
+        ctl, e = self.ctl, self.ctl.engine
+        ctl.set_master({"bpm": 90})
+        ctl.music_pretend(True, 120)
+        self.assertEqual(e.master["bpm"], 120)
+        ctl.music_pretend(True, 120)                       # pressed again: still 90 to go back to
+        ctl.music_pretend(False)
+        self.assertEqual(e.master["bpm"], 90)
+        # ten minutes up: the tick puts it back
+        ctl.music_pretend(True, 120)
+        e.audio.pretend_at -= 11 * 60
+        self.r.tick(1, schedule=False)
+        self.assertEqual(e.master["bpm"], 90)
+        # a tempo set meanwhile (tap tempo, a phone) is kept
+        ctl.music_pretend(True, 120)
+        ctl.set_master({"bpm": 100})
+        ctl.music_pretend(False)
+        self.assertEqual(e.master["bpm"], 100)
+
+
+class PathArrival(unittest.TestCase):
+    def path(self, **p):
+        return Scene.from_dict({"layers": [{"effect": "path", "params": {
+            "travel_s": 2, "tail": 0, "again": False, "arrive": "flash", "colors": ["#000000"], **p}}]})
+
+    def test_flash_lights_the_part_the_route_ends_on(self):
+        L = house()
+        for route in (["Eaves", "North wall"], ["Eaves"], ["Front eave", "Eaves"]):
+            sc = self.path(route=route)
+            sc.render(0.0, L)
+            cols = sc.render(2.05, L)
+            lit = {i for i, c in enumerate(cols) if max(c) > 0.05}
+            self.assertEqual(lit, set(L.layer_indices(route[-1])), route)
+
+    def test_again_with_no_pause_still_arrives(self):
+        L = house()
+        for arrive in ("flash", "fill"):
+            sc = self.path(route=["Eaves"], again=True, pause_s=0, arrive=arrive,
+                           colors=["#000000"] if arrive == "flash" else ["#ffffff"], tail=0)
+            seen = 0.0
+            for k in range(200):
+                c = sc.render(k * 0.025, L)
+                seen = max(seen, sum(1 for x in c if max(x) > 0.5))
+            self.assertGreater(seen, len(L.layer_indices("Eaves")) // 2, arrive)
+
+
 if __name__ == "__main__":
     unittest.main()

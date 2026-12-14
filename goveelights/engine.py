@@ -121,37 +121,60 @@ class _Still:
 class OnlyOn:
     """What is on the house while a show cue plays only on part of it (cue "only": a run
     or zone name): the look that was on carries on everywhere else (`base`), and each part
-    shows its own cue's look (`parts`: [name, scene], later ones on top). A new cue on a part
-    already covered by an earlier one replaces it; a whole-house cue ends them all (the
-    engine then holds a plain scene again). The newest part comes in with the cue's
-    transition, over that part only."""
+    shows its own cue's look (`parts`: [name, scene, speed], later ones on top). A new cue on
+    a part already covered by an earlier one replaces it; a whole-house cue ends them all
+    (the engine then holds a plain scene again). The newest part comes in with the cue's
+    transition, over that part only, from what that part showed (`leaving`: the parts it
+    replaced, drawn only into the fade's "before").
 
-    def __init__(self, base, parts: list, fade: tuple | None = None):
+    Speeds: the base keeps the speed it had when the first part came in, and an earlier
+    part keeps the speed it had when a newer one arrived; only the newest part follows the
+    engine's master speed (the cue look's own speed, and the Speed slider while it plays)."""
+
+    def __init__(self, base, parts: list, fade: tuple | None = None, base_speed: float | None = None,
+                 leaving: list | None = None):
         self.base, self.parts, self.fade = base, parts, fade      # fade: (start t, seconds, mix fn)
+        self.base_speed = base_speed
+        self.leaving = leaving or []
 
     @classmethod
-    def over(cls, current, scene, name: str, layout, start: float, fade_s: float, mix) -> "OnlyOn":
+    def over(cls, current, scene, name: str, layout, start: float, fade_s: float, mix,
+             speed_now: float | None = None) -> "OnlyOn":
+        """`scene` on part `name` over `current` (a plain scene, an OnlyOn, or None).
+        speed_now: the master speed until now, which the look(s) carrying on keep."""
         new = set(layout.layer_indices(name))
         if isinstance(current, OnlyOn):
-            base = current.base
-            parts = [pt for pt in current.parts if not set(layout.layer_indices(pt[0])) <= new]
+            base, base_speed = current.base, current.base_speed
+            old = [[pt[0], pt[1], pt[2] if pt[2] is not None else speed_now] for pt in current.parts]
+            parts = [pt for pt in old if not set(layout.layer_indices(pt[0])) <= new]
+            leaving = [pt for pt in old if set(layout.layer_indices(pt[0])) <= new]
         else:
-            base, parts = current, []
-        parts.append([name, scene])
-        return cls(base, parts, (start, fade_s, mix) if fade_s > 0 else None)
+            base, base_speed, parts, leaving = current, speed_now, [], []
+        parts.append([name, scene, None])
+        fading = fade_s > 0
+        return cls(base, parts, (start, fade_s, mix) if fading else None, base_speed, leaving if fading else None)
+
+    @staticmethod
+    def _m(master, speed):
+        return master if speed is None or master is None else {**master, "speed": speed}
 
     def render(self, t, layout, master=None, audio=None):
-        out = (list(self.base.render(t, layout, master, audio)) if self.base is not None
+        out = (list(self.base.render(t, layout, self._m(master, self.base_speed), audio)) if self.base is not None
                else [(0.0, 0.0, 0.0)] * layout.n)
         fade, before = self.fade, None
-        for k, (name, sc) in enumerate(self.parts):
+        for k, (name, sc, speed) in enumerate(self.parts):
             if fade is not None and k == len(self.parts) - 1:
                 f = (t - fade[0]) / fade[1]
                 if f >= 1:
                     self.fade = fade = None
+                    self.leaving = []
                 else:
                     before = list(out)
-            cols = sc.render(t, layout, master, audio)
+                    for lname, lsc, lspeed in self.leaving:   # what this part showed until now
+                        cols = lsc.render(t, layout, self._m(master, lspeed), audio)
+                        for i in layout.layer_indices(lname):
+                            before[i] = cols[i]
+            cols = sc.render(t, layout, self._m(master, speed), audio)
             for i in layout.layer_indices(name):
                 out[i] = cols[i]
         if before is not None:
@@ -325,23 +348,34 @@ class Engine:
     TRANSITIONS = ["cut", "crossfade", "wipe", "wipe-back", "rise", "iris", "flash", "black"]
 
     def set_scene(self, scene: Scene | None, fade_s: float = 0.0, continuous: bool = False,
-                  transition: str = "crossfade", speed: float | None = None, only: str | None = None):
+                  transition: str = "crossfade", speed: float | None = None, only: str | None = None,
+                  under: tuple | None = None):
         """only: a run or zone name: the scene plays there only and what is on carries on
         everywhere else (OnlyOn; a show cue's "only on"); its transition is over that part.
         continuous=True: an edited version of the playing scene (keeps motion state).
         transition: how the old scene gives way to the new one over fade_s seconds.
         speed: the incoming look's own speed (master["speed"] becomes it); during a
         crossfade the outgoing look keeps the speed it had until it has faded out.
-        None: the speed is left as it is (and both share it)."""
+        None: the speed is left as it is (and both share it).
+        under (with only): (scene, speed) the part goes over instead of what is on now: a
+        paused show coming back puts its own base back, not the look that paused it."""
         if transition == "cut":
             fade_s = 0.0
         self.transition = transition if transition in self.TRANSITIONS else "crossfade"
         with self._lock:
             if only and scene is not None:
                 kind = self.transition
-                scene = OnlyOn.over(self.scene, scene, str(only), self.layout, self.now(), fade_s,
-                                    lambda a, b, f: self._transition(a, b, f, kind))
-                fade_s, continuous = 0.0, False
+                mix = lambda a, b, f: self._transition(a, b, f, kind)  # noqa: E731
+                if under is not None:
+                    # back over what was on before something else took over: the whole house
+                    # comes back with the transition, the part with no fade of its own
+                    scene = OnlyOn.over(under[0], scene, str(only), self.layout, self.now(), 0.0, mix,
+                                        speed_now=under[1])
+                else:
+                    scene = OnlyOn.over(self.scene, scene, str(only), self.layout, self.now(), fade_s, mix,
+                                        speed_now=float(self.master.get("speed", 1.0)))
+                    fade_s = 0.0
+                continuous = False
             if continuous and scene is not None:
                 # copy the effect memory if the old scene keeps rendering in a fade
                 scene.adopt_state(self.scene, copy=fade_s > 0 and self.scene is not None)

@@ -709,6 +709,7 @@ class AudioState:
                 return {"bpm": s.bpm, "active": self._live(now) == client, "dropped": True}
             gap = None if s.last is None else now - s.last
             s.last = now
+            self.pretend_at = None                      # real music: Pretend music is over for good
             s.level, s.bass, s.music = level, bass, music
             if music < DROP_QUIET_MUSIC:
                 s.quiet_t = now
@@ -959,7 +960,8 @@ class AudioState:
     def pretend(self, on: bool, bpm: float = 120.0, now: float | None = None) -> bool:
         """Create -> "Pretend music": a made-up song (synthetic()) at `bpm` for effects to
         follow while no phone is listening and no song or station plays, so music-following
-        settings can be tried without music. It stops by itself after PRETEND_S."""
+        settings can be tried without music. It stops by itself after PRETEND_S, and for
+        good as soon as a phone (or the PC) sends music (update())."""
         now = self.clock() if now is None else now
         with self.lock:
             if on:

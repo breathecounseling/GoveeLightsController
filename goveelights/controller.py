@@ -390,6 +390,8 @@ class Controller:
         self.lan = self.diag.lan
         self.presets = presets or PresetStore()
         self.lock = threading.RLock()
+        self._pretend_bpm: float | None = None     # the tempo before Pretend music (put back after)
+        self._pretend_set: float | None = None     # the tempo Pretend music set
         self.engine: Engine | None = None
         # preview tiles: drawn on one low-priority thread between the house's frames, and
         # kept per house layout and colours (thumbs.py)
@@ -697,10 +699,23 @@ class Controller:
         until it is turned off, a phone starts listening, or ten minutes pass. The master
         tempo follows it, so tempo-synced settings keep time with it too."""
         e = self.engine
+        was_on = self._pretend_bpm is not None
         e.audio.pretend(bool(on), bpm, e.wall())
         if on:
-            e.master["bpm"] = float(round(max(30.0, min(300.0, float(bpm)))))
+            if not was_on:
+                self._pretend_bpm = float(e.master.get("bpm", 120.0))   # the tempo it puts back
+            e.master["bpm"] = self._pretend_set = float(round(max(30.0, min(300.0, float(bpm)))))
+        else:
+            self._pretend_over()
         return self.music_meter()
+
+    def _pretend_over(self):
+        """Pretend music has ended (turned off, ten minutes up, or a phone listening): the
+        tempo it set goes back to the one before it, unless something else (a phone, tap
+        tempo) has set a tempo meanwhile."""
+        was, self._pretend_bpm = self._pretend_bpm, None
+        if was is not None and self.engine.master.get("bpm") == self._pretend_set:
+            self.engine.master["bpm"] = was
 
     def music_meter(self) -> dict:
         """Create's music meter: loudness, bass and the beat (0..1) of the music the lights
@@ -1347,7 +1362,9 @@ class Controller:
                                   "look": self.look}
             it = self.interrupt
             if resume_show and it.get("show"):
-                it["resume"] = {"show": it["show"], "label": it.get("label"), "at": time.time()}
+                # what the show had on the lights, for a part-only cue to go back over
+                it["resume"] = {"show": it["show"], "label": it.get("label"), "at": time.time(),
+                                "under": (self.engine.scene, float(self.engine.master.get("speed", 1.0)))}
             elif not resume_show:
                 it.pop("resume", None)                # anything else replaces a paused show for good
             self.interrupt["until"] = time.time() + seconds
@@ -1400,8 +1417,9 @@ class Controller:
         self.interrupt = {"scene": st["scene"], "playing": st["playing"], "live": st["live"],
                           "label": rs.get("label") or f"Show: {show['name']}", "show": show, "look": st.get("look")}
         self.interrupt["until"] = self._show_until(show, cues)
-        self.engine.set_scene(sc, 1.5, transition=cue.get("transition", "crossfade"), only=self._cue_only(cue),
-                              speed=self._enter_look(self._cue_look(cue)))
+        only = self._cue_only(cue)
+        self.engine.set_scene(sc, 1.5, transition=cue.get("transition", "crossfade"), only=only,
+                              speed=self._enter_look(self._cue_look(cue)), under=rs.get("under") if only else None)
         self.playing = {"kind": "event", "name": self.interrupt["label"]}
         log.info("show %s resumes after the interruption", show["name"])
         return True
@@ -2937,6 +2955,8 @@ class Controller:
                 self._advance()
             self._evolve_tick(now)
             self._match_tick(now)
+            if self._pretend_bpm is not None and not self.engine.audio.pretending(self.engine.wall()):
+                self._pretend_over()                     # ten minutes up, or a phone started listening
         self.bulbcheck.tick(now)
         self.colourtest.tick(now)
         self._events_tick()

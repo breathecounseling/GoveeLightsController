@@ -34,6 +34,11 @@ MUSIC = set(SOURCES) - {"lfo"}
 SPECIALS = ("_opacity",)      # moving settings that aren't an effect's own: the layer's "How strong"
 NUMBERS = ("rate", "depth", "phase", "beats", "decay")
 FLAGS = ("sync", "idle", "enabled")
+# how far each number may go: far past anything Create offers, and small enough that
+# clock x rate + phase stays a finite number on every frame (a huge rate would otherwise
+# overflow and fail 20 times a second instead of being refused when it is saved)
+LIMITS = {"rate": (-100.0, 100.0, "cycles a second"), "depth": (-100.0, 100.0, ""),
+          "phase": (-1e6, 1e6, "cycles"), "beats": (0.0, 1e4, "beats"), "decay": (0.0, 60.0, "seconds")}
 
 
 def _num_ok(v) -> bool:
@@ -49,8 +54,8 @@ def check(mods, where: str = "") -> None:
     """A layer's (or extra's) "mod" specs: ValueError, in plain words, for anything that
     would fail while the lights play: a source this version doesn't know (older saved
     scenes only use the original four), a shape that isn't one, a number that isn't a
-    number, a switch that isn't on or off. Checked once when a scene is read (and so when
-    it is saved), never per frame."""
+    number or is too big to keep working (LIMITS), a switch that isn't on or off. Checked
+    once when a scene is read (and so when it is saved), never per frame."""
     if not mods:
         return
     if not isinstance(mods, dict):
@@ -75,6 +80,11 @@ def check(mods, where: str = "") -> None:
         for k in NUMBERS:
             if k in spec and not _num_ok(spec[k]):
                 raise ValueError(f"{where}{label}: {k} must be a number (it is {spec[k]!r})")
+            if k in spec:
+                lo, hi, unit = LIMITS[k]
+                if not lo <= float(spec[k]) <= hi:
+                    raise ValueError(f"{where}{label}: {k} must be between {lo:g} and {hi:g}"
+                                     f"{' ' + unit if unit else ''} (it is {spec[k]!r})")
         for k in FLAGS:
             if k in spec and not isinstance(spec[k], (bool, int)):
                 raise ValueError(f"{where}{label}: {k} must be true or false (it is {spec[k]!r})")
