@@ -122,9 +122,13 @@ class PresetStore:
                 d = self._apply_meta(pid, d, meta)
             # "retired": a picture taken out of the built-in rotations (shows_builtin.RETIRED_PICTURES);
             # the app lists it under 'Old pictures'. It comes from the file, so a copy keeps it.
+            # builtin: shipped in presets/ (Save makes "your version"; it can't be deleted);
+            # overridden: a built-in you saved your own version of ("Restore the original" undoes it)
+            builtin = self.builtin(pid)
             out.append({"id": pid, "name": d.get("name", pid), "tags": d.get("tags", []),
                         "favorite": bool(d.get("favorite")), "retired": d.get("retired") is True,
-                        "mtime": f.stat().st_mtime})
+                        "mtime": f.stat().st_mtime, "builtin": builtin,
+                        "overridden": builtin and f.parent == self.user})
         self.broken = broken
         return sorted(out, key=lambda x: x["name"].lower())
 
@@ -157,7 +161,9 @@ class PresetStore:
         if not pid:
             base = pid = slug(scene.get("name", "preset"))
             k = 2
-            while self.builtin(pid):              # a new preset never takes a built-in's id
+            # a new preset never takes an id already in use, built-in or yours: saving "My look"
+            # twice gives my-look and my-look-2. Replacing one of yours is an explicit save with its id.
+            while self.builtin(pid) or (self.user / f"{pid}.json").exists():
                 pid = f"{base[:60]}-{k}"
                 k += 1
         self._check(pid)
