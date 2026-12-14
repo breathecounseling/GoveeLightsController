@@ -86,6 +86,11 @@ class PresetStore:
     def builtin(self, pid: str) -> bool:
         return self.split and _ID.match(pid or "") is not None and (self.dir / f"{pid}.json").exists()
 
+    def own_copy(self, pid: str) -> bool:
+        """A built-in you have your own version of (in user_presets/, same id): deleting
+        that copy puts the original back."""
+        return self.builtin(pid) and (self.user / f"{pid}.json").exists()
+
     def _meta(self) -> dict:
         try:
             m = json.loads((self.user / META).read_text(encoding="utf-8-sig"))
@@ -124,7 +129,11 @@ class PresetStore:
             # the app lists it under 'Old pictures'. It comes from the file, so a copy keeps it.
             out.append({"id": pid, "name": d.get("name", pid), "tags": d.get("tags", []),
                         "favorite": bool(d.get("favorite")), "retired": d.get("retired") is True,
-                        "mtime": f.stat().st_mtime})
+                        "mtime": f.stat().st_mtime,
+                        # a built-in replaced by your own version (Colours -> Save as my version)
+                        "own_copy": self.split and f.parent == self.user and (self.dir / f.name).exists(),
+                        # shipped with the app (a new look never takes its id: Save as new look checks)
+                        "builtin": self.split and (self.dir / f.name).exists()})
         self.broken = broken
         return sorted(out, key=lambda x: x["name"].lower())
 
@@ -443,6 +452,30 @@ class Controller:
                 e.audio.offset = v / 1000.0
             self.cfg.save()
 
+    TRY_DIM_MAX_S = 30.0
+
+    def try_dim(self, level, seconds=10.0) -> dict:
+        """Shows -> Late-night dimming -> "Try it now": the house at `level` (0.05..1) for a
+        few seconds, then exactly as it was. The engine lets it lapse by itself (Engine.dim_try),
+        so nothing has to undo it even if the phone closes; level None ends it now."""
+        e = self.engine
+        if level is None:
+            e.dim_try = None
+            return {"dim_try": None}
+        lv, sec = float(level), float(seconds)
+        if not (math.isfinite(lv) and math.isfinite(sec)):
+            raise ValueError("level and seconds must be numbers")
+        lv = max(0.05, min(1.0, lv))
+        sec = max(1.0, min(self.TRY_DIM_MAX_S, sec))
+        e.dim_try = (lv, e.dim_clock() + sec)
+        return {"dim_try": {"level": lv, "left": sec}}
+
+    def dim_try_view(self):
+        e = self.engine
+        tr = e.dim_try
+        left = tr[1] - e.dim_clock() if tr else 0
+        return {"level": tr[0], "left": round(left, 1)} if tr and left > 0 else None
+
     def set_master(self, b: dict):
         m = self.engine.master
         with self.cfg.lock:
@@ -564,6 +597,28 @@ class Controller:
     def play_preset(self, pid: str, fade: float = 1.0, manual: bool = True, keep_playlist: bool = False):
         d = self.presets.get(pid)
         self.play_scene(d, {"kind": "preset", "id": pid, "name": d.get("name", pid)}, fade, manual, keep_playlist)
+
+    def try_colours(self, d: dict, pid: str) -> bool:
+        """Play -> Colours: while the house shows preset `pid`, swap in the edited copy without
+        restarting it (snow piles and the like stay). Nothing else changes: it still reads as
+        that preset, the schedule is not paused, and sending the original back undoes it.
+        Inside a playlist the change holds until the playlist moves on; for an evolving look the
+        next variations grow from the edited one (its base). False (and nothing done) when the
+        house is showing something else."""
+        scene = Scene.from_dict(d, self.user_palettes)          # a bad scene fails before any check
+        with self.lock:
+            p = self.playing or {}
+            kind = p.get("kind")
+            on = (p.get("id") == pid if kind in ("preset", "evolve")
+                  else p.get("item") == pid if kind == "playlist" else False)
+            if (not pid or not on or self.interrupt or self.map_state or self.diag_active
+                    or (kind == "evolve") != bool(self.evolve) or (kind == "playlist") != bool(self.playlist)):
+                return False
+            if self.evolve:
+                self.evolve["base"] = json.loads(json.dumps(d))
+            self.scene_dict = scene.to_dict()
+            self.engine.set_scene(scene, 0, continuous=True)
+        return True
 
     def play_evolve(self, pid: str, minutes: float = 3.0, amount: float = 0.2, manual: bool = True,
                     fade: float | None = None):
@@ -2523,7 +2578,7 @@ class Controller:
             "mapping": bool(self.map_state), "weather": self.weather, "overlays": list(e.overlays),
             "bulb_check": self.bulbcheck.view(),
             "colour_test": self.colourtest.view(),
-            "games": self.games, "dim": round(e.dim, 2),
+            "games": self.games, "dim": round(e.dim, 2), "dim_try": self.dim_try_view(),
             "match": ({"color": (self.match_state or {}).get("color")} if self.match_state else None),
             "show": ((it or {}).get("show") or {}).get("name"),
             "dusk_intro": ({"left": max(0, round(di["until"] - time.time())), "then": di["program"]} if di else None),

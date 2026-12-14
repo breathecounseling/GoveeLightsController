@@ -386,6 +386,47 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
 .huechip span{flex:1}
 .huechip button{min-height:44px}
 </style>
+<style id="coloursCss">
+/* Play -> Colours: every colour in one look (the colours sheet), and the late-night dimming sliders */
+.pc .cscard{position:absolute;right:40px;top:0;width:44px;height:44px;background:none;border:none;border-radius:0;padding:5px 0 0;display:flex;align-items:flex-start;justify-content:center;font-size:15px;line-height:1}
+.pc [data-slot=colours] .cscard{position:static}
+.pc .cscard i{font-style:normal;display:block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:50%;background:#0b0e13b0}
+.sheet.cs{padding-bottom:0;max-height:88vh}
+.cs .csL{background:var(--p2);border:1px solid var(--line);border-radius:12px;padding:9px 10px;margin-bottom:10px}
+.cs .csH{font-size:14px;margin-bottom:7px}.cs .csH span{color:var(--dim)}.cs .csH em{color:var(--warn);font-style:normal;font-size:12px}
+.cs .csGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cs .csSw{display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 8px;text-align:left;font-size:13px;min-width:0}
+.cs .csSw i,.cs .csPre i{flex:none;width:30px;height:30px;border-radius:8px;border:1px solid #ffffff30}
+.cs .csSw span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cs .csPal{margin-bottom:8px}.cs .csPalT{font-size:13px;margin-bottom:5px}
+.cs .csPalSw{height:22px;border-radius:7px;margin-bottom:6px}
+.cs .csPal .row button,.cs .csbar button,.cs .csPick>button,.cs .csName button{min-height:44px}
+.cs .csPal .row button{flex:1 1 140px}
+.cs canvas.csPv{display:block;width:100%;height:70px;border-radius:10px;background:#040608;margin-bottom:10px}
+.cs .csNote2{font-size:12.5px;background:#1e293b;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:10px;display:flex;gap:8px;align-items:center}
+.cs .csNote2 span{flex:1}
+.csbar{position:sticky;bottom:0;background:var(--p1);display:flex;flex-wrap:wrap;gap:8px;padding:10px 0 calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);margin-top:6px;z-index:1}
+.csbar button{flex:1 1 150px}
+.cs .csName{flex:1 1 100%;display:flex;flex-direction:column;gap:6px}.cs .csName label{font-size:13px}
+.cs .csName input{min-height:44px}
+.cs .csNow{display:flex;gap:10px;align-items:center;margin:8px 0 10px}
+.cs .csNow>div{display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--dim);gap:3px}
+.cs .csNow i{display:block;width:52px;height:52px;border-radius:12px;border:1px solid #ffffff30}
+.cs .csNow .csLab{flex:1;align-items:flex-start;font-size:12px;min-width:0}.cs .csNow .csLab b{font-size:15px;color:var(--text)}
+.cs canvas#csPad{display:block;width:100%;height:200px;border-radius:12px;touch-action:none;cursor:crosshair}
+.cs .csPick .knob{margin-top:8px}.cs .csPick .knob input{height:44px}
+.cs .csPre{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cs .csPre button{display:flex;align-items:center;gap:8px;min-height:44px;padding:5px 8px;font-size:13px;text-align:left}
+.cs .csNative{margin-top:10px;min-height:48px}.cs .csNative input{width:64px;height:44px;padding:0;border:none;background:none}
+.cs .csNote{font-size:13px;border-radius:10px;padding:8px 10px;background:var(--p2);border:1px solid var(--line);margin:10px 0 4px}
+.cs .csNote.warn{border-color:#a16207;background:#2a1f05}
+.cs .csPals{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cs .csPals button{min-height:52px;text-align:left;padding:6px 8px;font-size:13px}
+.cs .csPals button i{display:block;height:14px;border-radius:5px;margin-top:4px}
+.cs .csPals button.on{border-color:var(--blue);background:#132033}
+#csNowBtn{min-height:44px}
+.dmk{grid-template-columns:78px 1fr 64px;padding-left:30px}.dmk input[type=range]{height:44px}
+</style>
 </head>
 <body>
 <header>
@@ -410,7 +451,7 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
   <div class="card">
     <div class="row"><div class="grow"><div class="dim" style="font-size:12px">Now playing</div>
       <div id="nowName" style="font-size:19px;font-weight:700">Nothing</div><div id="nowSub" class="dim" style="font-size:12.5px"></div></div>
-      <div class="row" style="gap:6px"><button class="sm" id="evoBtn" onclick="toggleEvolve()" title="Keep crossfading into fresh variations of this preset">✨ Evolve</button><button class="sm" onclick="editCurrent()">Edit</button></div></div>
+      <div class="row" style="gap:6px"><button class="sm" id="evoBtn" onclick="toggleEvolve()" title="Keep crossfading into fresh variations of this preset">✨ Evolve</button><button class="sm" id="csNowBtn" onclick="coloursNow()" title="Change the colours of what's playing">🎨 Colours</button><button class="sm" onclick="editCurrent()">Edit</button></div></div>
     <div style="margin-top:8px">
       <div class="knob"><label>Brightness</label><input id="kBri" type="range" min="0" max="1" step="0.01"><output id="oBri"></output></div>
       <div class="knob"><label>Speed</label><input id="kSpd" type="range" min="0" max="3" step="0.05"><output id="oSpd"></output></div>
@@ -543,7 +584,12 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
       <p class="help">Plays Sky at dusk when the lights come on, then your program.</p>
       <div class="grp">Late-night dimming</div>
       <label class="row"><input type="checkbox" id="dmEn"> <span>Dim the lights late at night</span></label>
-      <div class="row" style="padding-left:30px"><span class="dim">from</span><input type="time" id="dmFrom" style="width:auto;flex:1;min-width:110px"><span class="dim">to</span><input type="number" id="dmLvl" min="5" max="100" step="5" inputmode="numeric" style="width:70px"><span>%</span></div>
+      <div class="row" style="padding-left:30px"><span class="dim">from</span><input type="time" id="dmFrom" style="width:auto;flex:1;min-width:110px" oninput="dimUI()"></div>
+      <div class="knob dmk"><label for="dmLvl">How dim</label><input type="range" id="dmLvl" min="5" max="100" step="1" value="50" oninput="dimUI()"><output id="dmLvlO" for="dmLvl">50%</output></div>
+      <div class="knob dmk"><label for="dmFade">Fade over</label><input type="range" id="dmFade" min="0" max="120" step="1" value="30" oninput="dimUI()"><output id="dmFadeO" for="dmFade">30 min</output></div>
+      <p class="help" id="dmHelp" style="padding-left:30px"></p>
+      <div class="row" style="padding-left:30px"><button class="grow" id="dmTry" onclick="dimTry()" style="min-height:44px">Try it now for 10 seconds</button></div>
+      <p class="help" style="padding-left:30px">Shows that level on the house for 10 seconds, then puts it back as it was. Remember to Save schedule.</p>
       <div class="grp">Morning</div>
       <label class="row"><input type="checkbox" id="mnEn"> <span>Also on in the morning</span></label>
       <div class="row wrap" style="padding-left:30px"><span class="dim">from</span><input type="time" id="mnOn" style="width:auto;min-width:110px"><span class="dim">until</span>
@@ -1449,6 +1495,7 @@ function presetCard(p, tagline){
   let pressT; el.addEventListener('pointerdown', () => pressT = setTimeout(() => { pressT = null; editPreset(p.id) }, 600));
   ['pointerup','pointerleave','pointercancel'].forEach(ev => el.addEventListener(ev, () => clearTimeout(pressT)));
   el.addEventListener('contextmenu', e => e.preventDefault());
+  if (typeof colourBtn === 'function') colourBtn(el, p);      // 🎨 Change colours (the colours sheet)
   return el;
 }
 /* The big house scenes, up front: these ids (when installed) plus anything tagged "Featured".
@@ -1864,7 +1911,7 @@ const progVal = v => !v ? null : v.startsWith('playlist:') ? {playlist:v.slice(9
 const keepProg = (old, v) => old && progKey(old) === v ? old : progVal(v);
 function schedForm(){ const s = SCH; $('scEn').checked = !!s.enabled; $('scOn').value = s.on||'sunset'; $('scOffset').value = s.on_offset_min??0; $('scOnTime').value = s.on_time||'17:00'; $('scOff').value = s.off_time||'23:00';
   $('scDefault').innerHTML = progOpts(s.default); $('scLat').value = s.lat??''; $('scLon').value = s.lon??''; drawRules(); scUI();
-  const dm = s.dim||{}, mn = s.morning||{}; $('dmEn').checked = !!dm.enabled; $('dmFrom').value = dm.from||'22:00'; $('dmLvl').value = Math.round((dm.level??0.5)*100);
+  const dm = s.dim||{}, mn = s.morning||{}; $('dmEn').checked = !!dm.enabled; $('dmFrom').value = dm.from||'22:00'; if (typeof dimLoad === 'function') dimLoad(dm);
   $('mnEn').checked = !!mn.enabled; $('mnOn').value = mn.on_time||'06:00'; $('mnOff').value = mn.off||'sunrise'; $('mnOffT').value = mn.off_time||'07:30'; mnUI();
   $('scDusk').value = Math.max(0, +s.dusk_intro_minutes || 0) }
 function mnUI(){ $('mnOffT').style.display = $('mnOff').value === 'time' ? '' : 'none' }
@@ -1884,7 +1931,7 @@ function drawRules(){ const rs = SCH.rules = SCH.rules || [];
 function addRule(){ SCH.rules.push({name:'', from:'12-01', to:'12-31'}); drawRules() }
 const DATE_RE = /^(\d{1,2}-\d{1,2}|(thanksgiving|easter|mothers-day|fathers-day|memorial-day|labor-day|mlk-day|presidents-day)([+-]\d+)?)$/i;
 async function saveSchedule(){ for (const r of SCH.rules){ if ((r.from || r.to) && (!DATE_RE.test(r.from||'') || !DATE_RE.test(r.to||''))) return toast('Dates: MM-DD or a holiday like thanksgiving+1'); if (!r.from && !r.to && !(r.days||[]).length) return toast('Give each rule dates or days') }
-  SCH.dim = {enabled: $('dmEn').checked, from: $('dmFrom').value || '22:00', level: (+$('dmLvl').value || 50)/100, fade_min: (SCH.dim||{}).fade_min || 30};
+  SCH.dim = {enabled: $('dmEn').checked, from: $('dmFrom').value || '22:00', ...dimSaved()};
   SCH.morning = {...(SCH.morning||{}), enabled: $('mnEn').checked, on_time: $('mnOn').value || '06:00', off: $('mnOff').value, off_time: $('mnOffT').value || '07:30'};
   Object.assign(SCH, {enabled:$('scEn').checked, on:$('scOn').value, on_offset_min:+$('scOffset').value, on_time:$('scOnTime').value, off_time:$('scOff').value, default:keepProg(SCH.default, $('scDefault').value), dusk_intro_minutes: Math.max(0, Math.min(120, Math.round(+$('scDusk').value || 0))), lat:$('scLat').value === '' ? null : +$('scLat').value, lon:$('scLon').value === '' ? null : +$('scLon').value});
   if (await post('schedule',{schedule:SCH})){ toast('Schedule saved'); setTimeout(refresh,300); loadTonight() } }
@@ -3682,6 +3729,370 @@ function hoShowJob(j){
   const su = await get('setup').catch(() => null);           // first run: no boxes or no location yet
   if (su && su.needed && store.get('setupSkip', '') !== '1') openSetup(su);
 })();
+</script>
+<script>
+'use strict';
+/* ------------------------------------------------------------- Colours: every colour in one look
+   Play -> 🎨 on a card, or Colours in Now playing. One sheet lists every colour the look uses,
+   layer by layer ("Glitter on the whole house: Sparkle colour, Fabric colours 1-3"), and any
+   palette a layer uses (swap it, or turn it into the layer's own colours to change them one by
+   one). Tap a colour for the chooser. While the house shows that look, each change goes to it
+   as you drag (POST colours/try: throttled, one request at a time; the look keeps running).
+   Save as my version: your copy with the same id (user_presets/, the built-in file is never
+   touched); Put the original back deletes that copy. Cancel sends the look back as it was.
+   Everything comes from /api/effects (each param's kind 'color' / 'colors'), so a colour param
+   added to any effect shows up here without code here. */
+const CS_HOUSE = [['Warm white','#ffb46b'], ['Cool white','#e8f0ff'], ['Gold','#ffb000'], ['Broncos orange','#ff4a00'],
+  ['Broncos blue','#2050ff'], ['Red','#ff1a1a'], ['Green','#00d040'], ['Ice blue','#00d8ff'], ['Purple','#a030ff'], ['Pink','#ff2fa8']];
+const CS_KEEP = ['background', 'detail'];          // scene.PALETTE_KEEP: a palette leaves these alone
+const CS_GAMMA = 2.8;                              // the bulbs' gamma (what the boxes get)
+let CS = null;
+
+function csHex(v){                                 // '#abc' / 'ABCDEF' -> '#aabbcc'
+  let s = String(v || '').trim().replace(/^#/, '').toLowerCase();
+  if (/^[0-9a-f]{3}$/.test(s)) s = s.split('').map(c => c + c).join('');
+  return /^[0-9a-f]{6}$/.test(s) ? '#' + s : '#000000' }
+const csRgb = hx => { const n = parseInt(csHex(hx).slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] };
+const csToHex = (r, g, b) => '#' + [r, g, b].map(x => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, '0')).join('');
+function csHsv(hx){ const [r, g, b] = csRgb(hx), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let hh = 0; if (d) hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [((hh * 60) + 360) % 360, mx ? d / mx : 0, mx] }
+function csFromHsv(hh, s, v){ hh = ((hh % 360) + 360) % 360; const c = v * s, x = c * (1 - Math.abs((hh / 60) % 2 - 1)), m = v - c;
+  const [r, g, b] = hh < 60 ? [c, x, 0] : hh < 120 ? [x, c, 0] : hh < 180 ? [0, c, x] : hh < 240 ? [0, x, c] : hh < 300 ? [x, 0, c] : [c, 0, x];
+  return csToHex(r + m, g + m, b + m) }
+/* How a colour comes out of the bulbs: each channel to the power 2.8, shown on a screen (gamma ~2.2). */
+const csBulb = hx => csToHex(...csRgb(hx).map(c => Math.pow(c, CS_GAMMA / 2.2)));
+function csBulbNote(hx){
+  const [r, g, b] = csRgb(hx), mx = Math.max(r, g, b), mn = Math.min(r, g, b), light = Math.pow(mx, CS_GAMMA), pct = Math.round(light * 100);
+  if (mx === 0) return {warn: true, t: 'Black: these bulbs stay off.'};
+  if (light < 0.03) return {warn: true, t: `Very dark on the bulbs (${pct < 1 ? 'almost no' : 'about ' + pct + '%'} light): from the street it will look off. Move up for brighter.`};
+  const s = (mx - mn) / mx;
+  if (s > 0.2 && s < 0.65 && mx < 0.85) return {warn: true, t: 'Muddy on the bulbs: in-between shades like browns, olives and greys come out washed out. A stronger colour (further down the whiteness slider) or a white reads better.'};
+  if (light < 0.15) return {warn: true, t: `Dim on the bulbs (about ${pct}% light). Fine for a background; a main colour wants to be brighter.`};
+  const mid = [r, g, b].filter(c => c > 0.08 && c < mx * 0.6).length;
+  if (mid) return {warn: false, t: 'The bulbs show colours stronger than a screen: the weaker part of this colour mostly drops out (see "On the bulbs").'};
+  return {warn: false, t: 'Bright and clean on the bulbs.'} }
+
+/* Where a layer plays, in words: 'the whole house', 'the Peak', 'the Eaves and the Tip'. */
+function csWhere(t){ const a = (Array.isArray(t) ? t : [t || 'all']).map(x => String(x));
+  if (!a.length || a.includes('all')) return 'the whole house';
+  const n = a.map(x => 'the ' + x); return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] }
+const csPalOf = (L, li) => L.palette && PALS[L.palette] && PALS[L.palette].length && !(L.blend === 'mask' && li) ? L.palette : '';
+
+/* Every colour in the scene: per layer {li, L, g, pal, items: [{label, get(), set(hex)}]}. */
+function csSlots(){
+  return (CS.scene.layers || []).map((L, li) => {
+    const g = EFX[L.effect]; if (!g) return null;
+    const pal = csPalOf(L, li), items = [];
+    const add = (obj, p, prefix, painted) => {
+      if (p.kind !== 'color' && p.kind !== 'colors') return;
+      if (painted && !CS_KEEP.includes(p.name)) return;             // the palette paints this one
+      const lab = ((prefix ? prefix + ': ' : '') + (p.label || p.name)).replace(/\bColor/g, 'Colour').replace(/\bcolor/g, 'colour');
+      if (p.kind === 'color') items.push({label: lab, get: () => csHex((obj.params || {})[p.name] ?? p.default),
+        set: v => { obj.params = obj.params || {}; obj.params[p.name] = v }});
+      else { const cur = () => { const v = (obj.params || {})[p.name]; return Array.isArray(v) && v.length ? v : (p.default || []) };
+        const one = lab.replace(/\b([Cc])olours\b/, '$1olour'), n = cur().length;     // 'Colours' -> 'Colour 1', 'Colour 2'
+        cur().forEach((c, k) => items.push({label: n === 1 ? one : one + ' ' + (k + 1), get: () => csHex(cur()[k]),
+          set: v => { const a = [...cur()]; a[k] = v; obj.params = obj.params || {}; obj.params[p.name] = a }})) }
+    };
+    g.params.forEach(p => add(L, p, '', !!pal));
+    (L.fx || []).forEach(u => { const f = FXD[u.type]; if (!f) return;
+      const painted = !!pal && f.params.some(p => p.kind === 'colors');       // as scene.Scene.render
+      f.params.forEach(p => add(u, p, f.label || u.type, painted)) });
+    return {li, L, g, pal, items};
+  }).filter(Boolean) }
+
+function csEls(){
+  if ($('csSheet')) return;
+  document.body.appendChild(h('<div class="scrim" id="csScrim"></div>'));
+  document.body.appendChild(h('<div class="sheet cs" id="csSheet" role="dialog" aria-modal="true" aria-labelledby="csTitle"><div class="grab"></div><h3><span id="csTitle"></span></h3><div id="csBody"></div><div class="csbar" id="csBar"></div></div>'));
+  $('csScrim').onclick = () => csCancel();
+}
+/* The 🎨 on a preset card (one line in presetCard). Also marks a built-in you have your own version of. */
+function colourBtn(el, p){
+  const b = h('<button class="cscard" aria-label="Change colours" title="Change colours"><i>🎨</i></button>');
+  b.addEventListener('pointerdown', e => e.stopPropagation());          // not the card's long press
+  b.onclick = e => { e.stopPropagation(); coloursFor(p.id) };
+  (el.querySelector('[data-slot=colours]') || el).appendChild(b);       // the card's own place for it, if it has one
+  if (p.own_copy){ const tg = el.querySelector('[data-slot=tag]') || el.querySelector('.tg'); if (tg) tg.textContent = [tg.textContent, 'your version'].filter(Boolean).join(' · ') }
+}
+async function coloursFor(id){
+  let r; try { r = await get('preset/colours?id=' + encodeURIComponent(id)) } catch (e){ return toast('Could not open that look') }
+  csOpen({id, scene: r.scene, builtin: r.builtin, own: r.own_copy});
+}
+/* Now playing -> Colours: the preset on now (a playlist's current one, an evolving one's base), else the scene itself. */
+async function coloursNow(){
+  const p = ST.playing; if (!p) return toast('Play a look first, then change its colours');
+  const id = p.kind === 'preset' || p.kind === 'evolve' ? p.id : p.kind === 'playlist' ? p.item : null;
+  if (id && PRESETS.some(x => x.id === id)) return coloursFor(id);
+  const r = await get('scene').catch(() => null); if (!r || !r.scene) return toast('Nothing to change here');
+  csOpen({id: null, scene: r.scene, builtin: false, own: false});
+}
+function csOpen(o){
+  if (CS) csCancel();
+  csEls();
+  const meta = PRESETS.find(p => p.id === o.id);
+  CS = {id: o.id, name: o.scene.name || (meta && meta.name) || 'This look', orig: JSON.stringify(o.scene), scene: JSON.parse(JSON.stringify(o.scene)),
+        builtin: !!o.builtin, own: !!o.own, sent: false, busy: false, again: false, at: 0, closed: false, confirmBack: false, pvT: null};
+  $('csTitle').textContent = 'Colours · ' + CS.name;
+  csList(); csBar();
+  $('csSheet').scrollTop = 0; $('csSheet').classList.add('on'); $('csScrim').classList.add('on');
+}
+function csClose(){ if (CS) CS.closed = true; CS = null; if (!$('csSheet')) return; $('csSheet').classList.remove('on'); $('csScrim').classList.remove('on') }
+/* The house is showing this look right now (the only time a change goes to it). */
+const csLive = () => { const p = ST.playing; if (!CS || !CS.id || !p || ST.interrupt) return false;
+  return p.kind === 'preset' || p.kind === 'evolve' ? p.id === CS.id : p.kind === 'playlist' ? p.item === CS.id : false };
+const csDirty = () => !!CS && JSON.stringify(CS.scene) !== CS.orig;
+
+function csList(){
+  const c = CS, box = $('csBody'); box.innerHTML = ''; $('csBar').style.display = '';
+  const live = csLive(), pk = (ST.playing || {}).kind;
+  const inPl = live && pk === 'playlist' ? ` It is playing inside the playlist <b>${esc(ST.playing.name || '')}</b>: your changes stay on until the playlist moves on, so save to keep them.`
+    : live && pk === 'evolve' ? ' It is evolving: the next variations grow from your colours.' : '';
+  box.appendChild(h(`<p class="help" style="margin-top:0">${live ? (ST.live ? 'Tap a colour to change it. The house shows each change as you make it.' + inPl : 'Tap a colour to change it. The preview at the top of the app shows each change (the house is not lit).')
+    : 'Tap a colour to change it. The house is not showing this look, so the preview here shows your changes.'}</p>`));
+  if (!live){ c.pv = h('<canvas class="csPv" aria-label="Preview of this look"></canvas>'); box.appendChild(c.pv); csPreview() } else c.pv = null;
+  const mp = (ST.master || {}).palette;
+  if (mp){ const n = h(`<div class="csNote2"><span>The palette <b>${esc(mp)}</b> from Play is restyling every look right now, so colour changes won't show until it is off.</span><button class="sm">Turn it off</button></div>`);
+    n.querySelector('button').onclick = async () => { if (await post('master', {palette: ''})){ ST.master = {...ST.master, palette: ''}; n.remove() } }; box.appendChild(n) }
+  let count = 0;
+  const slots = csSlots(), head = s => (s.g.label || s.L.effect) + ' on ' + csWhere(s.L.target), seen = {};
+  const ORD = ['1st', '2nd', '3rd'];
+  slots.forEach(s => {
+    const k = head(s), dup = slots.filter(x => head(x) === k).length > 1, nth = seen[k] = (seen[k] || 0) + 1;
+    const sec = h(`<div class="csL"><div class="csH"><b>${esc(s.g.label || s.L.effect)}</b> <span>on ${esc(csWhere(s.L.target))}${dup ? ` (${ORD[nth - 1] || nth + 'th'})` : ''}</span>${s.L.enabled === false ? ' <em>(switched off)</em>' : ''}</div></div>`);
+    if (s.pal){ const cols = PALS[s.pal];
+      const pr = h(`<div class="csPal"><div class="csPalT">Colours from the palette <b>${esc(s.pal)}</b></div><div class="csPalSw" style="background:${palCss(cols)}"></div><div class="row wrap"><button class="sm" data-a="swap">Swap palette</button><button class="sm" data-a="own">Change these one by one</button></div></div>`);
+      pr.querySelector('[data-a=swap]').onclick = () => csPalettes(s);
+      pr.querySelector('[data-a=own]').onclick = () => csDetach(s);
+      sec.appendChild(pr); count++ }
+    if (s.items.length){ const grid = h('<div class="csGrid"></div>');
+      s.items.forEach(it => { const b = h(`<button class="csSw"><i style="background:${it.get()}"></i><span>${esc(it.label)}</span></button>`);
+        b.onclick = () => csChooser(it, s); grid.appendChild(b); count++ });
+      sec.appendChild(grid);
+      if (!s.pal) { const sw = h('<button class="sm" style="margin-top:6px;min-height:44px">Use a palette instead</button>'); sw.onclick = () => csPalettes(s); sec.appendChild(sw) } }
+    else if (!s.pal) sec.appendChild(h('<p class="help" style="margin:0">No colours of its own: it draws with its own built-in colours.</p>'));
+    box.appendChild(sec);
+  });
+  if (!count) box.appendChild(h('<p class="help">This look has no colours to change.</p>'));
+}
+function csBar(){
+  const c = CS, bar = $('csBar'); if (!c) return; bar.innerHTML = '';
+  const add = (html, fn) => { const b = h(html); b.onclick = fn; bar.appendChild(b); return b };
+  if (c.id) add(`<button id="csMine" class="pri">${c.builtin ? 'Save as my version' : 'Save changes'}</button>`, csSaveMine).disabled = !csDirty();
+  add('<button id="csNew">Save as new look</button>', csAskName);
+  if (c.own) add(c.confirmBack ? '<button id="csOrig" class="bad">Tap again to put the original back</button>' : '<button id="csOrig">Put the original back</button>', csOriginal);
+  add('<button id="csCancel" class="ghost">Cancel</button>', () => csCancel());
+}
+
+/* One change: to the house when it shows this look, else to the preview here. */
+function csChanged(){
+  const c = CS; if (!c) return;
+  const m = $('csMine'); if (m) m.disabled = !csDirty();
+  if (csLive()) csSend(c); else csPreviewSoon();
+}
+function csSend(c){
+  if (c.busy){ c.again = true; return }
+  c.busy = true; c.sent = true;
+  setTimeout(async () => {
+    c.again = false; c.at = performance.now();
+    try { await post('colours/try', {scene: c.scene, id: c.id}) } finally { c.busy = false }
+    if (c.again && !c.closed) csSend(c);
+  }, Math.max(0, 70 - (performance.now() - c.at)));
+}
+const csIdle = async c => { for (let k = 0; c.busy && k < 100; k++) await new Promise(r => setTimeout(r, 30)) };
+function csPreviewSoon(){ const c = CS; if (!c || !c.pv) return; clearTimeout(c.pvT); c.pvT = setTimeout(csPreview, 350) }
+function csPreview(){ const c = CS; if (c && c.pv && typeof mini === 'object') mini.add(c.pv, JSON.parse(JSON.stringify(c.scene))) }
+
+function csPalettes(s){
+  const box = $('csBody'); box.innerHTML = ''; $('csBar').style.display = 'none';
+  const el = h(`<div><button class="sm" style="min-height:44px">‹ All colours</button><p class="help">A palette paints this layer's colours (a background or detail colour stays as it is).</p><div class="csPals"></div></div>`);
+  el.querySelector('button').onclick = () => { csList(); csBar() };
+  const grid = el.querySelector('.csPals');
+  const pick = (name, label, cols) => { const b = h(`<button class="${(s.L.palette || '') === name ? 'on' : ''}">${esc(label)}${cols ? `<i style="background:${palCss(cols.slice(0, 8))}"></i>` : ''}</button>`);
+    b.onclick = () => { if (name) s.L.palette = name; else delete s.L.palette; csChanged(); csList(); csBar() }; grid.appendChild(b) };
+  pick('', 'No palette: the layer\'s own colours', null);
+  Object.keys(PALS).sort((a, b) => a.localeCompare(b)).forEach(n => pick(n, n, PALS[n]));
+  box.appendChild(el); $('csSheet').scrollTop = 0;
+}
+/* The palette's colours become the layer's own, exactly as the palette paints them now
+   (scene.apply_palette), so nothing changes on the house until a colour is changed. */
+function csDetach(s){
+  const pal = [...PALS[s.pal]], L = s.L;
+  const paint = (obj, def) => { obj.params = obj.params || {};
+    def.params.forEach(p => { if (p.kind === 'colors') obj.params[p.name] = [...pal] });
+    def.params.filter(p => p.kind === 'color' && !CS_KEEP.includes(p.name)).forEach((p, k) => { obj.params[p.name] = pal[k % pal.length] }) };
+  paint(L, s.g);
+  (L.fx || []).forEach(u => { const f = FXD[u.type]; if (f && f.params.some(p => p.kind === 'colors')) paint(u, f) });
+  delete L.palette; csChanged(); csList(); csBar();
+}
+
+/* The colour chooser: across for the colour, up for brighter, whiteness below; house favourites; any colour. */
+function csChooser(it, s){
+  const box = $('csBody'); box.innerHTML = ''; $('csBar').style.display = 'none';
+  let [hu, sa, va] = csHsv(it.get());
+  const el = h(`<div class="csPick">
+    <button class="sm" id="csBack">‹ All colours</button>
+    <div class="csNow"><div><i id="csSwS"></i><span>On screen</span></div><div><i id="csSwB"></i><span>On the bulbs</span></div>
+      <div class="csLab"><b>${esc(it.label)}</b><span>${esc(s.g.label || s.L.effect)} on ${esc(csWhere(s.L.target))}</span><code id="csHex"></code></div></div>
+    <canvas id="csPad" aria-label="Colour picker: across picks the colour, up makes it brighter"></canvas>
+    <div class="knob"><label for="csWh">Whiteness</label><input type="range" id="csWh" min="0" max="100" step="1"><output id="csWhO"></output></div>
+    <div class="grp">House favourites</div><div class="csPre"></div>
+    <label class="row csNative"><span class="grow">Any colour (your phone's own picker)</span><input type="color" id="csNat" aria-label="Any colour"></label>
+    <p class="csNote" id="csNote"></p>
+    <div class="row" style="margin-top:8px"><button class="pri grow" id="csUse" style="min-height:48px">Use this colour</button></div></div>`);
+  box.appendChild(el); $('csSheet').scrollTop = 0;
+  const back = () => { csList(); csBar() };
+  el.querySelector('#csBack').onclick = back; el.querySelector('#csUse').onclick = back;
+  CS_HOUSE.forEach(([n, hx]) => { const b = h(`<button><i style="background:${hx}"></i><span>${esc(n)}</span></button>`);
+    b.onclick = () => { [hu, sa, va] = csHsv(hx); show(hx) }; el.querySelector('.csPre').appendChild(b) });
+  const pad = el.querySelector('#csPad'), wh = el.querySelector('#csWh');
+  function draw(){
+    const W = pad.clientWidth, H = pad.clientHeight, dpr = devicePixelRatio || 1; if (!W) return;
+    if (pad.width !== Math.round(W * dpr)){ pad.width = Math.round(W * dpr); pad.height = Math.round(H * dpr) }
+    const g = pad.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const gh = g.createLinearGradient(0, 0, W, 0);
+    for (let k = 0; k <= 6; k++) gh.addColorStop(k / 6, csFromHsv(k * 60, 1, 1));
+    g.fillStyle = gh; g.fillRect(0, 0, W, H);
+    g.fillStyle = `rgba(255,255,255,${1 - sa})`; g.fillRect(0, 0, W, H);
+    const gv = g.createLinearGradient(0, 0, 0, H); gv.addColorStop(0, 'rgba(0,0,0,0)'); gv.addColorStop(1, 'rgba(0,0,0,1)');
+    g.fillStyle = gv; g.fillRect(0, 0, W, H);
+    const x = Math.max(12, Math.min(W - 12, hu / 360 * W)), y = Math.max(12, Math.min(H - 12, (1 - va) * H));   // the ring stays in view
+    g.lineWidth = 3; g.strokeStyle = '#000'; g.beginPath(); g.arc(x, y, 11, 0, 7); g.stroke();
+    g.lineWidth = 2; g.strokeStyle = '#fff'; g.beginPath(); g.arc(x, y, 11, 0, 7); g.stroke();
+  }
+  function show(hx, quiet){
+    hx = hx || csFromHsv(hu, sa, va);
+    el.querySelector('#csSwS').style.background = hx; el.querySelector('#csSwB').style.background = csBulb(hx);
+    el.querySelector('#csHex').textContent = hx; el.querySelector('#csNat').value = hx;
+    wh.value = Math.round((1 - sa) * 100); el.querySelector('#csWhO').textContent = wh.value + '%';
+    const n = csBulbNote(hx), note = el.querySelector('#csNote'); note.textContent = n.t; note.classList.toggle('warn', n.warn);
+    draw();
+    if (!quiet && hx !== it.get()){ it.set(hx); csChanged() }
+  }
+  const at = e => { const r = pad.getBoundingClientRect();
+    hu = Math.max(0, Math.min(359.9, (e.clientX - r.left) / r.width * 360)); va = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+    if (sa < 0.02 && va > 0) sa = 1;                   // from a white or grey: the first touch picks a colour
+    show() };
+  pad.addEventListener('pointerdown', e => { e.preventDefault(); try { pad.setPointerCapture(e.pointerId) } catch (x) {} pad._on = true; at(e) });
+  pad.addEventListener('pointermove', e => { if (pad._on) at(e) });
+  ['pointerup', 'pointercancel'].forEach(t => pad.addEventListener(t, () => { pad._on = false }));
+  wh.oninput = () => { sa = 1 - wh.value / 100; show() };
+  el.querySelector('#csNat').oninput = e => { const hx = csHex(e.target.value); [hu, sa, va] = csHsv(hx); show(hx) };
+  requestAnimationFrame(() => show(it.get(), true));
+}
+
+async function csSaveMine(){
+  const c = CS; if (!c || !c.id) return;
+  await csIdle(c);
+  if (!await post('preset/save', {scene: c.scene, id: c.id})) return;
+  csClose(); delete thumbs.data[c.id];
+  toast(c.builtin ? 'Saved as your version. "Put the original back" undoes it.' : 'Saved', 3000);
+  await loadPresets();
+}
+/* The id the server gives a new look called `name` (controller.slug, and PresetStore.save
+   stepping around built-ins), so a clash with a look you already have can be asked about. */
+const CS_RESERVED = new Set(['con', 'prn', 'aux', 'nul', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(i => ['com' + i, 'lpt' + i])]);
+function csNewId(name){
+  let s = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'preset';
+  if (CS_RESERVED.has(s)) s += '-preset';
+  const base = s, builtin = id => PRESETS.some(p => p.id === id && p.builtin);
+  for (let k = 2; builtin(s); k++) s = base.slice(0, 60) + '-' + k;
+  return s }
+const csTaken = name => PRESETS.find(p => p.id === csNewId(name));
+function csAskName(){
+  const c = CS, bar = $('csBar'); bar.innerHTML = '';
+  const el = h(`<div class="csName"><label for="csNm">Name for the new look</label><input id="csNm" type="text" maxlength="60" autocomplete="off">
+    <p class="csNote warn" id="csClash" hidden></p>
+    <div class="row"><button class="grow" id="csNmBack">Back</button><button class="pri grow" id="csNmGo">Save new look</button></div></div>`);
+  bar.appendChild(el);
+  const inp = el.querySelector('#csNm'), clash = el.querySelector('#csClash'), goBtn = el.querySelector('#csNmGo');
+  let name0 = c.name + ' (my colours)';
+  for (let k = 2; csTaken(name0) && k < 100; k++) name0 = `${c.name} (my colours ${k})`;
+  inp.value = name0; inp.focus(); inp.select();
+  let replace = '';                                  // the id the owner said to replace
+  const check = () => { const t = csTaken(inp.value.trim()), id = inp.value.trim() && csNewId(inp.value.trim());
+    if (!t || replace !== id) replace = '';
+    clash.hidden = !t; if (t) clash.textContent = `You already have a look called "${t.name}". Pick another name, or tap Replace it twice to save over it.`;
+    goBtn.textContent = t ? (replace ? 'Tap again to replace it' : 'Replace it') : 'Save new look'; goBtn.classList.toggle('bad', !!t) };
+  inp.oninput = check; check();
+  el.querySelector('#csNmBack').onclick = csBar;
+  const go = async () => { const name = inp.value.trim(); if (!name) return toast('Give it a name first');
+    const t = csTaken(name);
+    if (t && replace !== t.id){ replace = t.id; check(); goBtn.textContent = 'Tap again to replace it'; return }
+    await csIdle(c);
+    const r = await post('preset/save', {scene: {...c.scene, name, favorite: false}}); if (!r) return;
+    const showing = c.sent && csLive();
+    csClose(); delete thumbs.data[r.id];
+    if (showing) await post('play', {preset: r.id, fade: 0});     // the house goes on showing it, now by its new name
+    toast(`Saved as "${name}"`, 3000); await loadPresets(); refresh() };
+  goBtn.onclick = go;
+  inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); go() } };
+}
+async function csOriginal(){
+  const c = CS; if (!c || !c.own) return;
+  if (!c.confirmBack){ c.confirmBack = true; csBar(); return }
+  await csIdle(c);
+  if (!await post('preset/delete', {id: c.id})) return;
+  const r = await get('preset/colours?id=' + encodeURIComponent(c.id)).catch(() => null);
+  csClose(); delete thumbs.data[c.id];
+  if (r) await post('colours/try', {scene: r.scene, id: c.id});     // on the house only if it shows this look
+  toast('The original is back', 2500); await loadPresets();
+}
+async function csCancel(){
+  const c = CS; if (!c) return;
+  csClose(); await csIdle(c);
+  if (c.sent) await post('colours/try', {scene: JSON.parse(c.orig), id: c.id});
+}
+/* Leaving the page mid-edit: the house gets the look back as it was (unsaved changes don't stay
+   on it). If the page comes back (the phone's back button), the sheet's changes go out again. */
+addEventListener('pagehide', () => { const c = CS; if (!c || !c.sent || !c.id) return; c.away = true;
+  try { fetch('/api/colours/try', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'},
+    body: JSON.stringify({scene: JSON.parse(c.orig), id: c.id})}) } catch (e) {} });
+addEventListener('pageshow', e => { const c = CS; if (!e.persisted || !c || !c.away) return; c.away = false; if (csDirty() && csLive()) csSend(c) });
+
+/* ------------------------------------------------------------- Shows -> Late-night dimming
+   Two sliders (how dim, how long the fade takes) and "Try it now": the house at that level for
+   10 seconds. The server ends the try by itself (Engine.dim_try), so a closed page can't leave
+   the house dimmed; leaving the page also ends it at once. */
+let DT = null, DM0 = null;
+/* Shows -> schedule loaded: the sliders show the saved level and fade, and Save schedule writes
+   those back exactly (0.33, 7 min, 180 min...) unless a slider was moved. */
+function dimLoad(dm){
+  const lv = Number(dm.level ?? 0.5), fm = Number(dm.fade_min ?? 30);
+  $('dmLvl').value = Math.round((isFinite(lv) ? lv : 0.5) * 100); $('dmFade').value = Math.max(0, Math.min(120, Math.round(fm) || 0));
+  DM0 = {level: lv, fade_min: fm, lv: $('dmLvl').value, fm: $('dmFade').value};
+  dimUI();
+}
+function dimSaved(){
+  const lv = $('dmLvl').value, fm = $('dmFade').value, k = DM0 || {};
+  return {level: lv === k.lv && isFinite(k.level) ? k.level : (+lv || 50) / 100,
+          fade_min: fm === k.fm && isFinite(k.fade_min) ? k.fade_min : Math.max(0, Math.round(+fm || 0))} }
+function dimClock(hm){ const [a, b] = String(hm || '22:00').split(':').map(Number);    // '22:00' -> '10:00 PM', as the time box shows it
+  return new Date(2000, 0, 1, a || 0, b || 0).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) }
+function dimUI(){
+  const v = dimSaved(), lv = Math.round(v.level * 100), fm = v.fade_min, from = dimClock($('dmFrom').value);
+  $('dmLvlO').textContent = lv + '%'; $('dmFadeO').textContent = fm > 0 ? fm + ' min' : 'at once';
+  $('dmHelp').textContent = lv >= 100 ? 'At 100% nothing changes: move "How dim" left to dim.'
+    : fm > 0 ? `From ${from} the lights get slowly dimmer, reaching ${lv}% of their brightness ${fm} minutes later, and stay there until they go off.`
+    : `At ${from} the lights drop straight to ${lv}% of their brightness and stay there until they go off.`;
+  if (DT && Date.now() < DT.end && !DT.busy){ DT.busy = true;
+    post('dim/try', {level: v.level, seconds: Math.max(1, (DT.end - Date.now()) / 1000)}).finally(() => { if (DT) DT.busy = false }) }
+}
+async function dimTry(){
+  if (DT){ clearInterval(DT.t); DT = null; dimTryUI(); await post('dim/try', {level: null}); return }
+  const lv = dimSaved().level;
+  if (!await post('dim/try', {level: lv, seconds: 10})) return;
+  if (!ST.live) toast('The house is not lit right now: play a look on the house to see the dimming', 3500);
+  DT = {end: Date.now() + 10000, busy: false, t: setInterval(dimTryUI, 250)}; dimTryUI();
+}
+function dimTryUI(){
+  const b = $('dmTry'); if (!b) return;
+  if (DT && Date.now() < DT.end){ b.textContent = `Showing ${Math.round(dimSaved().level * 100)}% for ${Math.ceil((DT.end - Date.now()) / 1000)} s · Stop`; b.classList.add('pri') }
+  else { if (DT){ clearInterval(DT.t); DT = null } b.textContent = 'Try it now for 10 seconds'; b.classList.remove('pri') }
+}
+addEventListener('pagehide', () => { if (!DT) return; DT = null;
+  try { fetch('/api/dim/try', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body: '{"level":null}'}) } catch (e) {} });
 </script>
 </body>
 </html>

@@ -5,7 +5,7 @@ with offsets (thanksgiving, easter, mothers-day, fathers-day, memorial-day, labo
 mlk-day, presidents-day; e.g. "thanksgiving+1"). Rules may also have "days" (weekday
 numbers, Mon=0), "on_time"/"off_time" overrides, and no program (times only). Optional
 "morning": {"enabled", "on_time", "off": "sunrise"|"time", "off_time", "program"} and
-"dim": {"enabled", "from": "22:00", "level": 0.5, "fade_min": 30}. "dusk_intro_minutes" (default 0 =
+"dim": {"enabled", "from": "22:00", "level": 0.5, "fade_min": 30 (0: at once)}. "dusk_intro_minutes" (default 0 =
 off): when the evening starts around sunset, the controller first plays the live dusk sky
 (effect "dusk") for that many minutes, then crossfades into the evening's program.
 {
@@ -236,7 +236,9 @@ def dim_factor(now: datetime, sch: dict, on: datetime | None = None) -> float:
     if now < start:
         return 1.0
     level = max(0.05, min(1.0, float(dm.get("level", 0.5))))
-    f = min(1.0, (now - start).total_seconds() / 60 / max(1.0, float(dm.get("fade_min", 30))))
+    fade = float(dm.get("fade_min", 30))
+    # fade_min 0 (or less): straight to the level at the dim time; otherwise at least a minute
+    f = 1.0 if fade <= 0 else min(1.0, (now - start).total_seconds() / 60 / max(1.0, fade))
     return 1.0 - (1.0 - level) * f
 
 

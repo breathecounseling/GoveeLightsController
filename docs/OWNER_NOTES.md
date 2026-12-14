@@ -175,6 +175,19 @@ so tonight's show would look very slightly different: mark bulbs after Thanksgiv
   changed: the dusk sky's 24 sky colours, the gift-wrap's built-in palettes, the presents'
   ribbon glints, the chimes' white apex flash (it follows the first of the chimes' own
   colours) and the old Peak pictures.
+* Dec 2026, "make the night time dimming a slider instead of hard code, and give me the
+  ability to edit individual colors in your effects": Shows → Schedule now has two sliders
+  for late-night dimming (How dim, Fade over; the fade used to be fixed at 30 minutes) and
+  **Try it now for 10 seconds**. Play has a 🎨 on every card and **🎨 Colours** in Now
+  playing: one sheet with every colour in the look; change one and the house shows it at
+  once (when it is showing that look). **Save as my version** keeps the look's name and
+  place (your copy in `user_presets/`), **Put the original back** returns the built-in.
+  Your version replaces the built-in completely: if the built-in is improved in a later
+  update, you won't see that until you put the original back. Changes reach the house
+  inside a playlist or rotation too (until it moves on), and **Save as new look** asks
+  before replacing a look you already have with the same name.
+  Colours that are still written inside an effect (not a setting) don't show in the sheet
+  until the effect gives them a setting.
 * Open-source prep: neutral defaults for new installs with the one-time migration above,
   target aliases, first-run setup, example layout, docs and `tools/export_public.py`.
 

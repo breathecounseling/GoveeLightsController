@@ -209,6 +209,10 @@ class Engine:
         self._dither_buf = [[0.0, 0.0, 0.0] for _ in layout.pixels]
         self.overlays: dict[str, tuple] = {}   # name -> (scene, blend, opacity[, until, start, decay]): weather, pad hits
         self.dim = 1.0                          # late-night dimming from the schedule
+        # Shows -> "Try it now": (level, monotonic end) stands in for `dim` until then, and
+        # lapses by itself, so the house comes back even if the phone that asked goes away
+        self.dim_try: tuple[float, float] | None = None
+        self.dim_clock = time.monotonic
         self.audio = AudioState()               # music from a listening phone (POST /api/beat)
         self.hue_sweep: tuple[float, float] | None = None   # (start, seconds): one trip round the colour wheel
         self.transition = "crossfade"
@@ -430,10 +434,17 @@ class Engine:
                 cols = self.render(self.now())
             else:
                 cols = self.render(at - self.t0, self.wall() + (at - t0))
+        dim = self.dim
+        tr = self.dim_try                       # read once: the web thread may set or clear it meanwhile
+        if tr is not None:
+            if self.dim_clock() < tr[1]:
+                dim = tr[0]
+            elif self.dim_try is tr:            # ran out (a newer try, or a Stop, is left alone)
+                self.dim_try = None
         if self.blackout:
             cols = [(0.0, 0.0, 0.0)] * len(cols)
-        elif self.brightness * self.dim != 1.0:
-            b = self.brightness * self.dim
+        elif self.brightness * dim != 1.0:
+            b = self.brightness * dim
             cols = [(c[0] * b, c[1] * b, c[2] * b) for c in cols]
         self.last_colors = cols
         self.preview_colors = calibrated_preview(self.layout, cols)
