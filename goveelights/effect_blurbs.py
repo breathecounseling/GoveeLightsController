@@ -139,6 +139,7 @@ WHOLE_HOUSE = {
 # moods. The picker searches these right after the one-liner.
 KEYWORDS = {
     "music_map": "music concert dance party sound bass vocals singing strings drums",
+    "path": "fuse route journey order",
     "spectrum": "music equaliser equalizer eq frequency sound bars",
     "kick_bloom": "music bass kick drum dance party",
     "vocal_glow": "music singing singer voice vocals",

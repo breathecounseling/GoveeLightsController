@@ -371,5 +371,51 @@ class ShowsFromACue(unittest.TestCase):
             validate_shows({"A": {"cues": [{"preset": "x", "only": 5}]}})
 
 
+class PretendMusicAndTheTimeline(unittest.TestCase):
+    """Create -> Pretend music (a made-up 120 bpm song while nothing real plays), the meter,
+    and where the playing scene's timeline is (restarted by Watch from the start)."""
+    def setUp(self):
+        from datetime import datetime
+        from test_integration import Rig
+        self.r = Rig(self, datetime(2026, 12, 10, 19, 0).astimezone(), {"schedule": {"enabled": False}})
+        self.ctl = self.r.ctl
+
+    def test_pretend_music_moves_the_meter_and_stops(self):
+        from goveelights import audio
+        ctl, a = self.ctl, self.ctl.engine.audio
+        self.assertEqual(ctl.music_meter()["level"], 0)
+        m = ctl.music_pretend(True, 120)
+        self.assertTrue(m["pretend"])
+        self.assertEqual(ctl.engine.master["bpm"], 120)
+        now = ctl.engine.wall()
+        levels = [a.snapshot(now + k * 0.05) for k in range(40)]
+        self.assertTrue(all(x and x["source"] == "pretend" for x in levels))
+        self.assertGreater(max(x["level"] for x in levels), 0)
+        self.assertTrue(ctl.status()["pretend"])
+        self.assertFalse(a.pretending(now + audio.PRETEND_S + 1))      # stops by itself
+        self.assertFalse(ctl.music_pretend(False)["pretend"])
+        self.assertIsNone(a.snapshot(now))
+
+    def test_timeline_and_watch_from_the_start(self):
+        ctl, e = self.ctl, self.ctl.engine
+        d = {"layers": [{"effect": "solid", "params": {"color": "#ff0000"}, "life": {"start_s": 5}}], "length_s": 30}
+
+        def frames(t0, secs):
+            for k in range(int(secs * 10) + 1):
+                e.render(t0 + k / 10)
+            return t0 + secs
+        ctl.play_scene(d)
+        t = frames(100.0, 3)
+        tl = ctl.timeline()
+        self.assertEqual(tl["length_s"], 30)
+        self.assertAlmostEqual(tl["timeline_s"], 3, delta=0.2)
+        ctl.play_scene(d, continuous=True)                       # an edit: the timeline goes on
+        t = frames(t, 0.5)
+        self.assertAlmostEqual(ctl.timeline()["timeline_s"], 3.5, delta=0.3)
+        ctl.play_scene(d, continuous=True, from_start=True)      # Watch from the start
+        frames(t, 0.5)
+        self.assertLess(ctl.timeline()["timeline_s"], 1)
+        self.assertEqual(ctl.status()["timeline"], ctl.timeline())
+
 if __name__ == "__main__":
     unittest.main()

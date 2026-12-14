@@ -67,20 +67,18 @@ def arrival(P: dict) -> float:
 
 
 @frame_effect("path", "Path", [
-    Param("route", "route", [], "Route", help="the parts of the house it goes through, in order; "
-                                              "none: the whole house along the lights"),
-    Param("colors", "colors", ["#ffb040", "#ff3010"], help="along the route, first part to last"),
+    Param("route", "route", [], "Route"),
+    Param("colors", "colors", ["#ffb040", "#ff3010"]),
     Param("travel_s", "number", 8.0, "Time to get there (s)", 0.5, 120, 0.5,
-          help="how long the light takes from the start of the route to the end", role="period"),
-    Param("tail", "number", 12, "Tail (bulbs)", 0, 120, 1, help="how far behind the head it still glows"),
+          role="period"),
+    Param("tail", "number", 12, "Tail (bulbs)", 0, 120, 1),
     Param("behind", "number", 0.0, "Left lit behind it", 0, 1, 0.05,
-          help="0: the route goes dark again behind the tail; 1: it stays fully lit", role="level"),
-    Param("arrive", "choice", "flash", "When it gets there", options=ARRIVE,
-          help="nothing; flash: the last part flashes white; fill: the whole route lights up"),
-    Param("again", "bool", True, "Again", help="go round again after a pause"),
+          role="level"),
+    Param("arrive", "choice", "flash", "When it gets there", options=ARRIVE),
+    Param("again", "bool", True, "Go again"),
     Param("pause_s", "number", 3.0, "Pause before going again (s)", 0, 60, 0.5),
-], "A light travels through the parts of the house in the order you pick, like a fuse, "
-   "and flashes or fills the route when it gets there. Other layers can start when it arrives.",
+], "A light runs through the parts you pick, in order, like a fuse. Other layers can start "
+   "when it gets there.",
    group="Along the lights")
 def path(t, ctx, P, st):
     out = [BLACK] * ctx.layout.n

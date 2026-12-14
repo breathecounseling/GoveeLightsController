@@ -78,6 +78,7 @@ RELOCK_GAP = 1.0                     # s without updates after which a new phase
 RELOCK_BPM = 0.04                    # and after a tempo change bigger than this (fraction)
 MAX_RATE = 30.0                      # updates a second taken from one phone (the rest are dropped)
 
+PRETEND_S = 600.0                    # Create's "Pretend music" stops by itself after 10 minutes
 KINDS = ("mic", "pc", "song")        # where the music comes from (each has its own offset)
 BANDS = ("sub", "bass", "lowmid", "mid", "highmid", "presence", "brilliance", "air")
 BAND_HZ = ((20, 60), (60, 150), (150, 400), (400, 1000), (1000, 2500), (2500, 5000), (5000, 10000),
@@ -625,6 +626,8 @@ class AudioState:
         self.updates = 0
         self.song: _SongClock | None = None
         self.station: _StationClock | None = None
+        self.pretend_at: float | None = None      # Create -> "Pretend music": when it started
+        self.pretend_bpm = 120.0
 
     @property
     def offset(self) -> float:
@@ -952,6 +955,24 @@ class AudioState:
         return {"offset_ms": off, "error_ms": round(med * 1000.0), "spread_ms": round(spread * 1000.0),
                 "taps": len(errs)}
 
+    # ------------------------------------------------------------ pretend music
+    def pretend(self, on: bool, bpm: float = 120.0, now: float | None = None) -> bool:
+        """Create -> "Pretend music": a made-up song (synthetic()) at `bpm` for effects to
+        follow while no phone is listening and no song or station plays, so music-following
+        settings can be tried without music. It stops by itself after PRETEND_S."""
+        now = self.clock() if now is None else now
+        with self.lock:
+            if on:
+                self.pretend_at, self.pretend_bpm = now, float(_num(bpm, "bpm", 30.0, 300.0))
+            else:
+                self.pretend_at = None
+        return on
+
+    def pretending(self, now: float | None = None) -> bool:
+        now = self.clock() if now is None else now
+        at = self.pretend_at
+        return at is not None and 0 <= now - at < PRETEND_S
+
     # ------------------------------------------------------------ what effects see
     def snapshot(self, now: float | None = None) -> dict | None:
         """What effects see this frame, or None when no music is coming in."""
@@ -965,6 +986,10 @@ class AudioState:
                 return sg                       # a playing song wins over the listening phones
             k = self._live(now)
             if k is None:
+                if self.pretending(now):       # Create's "Pretend music", when nothing real plays
+                    out = synthetic(now - self.pretend_at, self.pretend_bpm)
+                    out["source"] = "pretend"
+                    return out
                 return sg                       # a paused song holds the house still (else None)
             s = self.sources[k]
             age = now - s.last

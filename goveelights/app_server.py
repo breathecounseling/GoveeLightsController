@@ -92,6 +92,18 @@ def _frame_hex(ctl_engine) -> str:
     return h
 
 
+def _effect_entry(e) -> dict:
+    """An effect for the picker. "about" only when it differs from the description (the page
+    falls back to the description): saves the first open about 0.7 kB."""
+    d = {**e.to_dict(), "blurb": effect_blurbs.blurb(e.name, e.description),
+         "words": effect_blurbs.keywords(e.name), "whole_house": e.name in effect_blurbs.WHOLE_HOUSE,
+         "start": effect_blurbs.start_rank(e.name)}
+    about = effect_blurbs.about(e.description)
+    if about != e.description:
+        d["about"] = about
+    return d
+
+
 def _page(p: Path):
     """(body, gzipped body, ETag) for a file of the app, re-read only when it changes."""
     st = p.stat()
@@ -514,6 +526,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 return self._file("music.js", "text/javascript")
             if path == "/static/station.js":          # Play -> Radio station: its sheet, and sending songs' sound
                 return self._file("station.js", "text/javascript")
+            if path == "/static/timeline.js":         # Create -> When, Path, music; Shows -> only on, from a cue
+                return self._file("timeline.js", "text/javascript")
             if path == "/login":
                 return self._file("login.html", "text/html; charset=utf-8")
             if path == "/api/auth":
@@ -532,6 +546,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             try:
                 if path == "/api/status":
                     return self._json(ctl.status())
+                if path == "/api/music/meter":        # Create: the music meter (loudness, bass, beat)
+                    return self._json(ctl.music_meter())
                 if path == "/api/layout":
                     return self._json(ctl.layout_info(), revalidate=True)
                 if path == "/api/fourth":             # More -> Fourth run (never the API key itself)
@@ -545,12 +561,7 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                     return self._json({"runs": ctl.bulbcheck.runs(), "check": ctl.bulbcheck.view(),
                                        "idle_s": ctl.bulbcheck.IDLE_S})
                 if path == "/api/effects":
-                    return self._json({"effects": [{**e.to_dict(), "blurb": effect_blurbs.blurb(e.name, e.description),
-                                                    "about": effect_blurbs.about(e.description),
-                                                    "words": effect_blurbs.keywords(e.name),
-                                                    "whole_house": e.name in effect_blurbs.WHOLE_HOUSE,
-                                                    "start": effect_blurbs.start_rank(e.name)}
-                                                   for e in EFFECTS.values()],
+                    return self._json({"effects": [_effect_entry(e) for e in EFFECTS.values()],
                                        "fx": [f.to_dict() for f in FX.values()], "blends": BLENDS,
                                        "blend_info": BLEND_INFO, "group_order": GROUP_ORDER,
                                        "shapes": SHAPES, "mod_sources": SOURCES}, revalidate=True)
@@ -953,9 +964,15 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                     ctl.set_live(True)
                 return {"ok": True}
             if a == "scene":                       # editor: replace the playing scene instantly
+                if not isinstance(b.get("scene"), dict):
+                    raise ValueError("a scene must be an object")
                 ctl.play_scene(b["scene"], {"kind": "scene", "name": b["scene"].get("name", "untitled"),
-                                            "id": b.get("id")}, fade=0, continuous=True)
-                return {"ok": True, **ctl.scene_cost()}     # cost_ms, budget_ms: how heavy the draft is
+                                            "id": b.get("id")}, fade=0, continuous=True,
+                               from_start=b.get("restart") is True)    # Create -> When: from the start
+                # cost_ms, budget_ms: how heavy the draft is; timeline_s: where its timeline is
+                return {"ok": True, **ctl.scene_cost(), **ctl.timeline()}
+            if a == "music/pretend":               # Create -> Pretend music (120 bpm)
+                return {"ok": True, **ctl.music_pretend(b.get("on") is True, b.get("bpm", 120))}
             if a == "fourth/check":                 # "Is it answering now?"
                 return {"ok": True, **ctl.answer_check(str(b["mac"]))}
             if a == "fourth/answer":                # did the test turn the run green?
