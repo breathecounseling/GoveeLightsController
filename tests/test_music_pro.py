@@ -363,6 +363,29 @@ class SongMaps(unittest.TestCase):
             self.store.save(song_map(duration=60.0))
         self.assertIn("too big", str(cm.exception))
 
+    def test_kept_the_size_it_was_sent(self):
+        """A song map is kept at about the size the browser sent (whole numbers stay ints:
+        a 0 doesn't become 0.0), so the 8 MB cap means the same on both sides: a map sent
+        just under it is taken."""
+        m = song_map(duration=10.0)
+        n = len(m["frames"]["energy"])
+        m["frames"]["bands"] = [[0, 0.123, 0, 0.5, 1, 0, 0, 0.25] for _ in range(n)]
+        m["frames"]["chroma"] = [[1, 0, 0, 0, 0.37, 0, 0, 0.62, 0, 0, 0, 0] for _ in range(n)]
+        m["frames"]["vocal"] = [0] * n
+        sent = len(json.dumps(m, separators=(",", ":")))
+        with mock.patch.object(A, "SONG_MAX_BYTES", sent + 200):
+            out = self.store.save(m)
+        kept = (self.tmp / "user_songs" / f"{out['id']}.json").stat().st_size
+        self.assertLessEqual(kept, sent + 200)
+
+    def test_the_page_checks_the_same_size_and_length(self):
+        """The page refuses a song before studying it if it is longer than always fits, and
+        checks the map against the same cap before sending."""
+        page = (ROOT / "goveelights" / "web" / "app.html").read_text(encoding="utf-8")
+        self.assertIn(f"SONG_MAX_BYTES = {A.SONG_MAX_BYTES}", page)
+        mins = int(page.split("SONG_MAX_MIN = ")[1].split(",")[0])
+        self.assertLessEqual(mins * 60 * 7000, A.SONG_MAX_BYTES)       # ~6.5 kB a second, with room
+
     def test_lookup_at_a_position(self):
         sm = A.SongMap(A.check_song(song_map()), "t")
         f = sm.features(2.01)                       # frame 100 (even) and 101 (odd), half way

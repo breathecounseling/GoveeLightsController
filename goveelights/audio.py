@@ -219,7 +219,9 @@ def _age(now: float, t: float | None) -> float:
 
 # ------------------------------------------------------------ song maps
 SONG_FPS = 50
-SONG_MAX_BYTES = 8_000_000           # one song map, as uploaded (about 25 minutes at 50 frames a second)
+SONG_MAX_BYTES = 8_000_000           # one song map, as kept (about the size the browser sent: whole
+                                     # numbers stay ints): 17-20 minutes at 50 frames a second, the
+                                     # page checks its JSON against the same number before sending
 SONG_MAX_S = 3600.0
 SONG_MAX_COUNT = 300                 # songs kept in user_songs/
 SONG_HOLD = 2.0                      # s after the browser's last word that a song stops driving the lights
@@ -246,6 +248,13 @@ def _times(v, what: str, top: float, cap: int) -> list:
     return out
 
 
+def _lvl(x: float):
+    """A 0..1 level as kept in a song map: 4 decimals, whole numbers as ints (0, not 0.0:
+    the map stays the size the browser sent)."""
+    r = round(min(1.0, max(0.0, float(x))), 4)
+    return int(r) if r.is_integer() else r
+
+
 def _col(v, what: str, n: int, width: int | None) -> list:
     """One column of the song's frames: n numbers (width None) or n rows of `width`."""
     if not isinstance(v, list) or len(v) != n:
@@ -255,7 +264,7 @@ def _col(v, what: str, n: int, width: int | None) -> list:
         for x in v:
             if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
                 raise ValueError(f"frames.{what} must hold numbers")
-            out.append(round(min(1.0, max(0.0, float(x))), 4))
+            out.append(_lvl(x))
         return out
     for row in v:
         if not isinstance(row, list) or len(row) != width:
@@ -264,7 +273,7 @@ def _col(v, what: str, n: int, width: int | None) -> list:
         for x in row:
             if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
                 raise ValueError(f"frames.{what} must hold numbers")
-            r.append(round(min(1.0, max(0.0, float(x))), 4))
+            r.append(_lvl(x))
         out.append(r)
     return out
 

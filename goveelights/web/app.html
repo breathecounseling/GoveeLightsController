@@ -1803,6 +1803,9 @@ async function songForget(s){
   songLoadList();
 }
 function songProg(p, text){ const b = $('songProg'); b.hidden = p == null; if (p != null){ b.querySelector('i').style.width = Math.round(p * 100) + '%'; $('songProgT').textContent = text || '' } }
+/* A song's study (its map) is about 6-8 kB a second of music; the lights keep maps up to
+   8 MB (audio.SONG_MAX_BYTES), so songs up to 17 minutes always fit. */
+const SONG_MAX_MIN = 17, SONG_MAX_BYTES = 8000000;
 async function songPick(file){
   if (!file || SONG.busy) return;
   const a = $('songAudio');
@@ -1821,11 +1824,13 @@ async function songPick(file){
     let dec;
     try { dec = await Music.decodeMono(buf, 32000) } catch (e) { throw new Error('This file couldn’t be opened as music. Try an MP3, M4A or WAV.') }
     if (dec.x.length / dec.sr < 5) throw new Error('That’s too short to be a song.');
-    if (dec.x.length / dec.sr > 20 * 60) throw new Error('Songs up to 20 minutes, please.');
+    if (dec.x.length / dec.sr > SONG_MAX_MIN * 60) throw new Error(`That song is too long for the lights: songs up to ${SONG_MAX_MIN} minutes, please.`);
     const t0 = performance.now();
     const map = await Music.analyseSong(dec.x, dec.sr, {name: SONG.name, onProgress: p => songProg(p, `Studying the song… ${Math.round(p * 100)}%`)});
     songProg(1, 'Sending it to the lights…');
-    const r = await fetch('/api/song', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body: JSON.stringify(map)});
+    const body = JSON.stringify(map);
+    if (body.length > SONG_MAX_BYTES) throw new Error('That song has too much going on to send to the lights (its study is over 8 MB). Try a shorter song, or play it with 🎤 Listen instead.');
+    const r = await fetch('/api/song', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body});
     if (r.status === 401){ location.href = '/login'; return }
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.id) throw new Error(r.status === 404 ? 'The lights computer doesn’t know about songs yet: update the app there.' : 'The lights didn’t take the song (' + esc(j.error || r.status) + ').');
