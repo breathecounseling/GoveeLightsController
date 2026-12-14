@@ -112,11 +112,20 @@ so tonight's show would look very slightly different: mark bulbs after Thanksgiv
 The effect creator audit found ways to lose work in Create; they are fixed:
 
 * Dragging a slider now moves the house while your finger moves (before, nothing was sent
-  until you stopped). A single tap reaches the bulbs in about 35 ms on the home network.
+  until you stopped). A single tap reached the lights in about 25-35 ms when tested on
+  this computer with stand-in lights; your Wi-Fi adds a little.
 * **• unsaved** next to the name means you have changes. *Start over* (was *New*), *Open…*
   and *Edit* ask first. *Discard* still leaves the old scene one **Undo** away.
 * Play something on Play, then come back to Create: it shows what's playing. If you had
-  unsaved changes it asks instead, so your first nudge never puts the old scene back.
+  unsaved changes it asks instead (*Edit that* / *Put my scene back on*), so your first
+  nudge never puts the old scene back. The same check runs when you unlock the phone with
+  Create open, after the schedule or a playlist moved the house on.
+* *Edit* on the now-playing card goes straight to Create when the house is already
+  playing the scene you're editing (it no longer asks about your own changes).
+* *Delete preset* keeps the scene open, marked unsaved, and **Undo** after a delete gives
+  it back still unsaved (it no longer pretends it's saved under the deleted name).
+* *Start over* shows the blank scene on the phone's drawing straight away; the house only
+  shows it when it's live.
 * *Save as new* with a name you already used asks before replacing (it used to overwrite
   silently). Your own copy of a built-in is *Save as my version*; *Restore the original*
   removes it. Your presets live in `user_presets/`; the built-ins in `presets/` are never

@@ -335,8 +335,8 @@ phone; the app is designed phone-first.
   * **Nothing is lost by surprise.** The name shows **• unsaved** when you have changes.
     **Start over**, **Open…** and **Edit** ask *Keep editing / Discard / Save first*, and
     **Undo** brings back the scene you left (with its name, so Save still saves it).
-    If the house moved on while you were away (Play, a playlist, the schedule), Create
-    shows what's playing; with unsaved changes it asks *Edit that / Keep my scene* instead.
+    If the house moved on while you were away (Play, a playlist, the schedule, or with the
+    phone locked on Create), Create shows what's playing; with unsaved changes it asks *Edit that / Put my scene back on* instead.
     Opening **∿** and closing it changes nothing until you move something in it.
   * **Saving:** *Save as new* never overwrites; with a name you already use it asks
     *Replace it / Keep both*. A built-in offers **Save as my version** (yours shows in its
