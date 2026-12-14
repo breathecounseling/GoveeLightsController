@@ -3988,7 +3988,7 @@ function csAskName(){
   let replace = '';                                  // the id the owner said to replace
   const check = () => { const t = csTaken(inp.value.trim()), id = inp.value.trim() && csNewId(inp.value.trim());
     if (!t || replace !== id) replace = '';
-    clash.hidden = !t; if (t) clash.textContent = `You already have a look called "${t.name}". Saving replaces it: pick another name, or tap again to replace it.`;
+    clash.hidden = !t; if (t) clash.textContent = `You already have a look called "${t.name}". Pick another name, or tap Replace it twice to save over it.`;
     goBtn.textContent = t ? (replace ? 'Tap again to replace it' : 'Replace it') : 'Save new look'; goBtn.classList.toggle('bad', !!t) };
   inp.oninput = check; check();
   el.querySelector('#csNmBack').onclick = csBar;
