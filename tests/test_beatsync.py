@@ -164,13 +164,15 @@ console.log(JSON.stringify(lockPhase(st, 120, 0.3 + 60 * 0.25)))""")
         out = run_node(self.js("musicConf") + """
 console.log(JSON.stringify([musicConf([], 10, null), musicConf([1, 2, 3], 10, 0.9),
   musicConf([7, 7.5, 8, 8.5, 9, 9.5, 10], 10, 0.8), musicConf([7, 7.5, 8, 8.5, 9, 9.5, 10], 10, null),
-  musicConf([9, 9.5, 10], 10, 0.9)]))""")
-        none, old, full, no_tempo, few = out
+  musicConf([9, 9.5, 10], 10, 0.9), musicConf([], 10, null, 0.45), musicConf([], 10, null, 0.1)]))""")
+        none, old, full, no_tempo, few, held, hiss = out
         self.assertEqual(none, 0)
         self.assertEqual(old, 0)                          # nothing in the last 4 s
         self.assertEqual(full, 1)
         self.assertLess(no_tempo, 0.8)
         self.assertLess(few, 0.6)
+        self.assertEqual(held, 1)                         # chords without drums (a breakdown) are music
+        self.assertEqual(hiss, 0)                         # a little stray tone isn't
 
     def test_auto_range_does_not_stretch_room_noise(self):
         out = run_node(self.js("autoRange") + """
@@ -266,8 +268,8 @@ console.log(JSON.stringify([beatPhase(on, 120, 6.1), beatPhase(on, 120, 6.35),
         self.assertIn("e.conf > 0.45", tick)
         self.assertIn("phaseLock(", extract(APP, "listenFrame"))
         self.assertIn("lockPhase(", extract(APP, "listenBody"))
-        self.assertIn("'audio_offset_ms', 'settings'", APP)          # the Sync offset slider
-        self.assertIn('id="kSync"', Path("goveelights/web/app.html").read_text(encoding="utf-8"))
+        # the microphone's timing is the "Lights early / late" sheet's (saved as audio_offset_ms)
+        self.assertIn("['mic', 'The phone’s microphone'", Path("goveelights/web/app.html").read_text(encoding="utf-8"))
 
 
 # ------------------------------------------------------------------ server state

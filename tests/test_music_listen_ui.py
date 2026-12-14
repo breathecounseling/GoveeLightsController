@@ -1,9 +1,9 @@
 """Browser check of Play -> Music (tests/ui_music.js) on an iPhone-sized screen, against a
 real controller driving fake boxes: Chrome's fake microphone plays a generated WAV (drums,
 a pad and a voice at 120 BPM) and the page's /api/beat updates carry sensible bands, kicks,
-hats and singing; a generated WAV picked as a song is studied, its map POSTed (the song
-endpoints are stubbed per the contract), played with position updates, tapped along to and
-forgotten. No JS errors, no horizontal scroll, 44 px touch targets. Skipped when node or
+hats and singing; a generated WAV picked as a song is studied, its map POSTed to the real
+server and kept there, played with position updates, tapped along to (the lights' own song
+clock sets the song's timing) and forgotten. No JS errors, no horizontal scroll, 44 px touch targets. Skipped when node or
 Playwright is missing, or not on Linux (the fakes bind 127.0.0.N).
 MUSIC_SHOTS=<dir> saves screenshots of the card."""
 import json
@@ -89,10 +89,8 @@ class MusicInTheBrowser(unittest.TestCase):
         self.assertEqual(out["steps"], ["idle", "listened", "studied", "played", "forgot"], out["steps"])
         idle = out["idle"]
         self.assertTrue(idle["pcHidden"])                  # a phone can't share its own sound
-        self.assertTrue(idle["tapHidden"])
         self.assertTrue(idle["playerHidden"])
-        self.assertFalse(idle["sync"])                    # the listening timing shows while listening
-        self.assertEqual(idle["songOffset"], 70)          # the default until one is saved
+        self.assertEqual(idle["pick"], "🎵 Play a song")
         self.assertEqual(idle["asked"], [])               # nothing asked of the song endpoints with the page
         self.assertFalse(idle["savedOpen"])
 
@@ -132,9 +130,7 @@ class MusicInTheBrowser(unittest.TestCase):
         self.assertTrue(any(b.get("bpm") for b in late))
         self.assertAlmostEqual(next(b["bpm"] for b in reversed(late) if b.get("bpm")), 120, delta=3)
         self.assertEqual(out["listening"]["pressed"], "true")
-        self.assertTrue(out["listening"]["sync"])
         self.assertIn("BPM", out["listening"]["note"])
-        self.assertFalse(out["listening"]["tapHidden"])
         self.assertEqual(out["stopped"], {"on": False, "pressed": "false"})
         self.assertTrue(out["beats"][-1]["body"].get("stop"))
 
@@ -156,19 +152,20 @@ class MusicInTheBrowser(unittest.TestCase):
         self.assertGreater(m["hits"]["kick"], 18)
         self.assertGreater(m["hits"]["hat"], 40)
         self.assertGreater(m["downbeats"], 8)
+        self.assertEqual(out["songReply"]["status"], 200, out["songReply"])
+        sid = out["songReply"]["body"]["id"]
+        self.assertRegex(sid, r"^test-song-[0-9a-f]{6}$")
         ready = out["ready"]
-        self.assertEqual((ready["name"], ready["id"], ready["saved"]), ("Test Song", "song1", " (1)"))
+        self.assertEqual((ready["name"], ready["id"], ready["saved"]), ("Test Song", sid, " (1)"))
         self.assertIn("Studied in", ready["note"])
         self.assertIn("120 BPM", ready["note"])
         self.assertIn("screen on", ready["note"])
-        self.assertEqual((ready["off"], ready["offOut"]), ("70", "+70 ms"))
 
         # --- playing: position updates, pause, seek
         self.assertEqual(out["playing"]["btn"], "⏸ Pause")
         self.assertGreater(out["playing"]["t"], 1.5)
-        self.assertFalse(out["playing"]["tapHidden"])
-        posts = out["playPosts"]
-        self.assertTrue(all(p["id"] == "song1" and p["rate"] == 1 for p in posts))
+        posts = [p for p in out["playPosts"] if not p.get("stop")]
+        self.assertTrue(all(p["id"] == sid and p["rate"] == 1 for p in posts))
         playing = [p for p in posts if p["playing"]]
         self.assertGreater(len(playing), 10)                            # 4 a second (and play/seek)
         self.assertEqual([p["pos"] for p in playing[:6]], sorted(p["pos"] for p in playing[:6]))
@@ -176,22 +173,23 @@ class MusicInTheBrowser(unittest.TestCase):
         self.assertTrue(any(not p["playing"] and abs(p["pos"] - 12) < 0.1 for p in posts))   # and a seek
         self.assertEqual(out["paused"]["btn"], "▶ Play")
 
-        # --- tap along: taps 0.1 s after the beats -> the song's timing moves 100 ms later
-        tap = out["tap"]
-        self.assertGreaterEqual(tap["n"], 8, tap)
-        self.assertTrue(tap["use"], tap)
-        self.assertAlmostEqual(tap["d"], 100, delta=40)
-        self.assertIn("after the lights flash", tap["res"])
-        self.assertEqual(len(out["settings"]), 1, out["settings"])
-        self.assertEqual(list(out["settings"][0]["offset_ms"]), ["song"])
-        self.assertAlmostEqual(out["settings"][0]["offset_ms"]["song"], 70 - tap["d"], delta=1)
-        self.assertEqual(out["afterTap"]["off"], out["settings"][0]["offset_ms"]["song"])
+        # --- tap along: taps 0.1 s after the beats -> the lights for songs go 100 ms later
+        self.assertEqual(len(out["calibrations"]), 1, out["calibrations"])
+        self.assertEqual(out["calibrations"][0]["source"], "song")
+        self.assertEqual(len(out["calibrations"][0]["taps"]), 8)
+        self.assertEqual(out["calReply"]["status"], 200, out["calReply"])
+        cal = out["calReply"]["body"]
+        self.assertAlmostEqual(cal["error_ms"], 100, delta=35)
+        self.assertAlmostEqual(cal["offset_ms"], 70 - 100, delta=35)
+        self.assertIn("Set:", out["tap"]["res"])
+        self.assertEqual(ctl.music_offsets()["song"], cal["offset_ms"])        # kept by the lights
 
         # --- forgetting asks first and only then sends DELETE
         self.assertEqual(out["reused"], 1)
         self.assertEqual(len(out["deletes"]), 1)
         self.assertEqual(out["deletes"][0][0], "DELETE")
-        self.assertTrue(out["deletes"][0][1].endswith("/api/song?id=song1"))
+        self.assertTrue(out["deletes"][0][1].endswith("/api/song?id=" + sid))
+        self.assertEqual(ctl.songs.list(), [])            # the study is gone from the lights computer
         self.assertEqual(out["forgot"], {"player": True, "n": " (0)", "list": "None yet."})
 
         # --- a desktop browser offers the PC's own sound, and says what to tick without it

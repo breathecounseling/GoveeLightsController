@@ -3,15 +3,16 @@
 //  1. Listen: Chrome's fake microphone plays a generated WAV (drums, a pad, a voice); the
 //     page's updates to /api/beat (the real server) carry bands, kick/snare/hat, singing...
 //  2. Play a song: a generated WAV is picked (setInputFiles), studied, and its map POSTed to
-//     /api/song (stubbed here: the server side is built separately); then it plays and
-//     /api/song/play gets the position; Tap along sets the song timing (/api/music/settings).
+//     /api/song (the real server keeps it); then it plays and /api/song/play gets the
+//     position; ⏱ Lights early / late -> Tap along sets the song timing on the lights' own
+//     song clock (/api/music/calibrate); Forget asks, then DELETEs it.
 // No JS errors, no horizontal scroll, 44 px touch targets in the card.
 // usage: NODE_PATH=$(npm root -g) node tests/ui_music.js http://127.0.0.1:PORT/ mic.wav song.wav [shot-dir]
 const { chromium } = require('playwright');
 
 (async () => {
   const [url, micWav, songWav, shots] = process.argv.slice(2);
-  const out = { errors: [], overflow: [], small: [], steps: [], beats: [], beatReplies: [], songMaps: [], plays: [], settings: [], deletes: [] };
+  const out = { errors: [], overflow: [], small: [], steps: [], beats: [], beatReplies: [], songMaps: [], plays: [], calibrations: [], deletes: [] };
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
     `--use-file-for-fake-audio-capture=${micWav}`, '--autoplay-policy=no-user-gesture-required'] });
   try {
@@ -23,25 +24,16 @@ const { chromium } = require('playwright');
     await page.addInitScript(() => { try { localStorage.setItem('setupSkip', '1') } catch (e) {} });
     page.on('request', r => { if (r.url().endsWith('/api/beat') && r.method() === 'POST') out.beats.push({ at: Date.now(), body: JSON.parse(r.postData() || '{}') }) });
     page.on('response', async r => { if (r.url().endsWith('/api/beat') && r.request().method() === 'POST') out.beatReplies.push(r.status()) });
-    // the song endpoints, per the contract (the server side is another track's)
-    let songs = [];
-    const asked = new Set();                     // song / music endpoints the page asked for
-    page.on('request', r => { const p = new URL(r.url()).pathname; if (/^\/api\/(songs?|music)/.test(p)) asked.add(r.method() + ' ' + p) });
-    await page.route(u => u.pathname === '/api/songs', r => r.fulfill({ json: { songs } }));
-    await page.route(u => u.pathname === '/api/song' && !u.search, async r => {
-      if (r.request().method() !== 'POST') return r.fulfill({ status: 405, json: { ok: false } });
-      const m = JSON.parse(r.request().postData());
-      out.songMaps.push(m);
-      songs = [{ id: 'song1', name: m.name, duration: m.duration, bpm: m.bpm }];
-      r.fulfill({ json: { ok: true, id: 'song1' } });
-    });
-    await page.route(u => u.pathname === '/api/song' && u.search.startsWith('?id='), r => { out.deletes.push([r.request().method(), r.request().url()]); songs = []; r.fulfill({ json: { ok: true } }) });
-    await page.route(u => u.pathname === '/api/song/play', r => { out.plays.push({ at: Date.now(), body: JSON.parse(r.request().postData()) }); r.fulfill({ json: { ok: true } }) });
-    await page.route(u => u.pathname === '/api/music/settings', r => {
-      if (r.request().method() === 'POST') out.settings.push(JSON.parse(r.request().postData()));
-      const b = r.request().method() === 'POST' ? JSON.parse(r.request().postData()) : {};
-      r.fulfill({ json: { ok: true, offset_ms: Object.assign({ mic: 70, pc: 70, song: 70 }, b.offset_ms) } });
-    });
+    // what the page asks of the song endpoints (the real server answers)
+    const asked = new Set();
+    page.on('request', r => { const p = new URL(r.url()).pathname; if (/^\/api\/(songs?|music)/.test(p)) asked.add(r.method() + ' ' + p);
+      if (p === '/api/song' && r.method() === 'POST') out.songMaps.push(JSON.parse(r.postData()));
+      if (p === '/api/song' && r.method() === 'DELETE') out.deletes.push([r.method(), r.url()]);
+      if (p === '/api/song/play') out.plays.push({ at: Date.now(), body: JSON.parse(r.postData()) });
+      if (p === '/api/music/calibrate') out.calibrations.push(JSON.parse(r.postData())) });
+    page.on('response', async r => { const p = new URL(r.url()).pathname;
+      if (p === '/api/song' && r.request().method() === 'POST') out.songReply = { status: r.status(), body: await r.json().catch(() => null) };
+      if (p === '/api/music/calibrate') out.calReply = { status: r.status(), body: await r.json().catch(() => null) } });
     const width = async (where) => {
       const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.body.scrollWidth, innerWidth]);
       if (w[0] > w[2] || w[1] > w[2]) out.overflow.push(`${where}: ${w.join('/')}`);
@@ -56,10 +48,10 @@ const { chromium } = require('playwright');
 
     await page.goto(url, { waitUntil: 'load' });
     await page.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs && window.Music, null, { timeout: 10000 });
-    await page.waitForFunction(() => document.querySelector('#songSaved') && MUS, null, { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelector('#songSaved'), null, { timeout: 5000 });
     await page.locator('#musCard').scrollIntoViewIfNeeded();
-    out.idle = await page.evaluate(() => ({ sync: $('syncRow').offsetParent !== null, pcHidden: $('pcBtn').hidden, tapHidden: $('tapAlongBtn').hidden, note: $('listenNote').textContent,
-      savedOpen: $('songSaved').open, playerHidden: $('songPlayer').hidden, songOffset: MUS.offset.song }));
+    out.idle = await page.evaluate(() => ({ pcHidden: $('pcBtn').hidden, note: $('listenNote').textContent, pick: $('songPick').textContent,
+      savedOpen: $('songSaved').open, playerHidden: $('songPlayer').hidden }));
     out.idle.asked = [...asked];
     await width('idle'); await touch('#musCard button:not([hidden]), #musCard summary', 'idle');
     await shot('1-music-card');
@@ -71,8 +63,8 @@ const { chromium } = require('playwright');
     out.worklet = await page.evaluate(() => !!LS.tap);
     const t0 = Date.now();
     await page.waitForTimeout(9000);
-    out.listening = await page.evaluate(() => ({ sync: !$('syncRow').hidden && $('syncRow').offsetParent !== null, pressed: $('listenBtn').getAttribute('aria-pressed'), text: $('listenBtn').textContent, note: $('listenNote').textContent,
-      bpm: LS.bpm, tapHidden: $('tapAlongBtn').hidden }));
+    out.listening = await page.evaluate(() => ({ pressed: $('listenBtn').getAttribute('aria-pressed'), text: $('listenBtn').textContent, note: $('listenNote').textContent,
+      bpm: LS.bpm }));
     out.beatWindow = (Date.now() - t0) / 1000;
     await width('listening'); await touch('#musCard button:not([hidden]), #musCard summary', 'listening');
     await shot('2-listening');
@@ -87,33 +79,32 @@ const { chromium } = require('playwright');
     await shot('3-studying');
     await page.waitForFunction(() => !$('songPlayer').hidden, null, { timeout: 60000 });
     await page.waitForFunction(() => $('songN').textContent !== '', null, { timeout: 10000 });   // the saved list reloads after the upload
-    out.ready = await page.evaluate(() => ({ name: $('songName').textContent, note: $('songNote').textContent, id: SONG.id, saved: $('songN').textContent,
-      off: $('kSongOff').value, offOut: $('oSongOff').textContent }));
+    out.ready = await page.evaluate(() => ({ name: $('songName').textContent, note: $('songNote').textContent, id: SONG.id, saved: $('songN').textContent }));
     await width('song ready'); await touch('#musCard button:not([hidden]), #musCard summary', 'song ready');
     await shot('4-song-ready');
     out.steps.push('studied');
     const p0 = out.plays.length;
     await page.click('#songPlay');
     await page.waitForTimeout(2200);
-    out.playing = await page.evaluate(() => ({ btn: $('songPlay').textContent, time: $('songTime').textContent, t: $('songAudio').currentTime, tapHidden: $('tapAlongBtn').hidden }));
+    out.playing = await page.evaluate(() => ({ btn: $('songPlay').textContent, time: $('songTime').textContent, t: $('songAudio').currentTime }));
     await shot('5-song-playing');
-    // tap along: ten taps 0.1 s after the song's beats (the audio clock), then "Set the timing"
-    await page.click('#tapAlongBtn');
-    await page.waitForSelector('#tapPad', { timeout: 3000 });
+    // ⏱ Lights early / late -> Tap along: 8 taps 0.1 s after the song's beats (the audio clock)
+    await page.click('#musicRow button:nth-child(2)');
+    await page.waitForSelector('#sheet.on #tapPad', { timeout: 5000 });
+    await page.waitForFunction(() => /the song playing/.test(document.querySelector('#tapNote').textContent), null, { timeout: 4000 }).catch(() => {});
     if (shots) await page.locator('#sheet').screenshot({ path: `${shots}/6-tap-along.png` }).catch(e => out.errors.push('shot: ' + e.message));
-    for (let i = 0; i < 40 && out.steps.length < 99; i++){
-      const wait = await page.evaluate(() => { const a = $('songAudio'), t = a.currentTime, b = SONG.beats.find(b => b + 0.1 > t + 0.02); return b == null ? null : (b + 0.1 - t) * 1000 });
+    for (let i = 0; i < 8; i++){
+      const wait = await page.evaluate(() => { const a = $('songAudio'), t = a.currentTime, b = SONG.beats.find(b => b + 0.1 > t + 0.03); return b == null ? null : (b + 0.1 - t) * 1000 });
       if (wait == null) break;
-      await page.waitForTimeout(Math.max(0, wait - 8));
+      await page.waitForTimeout(Math.max(0, wait - 6));
       await page.dispatchEvent('#tapPad', 'pointerdown');
-      if (await page.evaluate(() => TAP && TAP.taps.length >= 10)) break;
     }
-    out.tap = await page.evaluate(() => ({ n: TAP.taps.length, d: TAP.d, res: $('tapRes').textContent, use: !$('tapUse').disabled }));
+    await page.waitForFunction(() => /Set:|Not set/.test(document.querySelector('#tapRes').textContent), null, { timeout: 6000 }).catch(() => {});
+    out.tap = await page.evaluate(() => ({ res: document.querySelector('#tapRes').textContent }));
     await touch('#sheet button', 'tap along');
     if (shots) await page.locator('#sheet').screenshot({ path: `${shots}/7-tap-result.png` }).catch(e => out.errors.push('shot: ' + e.message));
-    if (out.tap.use) await page.click('#tapUse');
-    await page.waitForTimeout(400);
-    out.afterTap = await page.evaluate(() => ({ off: MUS.offset.song, ui: $('oSongOff').textContent }));
+    await page.click('#sheet h3 button');
+    await page.waitForTimeout(200);
     await page.click('#songPlay');                                   // pause
     await page.waitForTimeout(400);
     out.paused = await page.evaluate(() => ({ btn: $('songPlay').textContent }));
@@ -144,7 +135,7 @@ const { chromium } = require('playwright');
     dp.on('pageerror', e => out.errors.push('desktop pageerror: ' + e.message));
     await dp.addInitScript(() => { try { localStorage.setItem('setupSkip', '1') } catch (e) {} });
     await dp.goto(url, { waitUntil: 'load' });
-    await dp.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs && window.Music && MUS, null, { timeout: 10000 });
+    await dp.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs && window.Music, null, { timeout: 10000 });
     await dp.waitForTimeout(300);
     out.desktop = await dp.evaluate(() => ({ pc: !$('pcBtn').hidden && $('pcBtn').offsetParent !== null, text: $('pcBtn').textContent }));
     await dp.evaluate(() => $('musCard').scrollIntoView({ block: 'center' }));

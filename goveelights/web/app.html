@@ -337,7 +337,11 @@ h2 .sp{flex:1}
 #songName{font-weight:700;margin:6px 0 2px;overflow-wrap:anywhere}
 .songrow{padding:6px 0;border-top:1px solid var(--line)}
 #listenBtn.on.hit{background:#7c3aed}
-#listenBtn,#pcBtn,#tapAlongBtn{flex:none;white-space:nowrap}
+#listenBtn,#pcBtn,#songPick{flex:none;white-space:nowrap}
+.mus .mstep{margin-top:12px}.mus .mstep:first-of-type{margin-top:2px}
+.mlooks{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mlooks button{min-height:44px;text-align:left;padding:6px 10px;font-size:13px;line-height:1.2}
+.mlooks button.on{border-color:#7c3aed;background:#2e1065}
 #listenNote{font-size:12.5px;color:var(--dim);line-height:1.35;min-width:0}
 #listenNote a{color:var(--blue)}
 .lvl{display:inline-block;vertical-align:middle;width:44px;height:6px;border-radius:9px;background:var(--p3);overflow:hidden;margin-left:6px}.lvl i{display:block;height:100%;width:0;background:#7c3aed}
@@ -641,27 +645,26 @@ body.hvon{overflow:hidden}
       <div class="knob"><label>Hue</label><input id="kHue" class="huetrack" type="range" min="0" max="1" step="0.005"><output id="oHue"></output></div>
       <div class="knob"><label>Tempo</label><div class="row"><button class="sm grow" id="tapBtn" onclick="tap()">Tap tempo</button><button class="sm" onclick="nudgeBpm(-1)">−</button><button class="sm" onclick="nudgeBpm(1)">+</button></div><output id="oBpm"></output></div>
     </div>
-    <div class="row" id="musicRow"><button class="sm grow" onclick="musicMapSheet()" title="Choose what each part of the house dances to">🎛 Music map</button><button class="sm grow" onclick="musicTimingSheet()" title="If the lights come before or after the beat">⏱ Lights early / late</button></div>
     <div class="huechip" id="hueChip" hidden><span>Colours shifted (hue <b id="hueDeg">0°</b>): reds can look pink</span><button class="sm" id="hueReset" onclick="hueReset()">Reset</button></div>
     <div class="grp" style="margin-top:8px">Restyle with a palette</div>
     <div id="palChips" class="chips"></div>
   </div>
   <div class="card mus" id="musCard">
     <h2><span class="sp">Music</span><span class="dim" style="font-size:12px;font-weight:400">make the house dance</span></h2>
-    <div class="row mrow"><button class="sm" id="listenBtn" onclick="listenToggle()" aria-pressed="false" title="Listen to the music with this phone's microphone and keep the lights on the beat">🎤 Listen</button><button class="sm" id="pcBtn" hidden onclick="listenToggle('pc')" aria-pressed="false" title="Follow the music this computer is playing (Spotify, YouTube…), straight from its sound">🖥 Listen to this PC</button><button class="sm" id="tapAlongBtn" hidden onclick="tapAlongStart()" title="Tap on the beat you hear to set the timing of the lights">👆 Tap along</button></div>
+    <div class="grp mstep">1 · Give it music</div>
+    <div class="row mrow"><button class="sm" id="listenBtn" onclick="listenToggle()" aria-pressed="false" title="Listen to the music with this phone's microphone and keep the lights on the beat">🎤 Listen</button><button class="sm" id="pcBtn" hidden onclick="listenToggle('pc')" aria-pressed="false" title="Follow the music this computer is playing (Spotify, YouTube…), straight from its sound">🖥 Listen to this PC</button><button class="sm" id="songPick" onclick="$('songFile').click()" title="Pick a song file: it's studied once, then plays here and the house dances exactly in time">🎵 Play a song</button><input type="file" id="songFile" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac" hidden></div>
     <p id="listenNote">Lights follow the music this phone hears</p>
-    <div class="knob" id="syncRow" hidden title="If the lights trail the music, move this right; if they run ahead, move it left"><label>Early / late</label><input id="kSync" type="range" min="-100" max="300" step="10" aria-label="Lights early or late, for listening"><output id="oSync"></output></div>
-    <div class="grp" style="margin-top:10px">Play a song</div>
-    <p class="help">Pick a song file. It’s studied once (about 10–20 seconds), then plays here and the whole house dances to it exactly in time: bass on the Accent, singing on the Eaves, chords on the Peak, hi-hats on the Tip.</p>
-    <div class="row mrow"><button class="sm" id="songPick" onclick="$('songFile').click()">🎵 Pick a song file</button><input type="file" id="songFile" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac" hidden></div>
     <div id="songProg" hidden><div class="sbar"><i></i></div><span id="songProgT" class="dim" aria-live="polite"></span></div>
     <div id="songPlayer" hidden>
       <div id="songName"></div>
       <div class="row mrow"><button class="sm" id="songPlay" onclick="songPlayPause()">▶ Play</button><input type="range" id="songSeek" min="0" max="1" step="0.1" value="0" aria-label="Where in the song"><output id="songTime">0:00 / 0:00</output></div>
-      <div class="knob"><label for="kSongOff">Early / late</label><input id="kSongOff" type="range" min="-300" max="300" step="10" value="70" aria-label="Lights early or late, for songs"><output id="oSongOff"></output></div>
     </div>
     <audio id="songAudio" preload="auto" hidden></audio>
-    <p class="help" id="songNote" aria-live="polite"></p>
+    <p class="help" id="songNote" aria-live="polite">🎵 Play a song is the most exact: the song is studied once (10–20 seconds), then plays here and the lights know every beat before it comes.</p>
+    <div class="grp mstep">2 · Pick a look</div>
+    <div class="mlooks" id="musLooks" role="group" aria-label="Looks that follow the music"></div>
+    <div class="grp mstep">3 · Fine-tune</div>
+    <div class="row mrow" id="musicRow"><button class="sm grow" onclick="musicMapSheet()" title="Choose what each part of the house dances to">🎛 Music map</button><button class="sm grow" onclick="musicTimingSheet()" title="If the lights come before or after the beat">⏱ Lights early / late</button></div>
     <details id="songSaved"><summary class="dim">Songs already studied<span id="songN"></span></summary><p class="help" style="margin-top:0">Pick the same file again to play one: its study is reused.</p><div id="songList"></div></details>
   </div>
   <div class="card" id="txtCard">
@@ -1259,7 +1262,7 @@ async function refresh(){
   lookSpeedUI(s);
   setKnob('kHue','oHue', s.master.hue, v => Math.round(v*360)+'°'); hueChip(s);
   $('oBpm').textContent = Math.round(s.master.bpm);
-  setKnob('kSync','oSync', s.audio_offset_ms ?? 70, v => (+v > 0 ? '+' : '') + Math.round(v) + 'ms');
+  musLooksUI();
   if (document.activeElement !== $('fps')) setSel($('fps'), String(Math.round(s.fps)));
   const gv = s.governor;
   if (gv) {
@@ -1335,7 +1338,6 @@ knob('kBri','oBri', v=>Math.round(v*100)+'%', 'brightness', 'settings');
 lookSpeedKnob();
 knob('kHue','oHue', v=>Math.round(v*360)+'°', 'hue');
 knob('gamma','oGamma', v=>(+v).toFixed(1), 'gamma', 'settings');
-knob('kSync','oSync', v=>(+v > 0 ? '+' : '') + Math.round(v) + 'ms', 'audio_offset_ms', 'settings');   // Listen: lights ahead of the sound
 /* Speed of this look: each look keeps its own speed (the server remembers a saved look's).
    The knob shows and sets the speed of whatever is on the lights now; a change is sent
    with the look it was made for, and a finger that keeps dragging after the next look has
@@ -1484,11 +1486,15 @@ function lockPhase(st, bpm, now){
   return ((x % 1) + 1) % 1;
 }
 /* How sure we are that music is playing (0..1): onsets in the last 4 s, and the tempo's
-   confidence (null: no tempo yet). The server scales the music's presence by it, so a
-   quiet room between songs falls back to the master tempo even while we keep sending. */
-function musicConf(on, now, conf){
+   confidence (null: no tempo yet); or held notes: tonal (0..1, music.js's sustained, pitched
+   sound: chords, pads, singing), so a breakdown without drums is still music (the house
+   goes quiet with it instead of falling back to the tempo). The server scales the music's
+   presence by it, so a quiet room between songs falls back to the master tempo even while
+   we keep sending. */
+function musicConf(on, now, conf, tonal){
   let n = 0; for (let i = on.length - 1; i >= 0 && now - on[i] <= 4; i--) n++;
-  return Math.min(1, n / 6) * (conf == null ? 0.7 : Math.min(1, 0.5 + conf));
+  const beats = Math.min(1, n / 6) * (conf == null ? 0.7 : Math.min(1, 0.5 + conf));
+  return Math.max(beats, Math.min(1, Math.max(0, ((tonal || 0) - 0.15) / 0.25)));
 }
 /* Envelope follower: quick attack, slower release (seconds). */
 function follow(prev, x, dt, att, rel){ const k = 1 - Math.exp(-dt / (x > prev ? att : rel)); return prev + (x - prev) * k }
@@ -1529,8 +1535,6 @@ function listenUI(){
   const p = $('pcBtn'), pon = !!LS.on && LS.src === 'pc';
   p.hidden = !pcListenable(); p.classList.toggle('on', pon); p.setAttribute('aria-pressed', pon ? 'true' : 'false');
   p.textContent = pon ? '🖥 Listening to this PC' : '🖥 Listen to this PC';
-  $('syncRow').hidden = !LS.on;                      // the listening timing, while listening
-  tapAlongUI();
 }
 /* Keep the screen on while listening: the phone's auto-lock hides the page, which stops
    listening. Without the Wake Lock API the note asks to keep the screen on instead. */
@@ -1668,7 +1672,7 @@ function listenTick(){
       else L.cand = e.bpm;
     }
   }
-  L.music = follow(L.music, musicConf(L.onsets, now, L.bpm ? L.conf : null), dt, 0.3, 1.5);
+  L.music = follow(L.music, musicConf(L.onsets, now, L.bpm ? L.conf : null, L.f ? Math.max(L.f.harmonic, L.f.vocal) : 0), dt, 0.3, 1.5);
   if (!L.busy && L.f && now - L.lastSend >= 1 / LISTEN_RATE) listenSend(L, now);
   if (now - L.uiAt > 0.25){ L.uiAt = now;
     const paused = L.ac.state !== 'running', f = L.f;
@@ -1712,85 +1716,6 @@ async function listenSend(L, now){
   } catch (e) {} finally { L.busy = false }
 }
 
-// ------------------------------------------------------------- music timing: "Lights early / late" per source
-/* Each source has its own timing (ms the lights run ahead of the sound): the microphone,
-   this PC's sound, and a song played here (whose speakers may lag: Bluetooth ~0.2 s).
-   Saved on the lights computer (POST /api/music/settings); the microphone's is also the
-   "Early / late" slider above. */
-const MUS = {offset: {mic: 70, pc: 70, song: 70}};
-/* The saved timings, from the status (music.offset_ms, or the old audio_offset_ms for the
-   microphone) and from each save's reply. */
-function musicSettingsFrom(j){
-  const o = j && (j.offset_ms || (j.music && j.music.offset_ms));
-  if (j && typeof j.audio_offset_ms === 'number') MUS.offset.mic = j.audio_offset_ms;
-  if (o){ for (const k of ['mic', 'pc', 'song']) if (typeof o[k] === 'number') MUS.offset[k] = o[k] }
-  songOffsetUI();
-}
-async function musicOffsetSave(src, ms){
-  ms = Math.round(Math.max(-300, Math.min(500, ms)));
-  MUS.offset[src] = ms;
-  if (src === 'mic'){ post('settings', {audio_offset_ms: Math.max(-200, Math.min(400, ms))}); setKnob('kSync', 'oSync', ms, v => (+v > 0 ? '+' : '') + Math.round(v) + 'ms') }
-  try {
-    const r = await fetch('/api/music/settings', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'},
-      body: JSON.stringify({offset_ms: {[src]: ms}})});
-    if (r.status === 401){ location.href = '/login'; return false }
-    if (!r.ok && src !== 'mic'){ toast('The lights computer couldn’t save that timing (update the app there).', 3500); return false }
-    if (r.ok) musicSettingsFrom(await r.json().catch(() => null));
-  } catch (e) { if (src !== 'mic'){ toast('Couldn’t reach the lights computer.'); return false } }
-  songOffsetUI();
-  return true;
-}
-const fmtMs = v => (v > 0 ? '+' : '') + Math.round(v) + ' ms';
-
-/* Tap along: tap on every beat you hear for a few bars. The taps are compared with the beats
-   the lights use (a song's beat map, or the listening beat grid); the median difference is
-   how late the lights' beats are against what you hear, and the source's timing moves by
-   it. Needs 8 taps that fall within a third of a beat. */
-let TAP = null;
-function tapAlongSource(){
-  if (SONG.playing && SONG.beats && SONG.beats.length) return 'song';
-  if (LS.on && LS.bpm && LS.lock && LS.lock.anchor != null) return LS.src;
-  return null;
-}
-function tapAlongUI(){ const b = $('tapAlongBtn'); if (b) b.hidden = !(SONG.playing || LS.on) }
-function tapAlongStart(){
-  const src = tapAlongSource();
-  if (!src){ toast(SONG.playing ? 'This song has no clear beat to tap to.' : 'Wait until the lights find the beat (the BPM shows), then try again.', 3500); return }
-  TAP = {src, taps: []};
-  openSheet('Tap along', h(`<div class="mus">
-    <p class="help" style="font-size:14px">Tap the big button on every beat you <b>hear</b>, for about 10 beats. Don’t look at the lights.</p>
-    <button class="pri" id="tapPad" style="width:100%;min-height:160px;font-size:22px" onpointerdown="tapAlongTap(event)">Tap on the beat</button>
-    <p class="help" id="tapRes" aria-live="polite">0 taps</p>
-    <div class="row"><button class="grow" id="tapUse" disabled onclick="tapAlongUse()">Set the timing</button><button class="grow" onclick="TAP=null;closeSheet()">Cancel</button></div></div>`));
-}
-function tapAlongBeats(){
-  if (!TAP) return [];
-  if (TAP.src === 'song') return SONG.beats;
-  const L = LS; if (!L.on || !L.bpm || L.lock.anchor == null) return [];
-  const p = 60 / L.bpm, now = performance.now() / 1000, out = [];
-  const k0 = Math.floor((now - 8 - L.lock.anchor) / p);
-  for (let k = k0; k <= k0 + Math.ceil(10 / p); k++) out.push(L.lock.anchor + k * p);
-  return out;
-}
-function tapAlongTap(e){
-  if (e) e.preventDefault();
-  if (!TAP) return;
-  const t = TAP.src === 'song' ? $('songAudio').currentTime : performance.now() / 1000;
-  TAP.taps.push(t); if (TAP.taps.length > 24) TAP.taps.shift();
-  const d = Music.tapOffset(TAP.taps, tapAlongBeats());
-  TAP.d = d;
-  $('tapRes').textContent = d == null ? `${TAP.taps.length} taps${TAP.taps.length >= 8 ? ' – keep going, on the beat' : ''}`
-    : Math.abs(d) < 25 ? `${TAP.taps.length} taps · the lights are on time (${fmtMs(d)}).`
-    : `${TAP.taps.length} taps · you hear the beat ${Math.abs(d)} ms ${d > 0 ? 'after' : 'before'} the lights flash: they will flash ${Math.abs(d)} ms ${d > 0 ? 'later' : 'earlier'}.`;
-  $('tapUse').disabled = d == null;
-}
-async function tapAlongUse(){
-  if (!TAP || TAP.d == null) return;
-  const src = TAP.src, v = MUS.offset[src] - TAP.d;
-  TAP = null; closeSheet();
-  if (await musicOffsetSave(src, v)) toast('Timing set: ' + fmtMs(MUS.offset[src]) + ' for ' + ({mic: 'the microphone', pc: 'this PC', song: 'songs'}[src]) + '.', 3000);
-}
-
 // ------------------------------------------------------------- songs: the house dances to a song file
 /* Pick a song file: the page decodes it, studies it once (music.js analyseSong: beats, drum
    hits, singing, chords, sections, drops...; ~10-20 s for a 4-minute song on a phone), and
@@ -1798,7 +1723,7 @@ async function tapAlongUse(){
    the page tells the lights where it is 4 times a second; the lights look the music up in
    the map ahead of time, so they are exactly in time with no microphone lag. A song already
    studied (same file name and size) is not studied again. */
-const SONG = {id: null, name: '', url: null, beats: null, playing: false, busy: false, timer: null, wake: null, list: []};
+const SONG = {id: null, name: '', url: null, beats: null, playing: false, busy: false, timer: null, wake: null, list: [], rtt: 40};
 const songKey = f => f.name + '|' + f.size;
 function songKnown(){ try { return JSON.parse(store.get('songsKnown', '{}')) || {} } catch (e) { return {} } }
 function songRemember(key, v){ const k = songKnown(); k[key] = v; const ks = Object.keys(k); while (ks.length > 40) delete k[ks.shift()]; store.set('songsKnown', JSON.stringify(k)) }
@@ -1867,8 +1792,8 @@ function songReady(){
   $('songPlayer').hidden = false; $('songName').textContent = SONG.name;
   const s = SONG.studied; SONG.studied = null;
   songNote((s ? `Studied in ${s.secs < 1 ? 'under a second' : s.secs.toFixed(0) + ' s'}${s.bpm ? ` · ${Math.round(s.bpm)} BPM` : ''} · ${s.sections} part${s.sections === 1 ? '' : 's'}${s.drops ? ` · ${s.drops} drop${s.drops === 1 ? '' : 's'}` : ''}. ` : '')
-    + 'Press Play. Keep this screen on while it plays: if the phone locks, the lights stop following. For long shows, play songs from the PC.');
-  songOffsetUI(); songTimeUI();
+    + 'Keep this screen on while it plays: if the phone locks, the lights stop following. For long shows, play songs from the PC.');
+  songTimeUI();
 }
 function songPlayPause(){ const a = $('songAudio'); if (!SONG.id) return; if (a.paused || a.ended) a.play().catch(e => songNote('Couldn’t play it here (' + esc(e && e.name || e) + ').')); else a.pause() }
 function songTimeUI(){
@@ -1877,35 +1802,61 @@ function songTimeUI(){
   $('songTime').textContent = mmss(a.currentTime) + ' / ' + mmss(d);
   $('songPlay').textContent = a.paused || a.ended ? '▶ Play' : '⏸ Pause';
 }
-function songOffsetUI(){ const k = $('kSongOff'); if (k && document.activeElement !== k){ k.value = MUS.offset.song; $('oSongOff').textContent = fmtMs(MUS.offset.song) } }
 /* Where the song is, for the lights: {id, pos (s), playing, rate}, 4 times a second while it
-   plays and at once on play, pause and seek. The lights stop following 2 s after the last. */
-function songPost(){
+   plays, once a second while it is paused (the house stays quiet, holding for the song) and
+   at once on play, pause and seek. The lights let go 2 s after the last, or at once on
+   {stop: true} (the song ended, another was picked, or it was forgotten). */
+function songPost(stop){
   const a = $('songAudio'); if (!SONG.id) return;
-  const body = {id: SONG.id, pos: +a.currentTime.toFixed(3), playing: !a.paused && !a.ended, rate: a.playbackRate || 1};
+  const body = stop ? {stop: true} : {id: SONG.id, pos: +a.currentTime.toFixed(3), playing: !a.paused && !a.ended, rate: a.playbackRate || 1, rtt: Math.round(SONG.rtt)};
+  const t0 = performance.now();
   fetch('/api/song/play', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body: JSON.stringify(body)})
-    .then(r => { if (r.status === 401) location.href = '/login'; else if (!r.ok && !SONG.warned){ SONG.warned = true; songNote('The lights computer isn’t following the song (' + r.status + '). Update the app there.') } }).catch(() => {});
+    .then(r => { SONG.rtt = Math.min(1000, SONG.rtt * 0.8 + (performance.now() - t0) * 0.2);
+      if (r.status === 401) location.href = '/login'; else if (!r.ok && !SONG.warned){ SONG.warned = true; songNote('The lights computer isn’t following the song (' + r.status + '). Update the app there.') } }).catch(() => {});
 }
-function songStopPosting(){ clearInterval(SONG.timer); SONG.timer = null; if (SONG.playing){ SONG.playing = false; songPost() } if (SONG.wake){ SONG.wake.release().catch(() => {}); SONG.wake = null } tapAlongUI() }
+/* After a start or a seek the audio clock stands still for a few ms (the player filling its
+   buffers): the first position goes out once it moves, so the lights' clock starts with it,
+   and another 150 ms later, as the player's clock can read a little off at first (the lights
+   take it at once for a second after a start: AudioState.song_play). */
+function songPostMoving(){
+  const a = $('songAudio'), p0 = a.currentTime, t0 = performance.now();
+  const go = () => { if (a.paused || a.ended || !SONG.id) return;
+    if (a.currentTime !== p0 || performance.now() - t0 > 400){ songPost(); setTimeout(() => { if (!a.paused && !a.ended) songPost() }, 150) }
+    else setTimeout(go, 5) };
+  go();
+}
+function songEvery(ms){ clearInterval(SONG.timer); SONG.timer = setInterval(() => { songPost(); songTimeUI() }, ms) }
+function songStopPosting(){ const was = !!SONG.timer; clearInterval(SONG.timer); SONG.timer = null; SONG.playing = false; if (was) songPost(true); songWakeOff() }
+function songWakeOff(){ if (SONG.wake){ SONG.wake.release().catch(() => {}); SONG.wake = null } }
 function songWire(){
   const a = $('songAudio'), sk = $('songSeek');
   $('songFile').addEventListener('change', e => songPick(e.target.files && e.target.files[0]));
-  a.addEventListener('play', async () => { SONG.playing = true; songPost(); clearInterval(SONG.timer); SONG.timer = setInterval(() => { songPost(); songTimeUI() }, 250); songTimeUI(); tapAlongUI();
+  // 'playing', not 'play': the sound really starts then (the audio clock stands still until it does)
+  a.addEventListener('playing', async () => { SONG.playing = true; songPostMoving(); songEvery(250); songTimeUI();
     if (navigator.wakeLock && navigator.wakeLock.request) try { SONG.wake = await navigator.wakeLock.request('screen') } catch (e) {} });
-  a.addEventListener('pause', () => { songStopPosting(); songTimeUI() });
+  a.addEventListener('pause', () => { if (a.ended) return; SONG.playing = false; songPost(); songEvery(1000); songWakeOff(); songTimeUI() });
   a.addEventListener('ended', () => { songStopPosting(); songTimeUI() });
-  a.addEventListener('seeked', () => { songPost(); songTimeUI() });
+  a.addEventListener('seeked', () => { if (a.paused) songPost(); else songPostMoving(); songTimeUI() });
   a.addEventListener('ratechange', songPost);
   a.addEventListener('loadedmetadata', songTimeUI);
   sk.addEventListener('pointerdown', () => sk._drag = true);
   sk.addEventListener('pointerup', () => sk._drag = false);
   sk.addEventListener('change', () => { sk._drag = false; a.currentTime = +sk.value });
   sk.addEventListener('input', () => { $('songTime').textContent = mmss(+sk.value) + ' / ' + mmss(a.duration) });
-  const ko = $('kSongOff'), saveOff = debounce(v => musicOffsetSave('song', v), 250);
-  ko.addEventListener('input', () => { $('oSongOff').textContent = fmtMs(+ko.value); saveOff(+ko.value) });
   $('pcBtn').hidden = !pcListenable();
   $('songSaved').addEventListener('toggle', () => { if ($('songSaved').open) songLoadList() });   // asked for when opened, not with the page
-  musicSettingsFrom(ST);
+  musLooksUI();
+}
+/* 2 · Pick a look: the looks made for the music (Concert presets); the one playing is lit. */
+const MUS_LOOKS = [['concert-whole-band', 'Concert: whole band'], ['concert-bass-drop', 'Concert: bass drop'], ['concert-vocals-out-front', 'Concert: vocals out front'],
+  ['concert-strings-and-sparkle', 'Concert: strings and sparkle'], ['spectrum-on-the-eaves', 'Spectrum on the eaves'], ['dance-party-pro', 'Dance party pro']];
+function musLooksUI(){
+  const box = $('musLooks'); if (!box) return;
+  if (!box.childElementCount) for (const [id, name] of MUS_LOOKS){
+    const b = h(`<button data-look="${esc(id)}" aria-pressed="false">${esc(name)}</button>`);
+    b.onclick = () => playPreset(id); box.appendChild(b) }
+  const on = ST && ST.playing && ST.playing.kind === 'preset' ? ST.playing.id : '';
+  box.querySelectorAll('button').forEach(b => { const y = b.dataset.look === on; b.classList.toggle('on', y); b.setAttribute('aria-pressed', y ? 'true' : 'false') });
 }
 /* Battery and privacy: stop listening as soon as the page is hidden (app switch, screen
    off); the wake lock above keeps auto-lock from doing that. Listening to this PC keeps
@@ -5546,7 +5497,7 @@ async function musicTimingSheet(){
   let v; try { v = await get('music/settings') } catch (e) { return toast('Couldn’t open the timing') }
   const SRC = [['song', 'Songs played from the app', 'With Bluetooth speakers the sound arrives late: Tap along sets it.'],
                ['pc', 'The PC’s sound', 'The PC listening to what it plays itself. (An iPhone can’t share the sound it plays: use 🎤 Listen on the phone instead.)'],
-               ['mic', 'The phone’s microphone', '🎤 Listen on the Play tab (the same as Sync offset).']];
+               ['mic', 'The phone’s microphone', '🎤 Listen, with the phone near the speakers.']];
   const el = h(`<div class="tapw">
     <p class="help" style="margin-top:0">If the lights flash after the beat you hear, slide right (the lights go earlier). If they flash before it, slide left. Easiest: play some music and use Tap along.</p>
     <div class="grp" style="margin-top:0">Tap along</div>
