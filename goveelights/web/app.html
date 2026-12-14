@@ -1082,7 +1082,6 @@ body.hvon{overflow:hidden}
 <div class="sheet" id="sheet"><div class="grab"></div><h3><span id="sheetTitle"></span><button class="sm ghost" onclick="sheetDone()">Done</button></h3><div id="sheetBody"></div></div>
 <div id="toast"></div>
 
-<script src="/static/music.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -1555,6 +1554,19 @@ async function pcCapture(){
   if (!s.getAudioTracks().length){ s.getTracks().forEach(t => t.stop()); const e = new Error('no audio'); e.name = 'NoAudio'; throw e }
   return s;
 }
+/* music.js (the listening and song study, ~20 kB gzipped) loads only when Listen or Play a
+   song is used, so opening the app stays light. One load, shared; a failed one can retry. */
+let MUSIC_JS = null;
+function musicJs(){
+  if (window.Music) return Promise.resolve(window.Music);
+  if (!MUSIC_JS) MUSIC_JS = new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = '/static/music.js';
+    s.onload = () => window.Music ? ok(window.Music) : no(new Error('music.js'));
+    s.onerror = () => { MUSIC_JS = null; s.remove(); no(new Error('music.js')) };
+    document.head.appendChild(s);
+  });
+  return MUSIC_JS;
+}
 /* Start (or stop) listening. src: 'pc' = the sound this computer plays, else this phone's
    microphone. The sound goes to the analysis in music.js (an AudioWorklet tap where the
    browser has one, else the analyser's last 2048 samples every ~21 ms); nothing is
@@ -1563,7 +1575,7 @@ async function listenToggle(src){
   src = src === 'pc' ? 'pc' : 'mic';
   if (LS.on || LS.starting){ const was = LS.src; listenStop(''); if (was === src) return }
   const why = listenSupport(src); if (why) return listenExplain(why);
-  if (!window.Music) return listenNote('The listening part of the app didn’t load. Reload the page.');
+  const musicLoad = musicJs(); musicLoad.catch(() => {});   // loads while the microphone is asked for
   // the AudioContext is made and resumed here, inside the tap (older WebKit keeps a
   // context made after an await suspended)
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -1587,6 +1599,12 @@ async function listenToggle(src){
     return listenUI();
   }
   if (!LS.starting){ stream.getTracks().forEach(t => t.stop()); ac.close().catch(() => {}); return }   // cancelled meanwhile
+  try { await musicLoad } catch (e) {
+    stream.getTracks().forEach(t => t.stop()); ac.close().catch(() => {}); LS = {on: false};
+    listenNote('The listening part of the app didn’t load (no connection?). Tap Listen to try again.');
+    return listenUI();
+  }
+  if (!LS.starting){ stream.getTracks().forEach(t => t.stop()); ac.close().catch(() => {}); return }
   await resumed;
   const an = ac.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0;
   const input = ac.createMediaStreamSource(stream);
@@ -1767,6 +1785,7 @@ async function songPick(file){
   SONG.busy = true; $('songPick').disabled = true;
   try {
     songProg(0, 'Opening the song…');
+    try { await musicJs() } catch (e) { throw new Error('The song part of the app didn’t load (no connection?). Pick the song again to retry.') }
     const buf = await file.arrayBuffer();
     let dec;
     try { dec = await Music.decodeMono(buf, 32000) } catch (e) { throw new Error('This file couldn’t be opened as music. Try an MP3, M4A or WAV.') }

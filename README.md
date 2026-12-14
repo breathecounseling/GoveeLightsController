@@ -643,7 +643,8 @@ keeps time with the music and each part can follow a different part of it (bass,
 chords, hi-hats):
 * The browser does the listening (Web Audio, nothing is recorded or uploaded), in
   `goveelights/web/music.js` (no dependencies; runs in the page, as an AudioWorklet tap
-  and in node for the tests). Raw samples come from an AudioWorklet (`/static/music.js`
+  and in node for the tests; the page loads it only when Listen or Play a song is first used,
+  so opening the app stays light). Raw samples come from an AudioWorklet (`/static/music.js`
   registers `lights-tap`; the analyser's last 2048 samples where there is none), 2048-point
   FFT every 1024 samples (~45 a second). It measures 8 auto-ranged log bands (sub 20-60 Hz,
   bass, low-mid, mid, high-mid, presence, brilliance, air 10-16 kHz); kick / snare / hat

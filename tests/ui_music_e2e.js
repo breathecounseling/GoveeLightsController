@@ -52,7 +52,7 @@ const { chromium } = require('playwright');
 
     await page.goto(url, { waitUntil: 'load' });
     await page.waitForSelector('#presetGrid .pc', { timeout: 15000 });
-    await page.waitForFunction(() => window.Music && ST && ST.runs, null, { timeout: 10000 });
+    await page.waitForFunction(() => ST && ST.runs, null, { timeout: 10000 });
     await cardTop();
     await page.waitForTimeout(300);
     out.card = await page.evaluate(() => ({
@@ -155,7 +155,7 @@ const { chromium } = require('playwright');
     dp.on('pageerror', e => out.errors.push('desktop pageerror: ' + e.message));
     await dp.addInitScript(() => { try { localStorage.setItem('setupSkip', '1') } catch (e) {} });
     await dp.goto(url, { waitUntil: 'load' });
-    await dp.waitForFunction(() => window.Music && ST && ST.runs, null, { timeout: 10000 });
+    await dp.waitForFunction(() => ST && ST.runs, null, { timeout: 10000 });
     await dp.click('#pcBtn');
     await dp.waitForFunction(() => !LS.starting, null, { timeout: 10000 }).catch(() => {});
     await dp.waitForTimeout(2500);

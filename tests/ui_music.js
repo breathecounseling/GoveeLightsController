@@ -47,7 +47,7 @@ const { chromium } = require('playwright');
     const shot = async (name, sel = '#musCard') => { if (shots) await page.evaluate(() => { const r = $('musCard').getBoundingClientRect(); scrollBy(0, r.top - 110) }), await page.locator(sel).screenshot({ path: `${shots}/${name}.png` }).catch(e => out.errors.push('shot: ' + e.message)) };
 
     await page.goto(url, { waitUntil: 'load' });
-    await page.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs && window.Music, null, { timeout: 10000 });
+    await page.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs, null, { timeout: 10000 });
     await page.waitForFunction(() => document.querySelector('#songSaved'), null, { timeout: 5000 });
     await page.locator('#musCard').scrollIntoViewIfNeeded();
     out.idle = await page.evaluate(() => ({ pcHidden: $('pcBtn').hidden, note: $('listenNote').textContent, pick: $('songPick').textContent,
@@ -135,7 +135,7 @@ const { chromium } = require('playwright');
     dp.on('pageerror', e => out.errors.push('desktop pageerror: ' + e.message));
     await dp.addInitScript(() => { try { localStorage.setItem('setupSkip', '1') } catch (e) {} });
     await dp.goto(url, { waitUntil: 'load' });
-    await dp.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs && window.Music, null, { timeout: 10000 });
+    await dp.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs, null, { timeout: 10000 });
     await dp.waitForTimeout(300);
     out.desktop = await dp.evaluate(() => ({ pc: !$('pcBtn').hidden && $('pcBtn').offsetParent !== null, text: $('pcBtn').textContent }));
     await dp.evaluate(() => $('musCard').scrollIntoView({ block: 'center' }));
