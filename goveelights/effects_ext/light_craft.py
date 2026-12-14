@@ -515,10 +515,10 @@ def _glint_paint(frame, H, tr, age, gcol, base) -> None:
     Tone("line_color", _hex(LINE), "Roofline colour", "the top roofline and the gable outline (neutral 3500 K)", exact=LINE),
     Tone("garage_color", _hex(GARAGE), "Garage peak colour", "the peaks of the lowest run (2700 K)", exact=GARAGE),
     Tone("apex_color", _hex(APEX), "Apex jewel colour", "the bulbs at the apex (4000 K)", exact=APEX),
-    Tone("gable_color", _hex(GABLE), "Gable colour (no tint)",
+    Tone("gable_color", _hex(GABLE), "Gable colour (Holiday tint: none)",
          "the zigzag when Holiday tint is none; the default deepens to pure blue at night with Follow the sun",
          exact=GABLE),
-    Tone("glint_color", _hex(GLINT), "Glint colour (no tint)", "the gold glint when Holiday tint is none", exact=GLINT),
+    Tone("glint_color", _hex(GLINT), "Glint colour (Holiday tint: none)", "the gold glint when Holiday tint is none", exact=GLINT),
 ], "Architectural lighting for every night: a warm amber wash on the porch and garage walls "
    "(every 4th downlight a touch brighter), a crisp neutral line along the roofline, a cobalt "
    "gable that breathes very slowly and a white jewel at the apex. About once a minute a gold "

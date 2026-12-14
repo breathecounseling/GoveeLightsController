@@ -569,7 +569,7 @@ def _embers_step(state, P, layout, h, rng):
     Param("drift", "number", 0.3, "Drift", 0, 1, 0.05, help="sideways wander of falling sparks"),
     Param("background", "color", "#000000"),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
-    Tone("flash_color", "#ffe699", "Landing flash colour", "the bloom as a spark lands on a light", exact=(1.0, 0.9, 0.6)),
+    Tone("flash_color", "#ffe699", "Landing flash colour", "the bloom as a spark lands on a light (subtle)", exact=(1.0, 0.9, 0.6)),
 ], "Sparks pour from the highest peak like a sparkler: white-hot sparks slide down both slopes of "
    "the roof, fly off the corners of the eaves and rain down onto the lights below, where they "
    "flare and glow orange-red as they cool.", group="Physics")

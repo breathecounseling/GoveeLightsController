@@ -254,7 +254,7 @@ TREE_PARAMS = [
                "some rows"),
     Param("seed", "int", 7, "Seed", 0, 9999, 1, help="which bulbs are ornaments, and the sparkle pattern"),
     Tone("spark_color", "#ffe68c", "Star burst spark colour", "the sparks the star throws when it bursts", exact=SPARK),
-    Tone("front_color", "#ffd18c", "Lighting sparkle colour", "the warm twinkle where the lights are just coming on in the intro",
+    Tone("front_color", "#ffd18c", "Switch-on sparkle colour", "the warm twinkle where the lights are just coming on (Lighting intro)",
          exact=FRONT),
     Tone("flash_color", "#fff2d9", "Ignition flash colour", "the outline's flash as the star ignites (with Ignition flash above 0)",
          exact=FLASH),

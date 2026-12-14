@@ -599,7 +599,7 @@ FLAG_PARAMS = [
     Param("intro", "number", 3, "Unfurl (s)", 0, 20, 0.5,
           help="when the scene starts the flag unfurls from the left; 0 = no intro"),
     Param("seed", "int", 4, "Seed", 0, 9999, 1),
-    Tone("sheen_color", "#ffffff", "Sheen colour", "the light catching the crest of each ripple"),
+    Tone("sheen_color", "#ffffff", "Sheen colour", "the light catching the crest of each ripple (subtle)"),
 ]
 
 

@@ -210,8 +210,8 @@ AURORA = [H("#00ff60"), H("#10ff90"), H("#00e0c0"), H("#9020ff")]
           help="0 with longitude 0 = the house's location from the schedule settings"),
     Param("lon", "number", 0, "Longitude (east +)", -180, 180, 0.0001,
           help="0 with latitude 0 = the house's location from the schedule settings"),
-    Tone("glow_color", "#ffa818", "Sunset glow colour", "the afterglow low on the side where the sun went down"),
-    Tone("star_color", "#e8eeff", "Star colour", "the twinkling stars once it's dark"),
+    Tone("glow_color", "#ffa818", "Sunset glow colour", "the afterglow low on the side where the sun went down; shows around sunset, or now with Demo"),
+    Tone("star_color", "#e8eeff", "Star colour", "the twinkling stars; shows once it's dark, or now with Demo"),
     Tone("aurora_colors", ["#00ff60", "#10ff90", "#00e0c0", "#9020ff"], "Aurora colours",
          "the night aurora's curtains, low to high (with Night aurora above 0)", "colors"),
 ], "The house glows like the sky behind it right now: gold and orange low on the porch, rose and "

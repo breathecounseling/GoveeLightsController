@@ -968,7 +968,7 @@ def _ad_order(nd: int, mode: str, seed: int) -> list[int]:
     Param("intro", "number", 6, "Opening intro (s)", 0, 30, 0.5,
           help="when the scene starts the doors open one by one up to today, then today's pops; 0 = no intro"),
     Param("seed", "int", 24, "Seed", 0, 9999, 1, help="door order when scattered, and the sparkle pattern"),
-    Tone("today_peak", "#fff2cc", "Today's door at its peak", "today's door glows towards this at the top of each pulse",
+    Tone("today_peak", "#fff2cc", "Today's door glow colour", "today's door glows towards this at the top of each pulse",
          exact=TODAY_PEAK),
 ], "An advent calendar on the zigzag: 24 doors in rows like a real calendar. On day D of "
    "December the first D doors glow warm gold, today's pulses and sparkles, and the rest wait as "
