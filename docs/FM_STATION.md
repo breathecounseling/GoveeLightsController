@@ -113,7 +113,7 @@ radio station** opens the sheet).
 
 ## 7. The yard sign
 
-**🪧 Print the yard sign** (in the station sheet, or More → Visitor page → Print sign)
+**🪧 Print the yard sign** (in the station sheet, or Shows → Live → Visitor page → Print sign)
 prints a sign with a huge **Tune to 88.1 FM**, the on-air hours, and the visitor page's QR
 code when the visitor page is on. Put it where drivers see it before they stop. A
 laminated sheet in a plastic sign holder or taped inside a window lasts the season.
@@ -135,7 +135,12 @@ Commons music, or songs you have permission for, avoid the question entirely.
 
 * **The status line says "No sound output found on this computer".** Windows doesn't see a
   sound output: plug the cable in (some PCs switch the socket off when nothing is plugged
-  in), check Settings → System → Sound → Output, then press ▶ again.
+  in), check Settings → System → Sound → Output, then press ▶ again. The app looks again
+  every few seconds, so the message goes once Windows sees the output (no restart needed).
+* **"The sound stopped: the sound output stopped moving".** The sound card stopped playing
+  without saying why (the transmitter's USB sound card unplugged, or the PC woke from sleep).
+  The app tries once more from the same place by itself; if that doesn't work it pauses. Plug
+  it back in and press ▶.
 * **Silence in the car, but "On air" on the phone.** Check the transmitter is on and set to
   the same number as the car; the cable is in the headphone/line-out (not the microphone)
   socket; the Windows volume isn't muted; the right **Sound comes out of** is picked.

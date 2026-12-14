@@ -949,7 +949,9 @@ song's map at the sound card's own position, so they are exactly on the music.
   moved into place as `user_songs/<id>.wav` (atomic, ignored by git, as is `*.wav`). At most
   120 MiB a song (`UPLOAD_CAP`: 11 minutes of 44.1 kHz stereo); a part out of order, a bad
   header (checked on the first part too) or a body cut short drops the upload with a plain
-  message; one left half-way is forgotten after an hour. The song's map must be saved first
+  message; one left half-way is forgotten after an hour (`AudioUploads.sweep()`, from each
+  upload and the controller's schedule tick); every `.upload-*.part` left from before a start
+  is deleted when the app starts, and deleting a song deletes its half-sent part too. The song's map must be saved first
   (an id is the map's; anything else, `..` included, is refused). `GET /api/songs` rows say
   `"audio": true` when the WAV is there; `GET /api/song/audio?id=` serves it with Range
   requests (206 / 416, one range). Deleting a song deletes its WAV and takes it out of the
@@ -957,7 +959,9 @@ song's map at the sound card's own position, so they are exactly on the music.
 * **Players** (one per computer, `make_player()`; every call returns at once and errors are
   plain words):
   * *Windows*: winmm's waveOut through ctypes (no install). `waveOutOpen` (the chosen output
-    by name, else `WAVE_MAPPER`), 5 buffers of 100 ms kept queued by a feeder thread that
+    by name, else `WAVE_MAPPER`; `devices()` keeps each output's real device ID, numbers
+    names `szPname` cut to 31 letters alike as "… (2)", names an unnamed one "Sound output
+    n", and is asked again right before each open since IDs move when outputs come and go), 5 buffers of 100 ms kept queued by a feeder thread that
     polls each header's `WHDR_DONE` (`CALLBACK_NULL`: no callbacks into Python),
     `waveOutPrepareHeader` / `waveOutWrite` / `waveOutUnprepareHeader`, `waveOutGetPosition`
     (`TIME_SAMPLES`; bytes or ms converted) for the sample the card has played, which drives
@@ -979,7 +983,9 @@ song's map at the sound card's own position, so they are exactly on the music.
   * *macOS*: `afplay` per song, the position from the wall clock (less exact); starting
     part-way plays a copy of the rest; a volume change reaches the next song.
   * *None* (`NullPlayer`): a clock at the song's pace, no sound, `player.ok` false with "No
-    sound output found on this computer" (the lights still follow the playlist). The tests
+    sound output found on this computer" (the lights still follow the playlist). The waveOut
+    player's "no output" is looked at again (`Player.check()`, from `info()` and the status
+    line, at most every 5 s) and cleared when `waveOutGetNumDevs()` finds one or an open works. The tests
     use it with a fake clock; `GOVEE_STATION_PLAYER=null` forces it.
 * **The station** (`Station`, its own thread ticking every 20 ms): the playlist in order or
   shuffled (each song once a round, never the same song twice running across rounds), loop
@@ -999,22 +1005,33 @@ song's map at the sound card's own position, so they are exactly on the music.
   the playlist starts; meanwhile the normal schedule leaves the house alone. At the end the
   song playing finishes (or, when the end was more than a song ago or the song would run on
   more than 7 minutes, it fades out over 10 s) and the house goes back to what the normal
-  schedule says now (or, with no schedule, what it showed before). Stopping it by hand keeps
-  it off for the rest of that window; Play starts it again. Restarting the PC mid-window
-  starts it again.
+  schedule says now (or, with no schedule, what it showed before). Whatever the player says,
+  it is off air by the song's end (or the fade's) + 5 s (`END_GRACE_S`). Stopping it by hand
+  (or the playlist finishing) keeps it off for the rest of that window, across restarts: the
+  window's start is saved as `station.done_window` in the config while off air (not part of
+  the settings API); Play starts it again. A show on air when the app restarts starts again.
+  Started by hand outside a window (`by_schedule` false): it ends like a window's end when the
+  normal schedule turns the lights off (`Station.end_soon()` from the controller's schedule
+  tick) or `HAND_MAX_S` (3 h) after it started, whichever comes first; `hand_until` (the
+  house's clock, ISO) says the latest; a window starting meanwhile takes it over.
 * **Trouble**: a song whose map or WAV is missing or damaged is skipped (a log line, and a
   `warning` naming it); if none can play it goes off air saying so. A player error is tried
   once more from the same place, then the station pauses with the reason ("Tap Play to try
-  again").
+  again"). So is a position that hasn't moved for `STALL_S` (3 s) while playing and not at the
+  song's end ("the sound output stopped moving": an unplugged USB card, a dead handle after
+  sleep), counted only while the station looks at least once a second.
 * **Endpoints.** `GET /api/station` → the settings + `on_air`, `now` `{id, name, pos,
   duration, playing}` | null, `next` `{id, name, duration, audio}` | null, `player` `{kind,
   ok, error}`, `phase` (off / playing / paused / gap), `status` (one plain line: "On air:
   Jingle Bell Rock, 1:23 of 2:45", "Off air until sunset (4:52 pm)", "No sound output found on
   this computer"), `message`, `warning`, `window` `{start, end, now}`, `outputs` (the
-  computer's sound outputs), `set_up`, `frequency`. `POST /api/station` changes any of
+  computer's sound outputs), `set_up`, `frequency`, `hand_until` (started by hand: the latest
+  it plays until, else null). The page warns (without refusing) about a frequency US car
+  radios can't tune (an even tenth, or under 87.9), and leaves a song over the WAV cap off
+  the playlist when it is added from the station sheet. `POST /api/station` changes any of
   `frequency` ("88.1": 87.5-108.0, one decimal), `playlist` (song ids, no repeats, saved
   songs), `shuffle`, `loop`, `gap_s` (0-10), `schedule` `{mode: off | sunset | times, start,
-  end: "HH:MM", days: [0-6]}`, `volume` (0-1), `offset_ms` (-400..400), `output` ("default"
+  end: "HH:MM", days: [0-6]}`, `volume` (0-1), `offset_ms` (-400..400; the page's slider has the same range and shows the saved value), `output` ("default"
   or a listed output), `look` (a saved look); anything else is refused in plain words and
   nothing changes. Saved as `"station"` in the config. `POST /api/station/cmd {cmd: play |
   pause | stop | next | prev | play_id, id?}`. `GET /api/status` has `"station": {on_air,

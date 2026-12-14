@@ -172,6 +172,13 @@ class RadioStationInTheBrowser(unittest.TestCase):
         # --- frequency
         self.assertEqual(out["badFreq"]["posted"], 0)
         self.assertIn("87.5 to 108.0", out["badFreq"]["err"])
+        self.assertEqual(out["evenFreq"]["field"], "88.0")
+        self.assertEqual(out["evenFreq"]["posts"], 1)                      # Enter and the blur: one save
+        self.assertEqual(out["evenFreq"]["toast"], "Saved as 88.0 FM")
+        self.assertIn("can’t tune 88.0", out["evenFreq"]["warn"])
+        self.assertIn("88.1 or 87.9", out["evenFreq"]["warn"])
+        self.assertTrue(out["freqWarnAfter"])
+        self.assertEqual(out["offRange"], ["-400", "400", "5"])            # the lights computer's own limits
         self.assertEqual(out["freq"], {"err": "", "card": "88.1 FM"})
         self.assertIn({"frequency": "88.1"}, out["stationPosts"])
 

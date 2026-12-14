@@ -177,9 +177,17 @@ const fs = require('fs');
     await page.fill('#stnFreq', '120'); await page.dispatchEvent('#stnFreq', 'change');
     await page.waitForTimeout(200);
     out.badFreq = { err: await page.textContent('#stnFreqErr'), posted: out.stationPosts.length - posts0 };
+    // a whole number is saved with its tenth, and said; one car radios can't tune is warned about (not refused)
+    await page.fill('#stnFreq', '88'); await page.press('#stnFreq', 'Enter');
+    await page.waitForFunction(() => STN.s.frequency === '88.0', null, { timeout: 5000 });
+    await page.waitForTimeout(300);
+    out.evenFreq = { field: await page.inputValue('#stnFreq'), warn: await page.evaluate(() => $('stnFreqWarn').hidden ? '' : $('stnFreqWarn').textContent),
+      toast: await page.textContent('#toast'), posts: out.stationPosts.filter(x => x.frequency === '88.0').length };
+    out.offRange = await page.evaluate(() => { const i = document.querySelector('#stnOff input'); return [i.min, i.max, i.step] });
     await page.fill('#stnFreq', '88.1'); await page.press('#stnFreq', 'Enter');
     await page.waitForFunction(() => STN.s.frequency === '88.1', null, { timeout: 5000 });
     await page.waitForTimeout(200);
+    out.freqWarnAfter = await page.evaluate(() => $('stnFreqWarn').hidden);
     out.freq = { err: await page.textContent('#stnFreqErr'), card: await page.textContent('#stnFreqT') };
     await shot(page, '4-sheet-set-up');
     await page.evaluate(() => { $('sheet').scrollTop = $('sheet').scrollHeight });

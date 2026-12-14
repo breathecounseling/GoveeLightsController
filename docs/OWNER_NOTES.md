@@ -259,12 +259,21 @@ What the PC does on its own:
   another) and the playlist starts. At the end time the song playing finishes, then the
   house goes back to what your normal schedule says (warm white till 11, say). If the PC
   was asleep through the end time, it fades the music out within 10 seconds instead.
-* **Stop** keeps the station off for the rest of that evening; **Play** starts it again.
+* **Stop** keeps the station off for the rest of that evening, even if the PC restarts
+  (Windows Update, start.bat again); **Play** starts it again. A playlist that finished (Loop
+  off) stays finished that evening too. A show that was playing when the PC restarted starts
+  again.
+* **Started by hand** (▶ outside the on-air time, or On air: Off): it ends by itself when your
+  normal schedule turns the lights off, or after 3 hours at the latest, so a test at 10:30 pm
+  never plays all night. The card says until when.
 * A song whose sound is missing is skipped (the card says which one). If the sound stops
   (another program grabbed the sound card, a cable pulled), it tries once more from the same
-  place, then pauses and says why: tap Play to carry on.
+  place, then pauses and says why: tap Play to carry on. The same if the sound card stops
+  without a word (a USB sound card unplugged, the PC waking from sleep): after 3 seconds
+  without the music moving. At the end time it goes off air whatever the sound card says.
 * No sound output on the PC: the card says "No sound output found on this computer" (and
-  "On air (no sound)" while it plays); the lights still follow the playlist, silently.
+  "On air (no sound)" while it plays); the lights still follow the playlist, silently. Plug
+  one in and the message goes within a few seconds.
 * Windows: turn off the system sounds (Settings → System → Sound → More sound settings →
   Sounds: *No Sounds*) so a ding never goes out on the radio.
 
@@ -275,11 +284,16 @@ On the phone (the guide opens from **Play → 📻 Radio station → 📖 Setup 
 * The sheet: Now playing / Next, Volume, **the playlist** (+ Add a studied song, 🎵 Add a new
   song file, ↑ ↓ to reorder, ▶ play now, ✕ take off the list after a confirm; the song
   stays), Shuffle, Loop, Quiet between songs, **On air** (Off / From sunset until 10:00 pm /
-  Between two times, and days), **Your station: 88.1 FM**, Lights early / late for the
-  station, Sound comes out of (if the PC has several), Look while on air.
+  Between two times, and days), **Your station: 88.1 FM** (it warns about a number car radios
+  can't tune, like 88.0), Lights early / late for the station (±400 ms, like Music's), Sound
+  comes out of (if the PC has several; two that Windows names alike show as "… (2)"), Look
+  while on air.
+* Songs over 11 minutes can't go on the radio (the PC keeps up to 120 MB of sound a song):
+  🎵 Add a new song file says so and leaves them off the playlist.
 * **Add the audio**: songs studied before the station existed have no sound on the PC; tap
   it and pick the same file again. The station skips songs without sound.
-* **🪧 Print the yard sign**: "Tune to 88.1 FM", the hours, and the visitor QR code.
+* **🪧 Print the yard sign**: "Tune to 88.1 FM", the hours, and the visitor QR code. From
+  sunset with no location set, the sign says 5:00 pm (when the station really starts).
 * The visitor page (QR code) shows the frequency big while on air, and **🎧 Listen on your
   phone instead** for people walking past (it keeps in time with the lights; it uses about
   10 MB of data a minute, so the radio stays the main way).

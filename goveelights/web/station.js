@@ -126,6 +126,7 @@ const STN_PLAYER = `<div class="ststat" data-stn="stat"><i aria-hidden="true"></
   <div class="stnow" data-stn="nowbox"><div class="dim" style="font-size:12px">Now playing</div><b data-stn="name"></b>
     <div class="sbar" aria-hidden="true"><i data-stn="bar"></i></div><div class="sttime"><span data-stn="pos"></span><span data-stn="dur"></span></div></div>
   <div class="stnext dim" data-stn="next"></div>
+  <div class="stnext dim" data-stn="until" hidden></div>
   <p class="help stbad" data-stn="warn" aria-live="polite" hidden></p>
   <div class="stctl" role="group" aria-label="Radio station buttons"><button data-cmd="prev" aria-label="Previous song">⏮</button><button data-cmd="toggle" data-stn="play" class="pri">▶ Play</button><button data-cmd="next" aria-label="Next song">⏭</button><button data-cmd="stop" aria-label="Stop the station">■</button></div>`;
 function stnDraw(){
@@ -139,6 +140,9 @@ function stnDraw(){
     q('pos').forEach(e => e.textContent = mmss(p)); q('dur').forEach(e => e.textContent = mmss(d)) }
   const nx = s && s.next ? `Next: ${s.next.name}` : '';
   q('next').forEach(e => { e.textContent = nx; e.hidden = !nx || !(s && s.on_air) });
+  const hu = s && s.on_air && s.hand_until ? new Date(s.hand_until) : null;      // started by hand: it ends on its own
+  const ut = hu && !isNaN(hu) ? `Started by hand: plays until ${stnClock(hu)} at the latest (■ stops it now)` : '';
+  q('until').forEach(e => { if (e.textContent !== ut) e.textContent = ut; e.hidden = !ut });
   const wn = s && typeof s.warning === 'string' ? s.warning : '';                 // a song skipped (no sound on the PC)…
   q('warn').forEach(e => { if (e.textContent !== wn) e.textContent = wn; e.hidden = !wn });
   q('play').forEach(e => { const t = run ? '⏸ Pause' : '▶ Play'; if (e.textContent !== t) e.textContent = t; e.setAttribute('aria-label', run ? 'Pause the station' : 'Play the station') });
@@ -162,7 +166,10 @@ async function stnCmd(cmd, id){
 async function stnSave(patch, quiet){
   const r = await post('station', patch);
   if (!r){ await stnLoad(); return false }
-  if (STN.s) Object.assign(STN.s, patch, r.station && typeof r.station === 'object' ? r.station : {});
+  if (STN.s){ Object.assign(STN.s, patch);
+    for (const k of Object.keys(patch)) if (k in r) STN.s[k] = r[k];        // what the lights computer kept (a number it capped…)
+    if ('offset_ms' in patch && 'offset_ms' in r){ const o = $('stnOff'), i = o && o.querySelector('input');
+      if (i && +i.value !== +r.offset_ms){ i.value = r.offset_ms; o.querySelector('output').textContent = offWords(+r.offset_ms) } } }
   if (!quiet) toast('Saved'); stnDraw(); return true;
 }
 const stnSaveSoon = debounce(p => stnSave(p, true), 300);
@@ -177,7 +184,8 @@ function stnHours(s){
   const sc = s.schedule || {}; if (sc.mode !== 'sunset' && sc.mode !== 'times') return '';
   const days = Array.isArray(sc.days) && sc.days.length && sc.days.length < 7 ? ' · ' + [...sc.days].sort().map(d => STN_DAYS[d]).join(' ') : ' · every night';
   const t = hm => stnClock(atHM(new Date(), hm));
-  return (sc.mode === 'sunset' ? `Sunset to ${t(sc.end || '22:00')}` : `${t(sc.start || '18:00')} to ${t(sc.end || '22:00')}`) + days;
+  const from = sc.mode === 'times' ? t(sc.start || '18:00') : sunsetOn(new Date()) ? 'Sunset' : t('17:00');   // (no location: the station starts at 5 pm)
+  return `${from} to ${t(sc.end || '22:00')}` + days;
 }
 
 /* The radio station plays songs on the lights computer itself, so it needs the sound, not
@@ -185,7 +193,10 @@ function stnHours(s){
    file is 48 kHz) and sends it as a plain 16-bit WAV, in 4 MB parts so a weak Wi-Fi link
    only resends a part (PUT /api/song/audio?id=&part=0..N-1&parts=N). The lights keep up to
    120 MB a song: about 11 minutes. */
-const SOUND_PART = 4 << 20, SOUND_MAX_BYTES = 120 * 1024 * 1024;
+const SOUND_PART = 4 << 20, SOUND_MAX_BYTES = 120 * 1024 * 1024, SOUND_TOO_LONG = 'This song is too long for the radio station';
+/* The longest song the station takes, in whole minutes (at 44.1 kHz; a 48 kHz file is a little less). */
+const stnMaxMin = (sr = 44100) => Math.floor((SOUND_MAX_BYTES - 44) / (sr * 4) / 60);
+const stnTooLong = secs => 44 + Math.ceil(secs * 44100) * 4 > SOUND_MAX_BYTES;
 /* The file's own sample rate when it says so cheaply (WAV, FLAC, MP3, Ogg; Opus is always
    48 kHz): 48000 stays 48000, everything else becomes 44100. */
 function soundRate(buf){
@@ -235,7 +246,7 @@ async function songSendSound(id, file, prog, expect){
       && !confirm(`This file is ${mmss(L.length / sr)} long, but the song on the playlist is ${mmss(expect)}. The lights would be out of step if it isn’t the same song. Use it anyway?`))
     return 'Not sent: pick the same file the song was studied from.';
   const total = 44 + L.length * 4;
-  if (total > SOUND_MAX_BYTES) return `This song is too long for the radio station (songs up to ${Math.floor((SOUND_MAX_BYTES - 44) / (sr * 4) / 60)} minutes). It still plays here.`;
+  if (total > SOUND_MAX_BYTES) return `${SOUND_TOO_LONG} (songs up to ${stnMaxMin(sr)} minutes). It still plays here.`;
   const parts = Math.ceil(total / SOUND_PART);
   for (let k = 0; k < parts; k++){
     const body = wavSlice(L, R, sr, k * SOUND_PART, Math.min(total, (k + 1) * SOUND_PART));
@@ -288,9 +299,10 @@ async function stnSheetOpen(){
     <div class="grp">Your station</div>
     <div class="row stfreq"><label for="stnFreq">Your station:</label><input type="text" id="stnFreq" inputmode="decimal" maxlength="5" autocomplete="off" aria-describedby="stnFreqNote"><b>FM</b></div>
     <p class="help stbad" id="stnFreqErr" aria-live="polite"></p>
+    <p class="help stbad" id="stnFreqWarn" aria-live="polite" hidden></p>
     <p class="help" id="stnFreqNote">Pick a number where your car radio hears only hiss, with no station on the numbers either side. In the US, FM stations are on odd tenths (88.1, 88.3 … 107.9). Set the same number on the transmitter. The setup guide shows how to find one.</p>
     <div class="prm" id="stnOff"><div class="top"><span class="lbl">Lights early / late (radio station)</span><output></output></div>
-      <input type="range" min="-1000" max="1000" step="10" aria-label="Radio station: lights early or late"><div class="ends"><span>← later</span><span>earlier →</span></div>
+      <input type="range" min="-400" max="400" step="5" aria-label="Radio station: lights early or late"><div class="ends"><span>← later</span><span>earlier →</span></div>
       <p class="help">A car radio plays the transmitter with almost no delay, so this is usually “on time”. Sitting in the car, if the lights flash after the beat you hear, slide right; before it, slide left.</p></div>
     <div class="stsel" id="stnOutW" hidden><label for="stnOut">Sound comes out of</label><select id="stnOut"></select></div>
     <div class="stsel"><label for="stnLook">Look while on air</label><select id="stnLook"></select><p class="help">What the house plays while the station is on air. It follows each song’s map.</p></div>
@@ -328,9 +340,11 @@ async function stnSheetOpen(){
   // frequency
   const fq = el.querySelector('#stnFreq'); fq.value = s.frequency || '';
   const fqSave = () => { const v = fq.value.trim().replace(',', '.'), err = el.querySelector('#stnFreqErr'), x = +v;
-    if (v === String(STN.s.frequency || '')) return (err.textContent = '');
+    if (v === String(STN.s.frequency || '') || v === STN.fqSending) return (err.textContent = '');
     if (!/^\d{2,3}(\.\d)?$/.test(v) || !(x >= 87.5 && x <= 108)){ err.textContent = 'FM numbers go from 87.5 to 108.0, with one decimal (like 88.1).'; return }
-    err.textContent = ''; fq.value = x.toFixed(1); stnSave({frequency: x.toFixed(1)}) };
+    err.textContent = ''; fq.value = STN.fqSending = x.toFixed(1);       // (Enter blurs too: one save, not two)
+    const whole = !/\./.test(v);
+    stnSave({frequency: x.toFixed(1)}, whole).then(ok => { STN.fqSending = null; if (ok && whole) toast(`Saved as ${x.toFixed(1)} FM`) }) };
   fq.onchange = fqSave; fq.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); fq.blur(); fqSave() } };
   // lights early / late for the station
   const off = el.querySelector('#stnOff input'), offO = el.querySelector('#stnOff output');
@@ -371,10 +385,21 @@ function stnSheetDraw(){
   if (document.activeElement !== en) en.value = sc.end || '22:00';
   const days = Array.isArray(sc.days) && sc.days.length ? sc.days : [0, 1, 2, 3, 4, 5, 6];
   document.querySelectorAll('#stnDays button').forEach(b => { const y = days.includes(+b.dataset.d); b.classList.toggle('on', y); b.setAttribute('aria-pressed', y ? 'true' : 'false') });
+  const fw = $('stnFreqWarn'), fwt = stnFreqWarn(s.frequency);
+  if (fw){ fw.hidden = !fwt; if (fw.textContent !== fwt) fw.textContent = fwt }
   const sunNote = mode === 'sunset' && !sunsetOn(new Date()) ? ' Set the house’s location (Shows → Schedule → Location) so the station knows when sunset is.' : '';
   $('stnWhenNote').textContent = mode === 'off' ? 'The station plays only when you press ▶.'
     : `At the start the house switches to the look below and the playlist starts; at the end the song playing finishes and the lights go back to their usual schedule.${sunNote}`;
   stnListDraw();
+}
+/* US car radios tune odd tenths from 87.9 to 107.9: a warning (not a block) for the others. */
+function stnFreqWarn(f){
+  const x = +f; if (!/^\d{2,3}\.\d$/.test(String(f || '')) || !(x >= 87.5 && x <= 108)) return '';
+  const t = Math.round(x * 10) % 10;
+  if (x < 87.9) return `Most car radios can’t tune ${x.toFixed(1)}: they start at 87.9. Pick 87.9 or higher.`;
+  if (t % 2 === 0){ const lo = (x - 0.1).toFixed(1), hi = (x + 0.1).toFixed(1);
+    return `US car radios can’t tune ${x.toFixed(1)} (only odd tenths, like 88.1): use ${x >= 108 ? lo : x - 0.1 < 87.9 ? hi : `${hi} or ${lo}`}.` }
+  return '';
 }
 function stnSong(id){ return SONG.list.find(x => x.id === id) || null }
 function stnListDraw(){
@@ -386,6 +411,7 @@ function stnListDraw(){
   pl.forEach((id, i) => {
     const g = stnSong(id), name = g ? g.name : (s.now && s.now.id === id ? s.now.name : 'A song that was forgotten');
     const warn = !g ? '<span class="stbad">Not on the lights computer any more: take it off.</span>'
+      : !g.audio && stnTooLong(g.duration) ? `<span class="stbad">Too long for the radio station (songs up to ${stnMaxMin()} minutes): the station skips it. Take it off (✕).</span>`
       : !g.audio ? `<span class="stbad">No sound on the lights computer: the station skips it.</span><button class="sm stsound" data-act="sound">Add the audio</button>` : '';
     list.appendChild(h(`<div class="strow${id === cur ? ' cur' : ''}" data-i="${i}" data-id="${esc(id)}">
       <div class="nm"><b>${id === cur ? '🔊 ' : ''}${esc(name)}</b><small class="dim">${g ? mmss(g.duration) : ''}${id === cur ? ' · on air now' : ''}</small>${warn}</div>
@@ -396,8 +422,9 @@ function stnListDraw(){
   });
   const lib = $('stnLib'), rest = SONG.list.filter(x => !pl.includes(x.id));
   lib.innerHTML = rest.length ? '' : `<p class="help">${SONG.list.length ? 'Every studied song is on the playlist.' : 'No studied songs yet.'}</p>`;
-  for (const g of rest) lib.appendChild(h(`<div class="strow"><div class="nm"><b>${esc(g.name)}</b><small class="dim">${mmss(g.duration)}${g.audio ? '' : ' · no sound on the lights computer yet'}</small></div>
-    <button class="sm" data-add="${esc(g.id)}" aria-label="Add “${esc(g.name)}” to the playlist">+ Add</button></div>`));
+  for (const g of rest){ const long = !g.audio && stnTooLong(g.duration);
+    lib.appendChild(h(`<div class="strow"><div class="nm"><b>${esc(g.name)}</b><small class="dim">${mmss(g.duration)}${long ? ` · too long for the radio station (songs up to ${stnMaxMin()} minutes)` : g.audio ? '' : ' · no sound on the lights computer yet'}</small></div>
+    <button class="sm" data-add="${esc(g.id)}" aria-label="Add “${esc(g.name)}” to the playlist" ${long ? 'disabled' : ''}>+ Add</button></div>`)) }
   $('stnAddNew').disabled = STN.importing;
 }
 async function stnRow(act, row){
@@ -422,9 +449,12 @@ async function stnAddFile(file){
   try {
     const r = await songImport(file, {prog: stnProg, studied: () => {}});
     await songLoadList();
+    const g = stnSong(r.id), name = esc(g ? g.name : songTitle(file.name));
+    if ((r.soundNote || '').startsWith(SOUND_TOO_LONG) || (g && !g.audio && stnTooLong(g.duration)))   // can never play on the radio
+      return stnAddNote(`“${name}” isn’t on the playlist: the radio station plays songs up to ${stnMaxMin()} minutes${g ? `, and this one is ${mmss(g.duration)}` : ''}. Pick a shorter song, or an edit of it.`);
     const pl = STN.s.playlist || [];
     if (!pl.includes(r.id)) await stnSave({playlist: [...pl, r.id]}, true);
-    stnAddNote(r.soundNote ? esc(songTitle(file.name)) + ' is on the playlist. ' + r.soundNote.replace(/ The song still plays here;[^.]*\./, ' Tap “Add the audio” on it to try again.') : `Added “${esc(songTitle(file.name))}”.`);
+    stnAddNote(r.soundNote ? name + ' is on the playlist. ' + r.soundNote.replace(/ The song still plays here;[^.]*\./, ' Tap “Add the audio” on it to try again.') : `Added “${name}”.`);
   } catch (e) { stnAddNote(esc(e && e.message || e)) }
   finally { STN.importing = false; STN.plKey = ''; stnProg(null); stnDraw() }
 }
@@ -436,7 +466,7 @@ async function stnAddSound(id, file){
   try {
     const note = await songSendSound(id, file, stnProg, g && g.duration);
     await songLoadList();
-    stnAddNote(note ? note.replace(/ The song still plays here;[^.]*\./, '') : `“${esc(g ? g.name : songTitle(file.name))}” has its sound now.`);
+    stnAddNote(note ? note.replace(/ The song still plays here;[^.]*\./, '').replace(' It still plays here.', ' Take it off the playlist (✕).') : `“${esc(g ? g.name : songTitle(file.name))}” has its sound now.`);
   } finally { STN.importing = false; STN.plKey = ''; stnProg(null); stnDraw() }
 }
 
