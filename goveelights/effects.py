@@ -56,8 +56,8 @@ class Tone(Param):
     keeps_under_palette = True        # a class attribute: not in to_dict()
 
     def __init__(self, name: str, default: Any, label: str, help: str = "", kind: str = "color",
-                 exact: Any = None):
-        super().__init__(name, kind, default, label, help=help)
+                 exact: Any = None, **kw: Any):
+        super().__init__(name, kind, default, label, help=help, **kw)   # **kw: any other Param field
         self._exact = exact
         self._match = None
         if exact is not None:
@@ -112,7 +112,7 @@ class Effect:
                     v = ("" if v is None else str(v))[:200]
                 if isinstance(prm, Tone):
                     v = prm.exactly(v)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, AttributeError):   # AttributeError: a colour sent as null or numbers
                 v = self.resolve({})[prm.name] if params else prm.default
             if prm.kind in ("int", "number"):
                 if prm.min is not None:

@@ -199,5 +199,30 @@ class PalettesLeaveTheExtraColours(unittest.TestCase):
         self.assertEqual(P["colors"], pal)              # the main colours still follow the palette
         self.assertEqual(EFFECTS["rainbow"].resolve({})["colors"], RAINBOW)
 
+
+class BadColourValuesFallBack(unittest.TestCase):
+    """A colour sent as null, a number list or a number (a bad API post, a hand-edited preset)
+    falls back to the default instead of stopping the lights."""
+    BAD = (None, [1, 2, 3], 5, {"a": 1})
+
+    def test_every_colour_setting_survives_a_bad_value(self):
+        for n, e in EFFECTS.items():
+            want = e.resolve({})
+            for p in e.params:
+                if p.kind not in ("color", "colors"):
+                    continue
+                for bad in self.BAD:
+                    if p.kind == "colors" and bad is None:
+                        continue                                 # an empty list already means the default
+                    vals = [bad] if p.kind == "colors" else bad
+                    with self.subTest(effect=n, setting=p.name, value=vals):
+                        self.assertEqual(e.resolve({p.name: vals})[p.name], want[p.name])
+
+    def test_tone_passes_other_param_fields_through(self):
+        t = Tone("x", "#ffffff", "X", help="h", step=0.5)
+        self.assertEqual((t.kind, t.default, t.label, t.help, t.step), ("color", "#ffffff", "X", "h", 0.5))
+        self.assertTrue(t.to_dict()["keeps_palette"])
+
+
 if __name__ == "__main__":
     unittest.main()
