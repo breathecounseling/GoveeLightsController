@@ -231,11 +231,18 @@ console.log(JSON.stringify([beatPhase(on, 120, 6.1), beatPhase(on, 120, 6.35),
         self.assertIn("noiseSuppression: false", tog)
         self.assertIn("autoGainControl: false", tog)
         self.assertIn("NotAllowedError", tog)
-        self.assertIn("listenSupport()", tog)
+        self.assertIn("listenSupport(src)", tog)
+        # the PC's own sound: screen sharing with system audio, the picture dropped
+        self.assertIn("await pcCapture()", tog)
+        self.assertIn("getDisplayMedia", extract(APP, "pcCapture"))
+        self.assertIn("t.stop()", extract(APP, "pcCapture"))
+        self.assertIn("'NoAudio'", extract(APP, "pcCapture"))
+        self.assertIn("Share system audio", tog)
         self.assertIn("window.isSecureContext", extract(APP, "listenSupport"))
         self.assertIn("remote_url", extract(APP, "listenExplain"))
         self.assertIn("'X-Requested-With': 'lights'", extract(APP, "listenSend"))
-        self.assertIn("1 / 12", extract(APP, "listenTick"))        # at most ~12 updates a second
+        self.assertIn("1 / LISTEN_RATE", extract(APP, "listenTick"))   # at most LISTEN_RATE updates a second
+        self.assertIn("const LISTEN_RATE = 20;", APP)                   # the server takes up to 30
         self.assertIn("visibilitychange", APP)
         self.assertIn("listenStop('Listening stopped when the screen went off", APP)
         # the screen stays on while listening (auto-lock would hide the page and stop it)
@@ -251,14 +258,14 @@ console.log(JSON.stringify([beatPhase(on, 120, 6.1), beatPhase(on, 120, 6.35),
         self.assertIn("mute.connect(ac.destination)", tog)
         self.assertIn("ac.state === 'running'", tog)
         # phones tell themselves apart; tempo and lock are forgotten with the music
-        self.assertIn("client: LISTEN_ID", extract(APP, "listenSend"))
+        self.assertIn("client: LISTEN_ID", extract(APP, "listenBody"))
         self.assertIn("client: LISTEN_ID", extract(APP, "listenStop"))
         tick = extract(APP, "listenTick")
         self.assertIn("L.cand = null", tick)
         self.assertIn("L.lock = {}", tick)
         self.assertIn("e.conf > 0.45", tick)
-        self.assertIn("phaseLock(", tick)
-        self.assertIn("lockPhase(", extract(APP, "listenSend"))
+        self.assertIn("phaseLock(", extract(APP, "listenFrame"))
+        self.assertIn("lockPhase(", extract(APP, "listenBody"))
         self.assertIn("'audio_offset_ms', 'settings'", APP)          # the Sync offset slider
         self.assertIn('id="kSync"', Path("goveelights/web/app.html").read_text(encoding="utf-8"))
 
