@@ -3845,11 +3845,11 @@ function csList(){
 }
 function csBar(){
   const c = CS, bar = $('csBar'); if (!c) return; bar.innerHTML = '';
-  const add = (id, t, cls, fn) => { const b = h(`<button id="${id}" class="${cls}">${esc(t)}</button>`); b.onclick = fn; bar.appendChild(b); return b };
-  if (c.id) add('csMine', c.builtin ? 'Save as my version' : 'Save changes', 'pri', csSaveMine).disabled = !csDirty();
-  add('csNew', 'Save as new look', '', csAskName);
-  if (c.own) add('csOrig', c.confirmBack ? 'Tap again to put the original back' : 'Put the original back', c.confirmBack ? 'bad' : '', csOriginal);
-  add('csCancel', 'Cancel', 'ghost', () => csCancel());
+  const add = (html, fn) => { const b = h(html); b.onclick = fn; bar.appendChild(b); return b };
+  if (c.id) add(`<button id="csMine" class="pri">${c.builtin ? 'Save as my version' : 'Save changes'}</button>`, csSaveMine).disabled = !csDirty();
+  add('<button id="csNew">Save as new look</button>', csAskName);
+  if (c.own) add(c.confirmBack ? '<button id="csOrig" class="bad">Tap again to put the original back</button>' : '<button id="csOrig">Put the original back</button>', csOriginal);
+  add('<button id="csCancel" class="ghost">Cancel</button>', () => csCancel());
 }
 
 /* One change: to the house when it shows this look, else to the preview here. */
