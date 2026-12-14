@@ -1615,8 +1615,9 @@ async function listenToggle(src){
   const micLat = src === 'pc' ? 0.01 : typeof set.latency === 'number' && set.latency >= 0 && set.latency < 0.2 ? set.latency : 0.02;
   const L = {on: true, src, ac, an, stream, input, mute, mus: new Music.Listener(ac.sampleRate), td: new Float32Array(an.fftSize),
         ring: new Float32Array(an.fftSize), frameAt: 0, micLat, t: performance.now() / 1000, st: {}, rL: {}, lvl: 0, music: 0, f: null,
-        onsets: [], ws: [], lock: {}, lastOnset: null, pending: false, bpm: null, conf: null, cand: null, nextEst: 0,
-        hits: {kick: null, snare: null, hat: null}, drop: false, lastSend: 0, rtt: 80, busy: false, uiAt: 0};
+        onsets: [], ws: [], lock: {}, lastOnset: null, pending: false, bpm: null, conf: null, cand: null, nextEst: 0, nextHalf: 0,
+        hits: {kick: null, snare: null, hat: null}, drop: false, lastSend: 0, rtt: 80, busy: false, uiAt: 0,
+        drumT: [], hatT: [], half: false, halfVote: 0};
   if (LS.starting) LS = L; else { stream.getTracks().forEach(t => t.stop()); ac.close().catch(() => {}); return }
   stream.getTracks().forEach(t => t.onended = () => listenStop(src === 'pc' ? 'Sharing stopped, so the lights stopped listening.' : 'The microphone stopped.'));
   // raw samples from an AudioWorklet tap (music.js registers it); the analyser is the fallback
@@ -1671,7 +1672,9 @@ function listenFrame(L, x, t){
     const bt = $(L.src === 'pc' ? 'pcBtn' : 'listenBtn'); bt.classList.add('hit'); setTimeout(() => bt.classList.remove('hit'), 90);
   }
   for (const k of ['kick', 'snare', 'hat']) if (f[k]){ const h = L.hits[k];
-    if (!h || f[k] >= h.s) L.hits[k] = {s: f[k], t: f[k + 'T'] - L.micLat} }
+    if (!h || f[k] >= h.s) L.hits[k] = {s: f[k], t: f[k + 'T'] - L.micLat};
+    const lst = k === 'hat' ? L.hatT : L.drumT; lst.push(f[k + 'T'] - L.micLat);
+    while (lst.length && lst[lst.length - 1] - lst[0] > 10) lst.shift() }
   if (f.drop) L.drop = true;
 }
 function listenTick(){
@@ -1690,6 +1693,7 @@ function listenTick(){
       else L.cand = e.bpm;
     }
   }
+  if (now >= L.nextHalf){ L.nextHalf = now + 0.5; listenHalf(L, now) }
   L.music = follow(L.music, musicConf(L.onsets, now, L.bpm ? L.conf : null, L.f ? Math.max(L.f.harmonic, L.f.vocal) : 0), dt, 0.3, 1.5);
   if (!L.busy && L.f && now - L.lastSend >= 1 / LISTEN_RATE) listenSend(L, now);
   if (now - L.uiAt > 0.25){ L.uiAt = now;
@@ -1697,7 +1701,35 @@ function listenTick(){
     const bars = f ? '<span class="spec" aria-hidden="true">' + f.bands.map(v => `<i style="height:${Math.round(3 + v * 15)}px"></i>`).join('') + '</span>' : '';
     const what = f ? [f.vocal > 0.4 && 'singing', f.harmonic > 0.45 && 'chords', f.percussive > 0.3 && 'drums'].filter(Boolean).join(' · ') : '';
     listenNote(paused ? 'The browser is holding the audio paused. Tap Listen again (twice) to retry.'
-      : `Listening · ${L.bpm ? Math.round(L.bpm) + ' BPM' : 'finding the beat…'} ${bars}${what ? ' <span class="dim">' + what + '</span>' : ''}${L.noWake && L.src !== 'pc' ? ' · keep the screen on' : ''}`) }
+      : `Listening · ${L.bpm ? Math.round(L.half ? L.bpm / 2 : L.bpm) + ' BPM' : 'finding the beat…'} ${bars}${what ? ' <span class="dim">' + what + '</span>' : ''}${L.noWake && L.src !== 'pc' ? ' · keep the screen on' : ''}`) }
+}
+/* Half time (music.js halfTimeParity): the onsets put a 75 BPM groove at 150 (the eighths
+   are the densest pulse); when the kicks and snares heard keep to every other beat of that
+   grid with hi-hats between, the lights get the slower beat. Two agreeing checks in a row
+   switch it either way. */
+function listenHalf(L, now){
+  let want = false;
+  if (L.bpm && L.bpm >= 100){
+    const p = 60 / L.bpm, ph = listenPhase(L, now), b0 = now - ph * p, beats = [];
+    for (let k = 15; k >= 0; k--) beats.push(b0 - k * p);
+    want = Music.halfTimeParity(beats, L.drumT.slice().sort((a, b) => a - b), L.hatT) >= 0;
+  }
+  if (want === L.half) L.halfVote = 0;
+  else if (++L.halfVote >= 2){ L.half = want; L.halfVote = 0 }
+}
+function listenPhase(L, now){
+  let ph = lockPhase(L.lock, L.bpm, now);
+  return ph == null ? beatPhase(L.onsets, L.bpm, now, L.ws) : ph;
+}
+/* The beat the lights get: L.bpm and its phase, or at half time half the tempo, the slow
+   beat starting on the grid beats that carry the drums. */
+function listenBeat(L, now){
+  const ph = listenPhase(L, now);
+  if (!L.half) return {bpm: L.bpm, phase: ph};
+  const p = 60 / L.bpm, b0 = now - ph * p;
+  let on = 0, off = 0;
+  for (const t of L.drumT){ const k = Math.round((b0 - t) / p); if (Math.abs(b0 - k * p - t) <= 0.06 && k >= 0 && k < 8){ if (k & 1) off++; else on++ } }
+  return {bpm: L.bpm / 2, phase: ((on >= off ? 0 : 1) + ph) / 2};
 }
 /* One update for the lights (the fields of POST /api/beat): loudness, bass, the beat grid,
    and what music.js hears: 8 bands, the strongest kick/snare/hat since the last update and
@@ -1716,9 +1748,8 @@ function listenBody(L, now){
     L.hits[k] = null }
   L.drop = false;
   if (L.bpm){
-    let ph = lockPhase(L.lock, L.bpm, now);
-    if (ph == null) ph = beatPhase(L.onsets, L.bpm, now, L.ws);
-    body.bpm = +Math.max(30, Math.min(300, L.bpm)).toFixed(1); body.phase = +Math.min(0.999, ph).toFixed(3) }
+    const b = listenBeat(L, now);
+    body.bpm = +Math.max(30, Math.min(300, b.bpm)).toFixed(1); body.phase = +Math.min(0.999, b.phase).toFixed(3) }
   if (L.pending){ body.beat = true; body.ago = Math.round(Math.min(3000, Math.max(0, now - L.lastOnset) * 1000)); L.pending = false }
   return body;
 }

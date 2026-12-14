@@ -380,6 +380,32 @@ console.log(JSON.stringify(out))""", timeout=240)
             self.assertGreaterEqual(len([t for t in sn if nearest(t, N) < 0.045]), len(N) - 1, (k, sn))
             self.assertLessEqual(len([t for t in sn if nearest(t, N) >= 0.045]), 1, (k, sn))
 
+    def test_half_time(self):
+        """A 75 BPM groove (kick and snare on the quarters, hats on the eighths) is 75, not
+        150, in a song map and live (the page's own tracker); 150 BPM drums stay 150, and the
+        live beat's phase is on the drums."""
+        out = node(f"const P = require({json.dumps(str(ROOT / 'tests' / 'music_page_sim.js'))});\n" + """
+const res = {};
+for (const bpm of [75, 150]){
+  const y = Y.buf(32000, 40); Y.drums(y, 32000, bpm, 0.5, 40); const m = await M.analyseSong(y, 32000, {});
+  const x = Y.buf(48000, 30); Y.drums(x, 48000, bpm, 0.5, 30);
+  const live = P.run(x, 48000, 15), per = 60 / bpm;
+  let err = 0; for (const [t, , ph] of live){ const tr = ((t - 0.5) / per) % 1; err = Math.max(err, Math.abs(((ph - tr + 0.5) % 1 + 1) % 1 - 0.5)) }
+  res[bpm] = {song: m.bpm, beats: m.beats.length, live: [Math.min(...live.map(q => q[1])), Math.max(...live.map(q => q[1]))], phaseErr: err};
+}
+// the rule on its own: drums on every other beat, hats between -> the drums' parity
+const beats = [], dr = [], hh = []; for (let j = 0; j < 16; j++){ beats.push(j * 0.4); (j % 2 ? hh : dr).push(j * 0.4 + 0.01) }
+res.rule = [M.halfTimeParity(beats, dr, hh), M.halfTimeParity(beats.slice(1), dr, hh), M.halfTimeParity(beats, beats, hh)];
+console.log(JSON.stringify(res))""", timeout=240)
+        self.assertAlmostEqual(out["75"]["song"], 75, delta=1, msg=out)
+        self.assertAlmostEqual(out["150"]["song"], 150, delta=1.5, msg=out)
+        for b in ("75", "150"):
+            lo, hi = out[b]["live"]
+            self.assertAlmostEqual(lo, float(b), delta=1.5, msg=out)
+            self.assertAlmostEqual(hi, float(b), delta=1.5, msg=out)
+            self.assertLess(out[b]["phaseErr"], 0.1, out)
+        self.assertEqual(out["rule"], [0, 1, -1])
+
     def test_a_silent_bar_is_not_a_breakdown(self):
         """A song that stops dead for 3 s and comes back: no drop marked at the return."""
         out = node("""

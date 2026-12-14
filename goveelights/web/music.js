@@ -907,6 +907,12 @@ async function analyseSong(x, sr, opt){
     });
     bpm = tempoFromBeats(beats) || FPS * 60 / period;
   }
+  // half time (halfTimeParity): keep the beats that carry the drums
+  if (bpm && bpm >= 100 && beats.length >= 8){
+    const drumT = hits.kick.concat(hits.snare).map(h => h[0]).sort((a, b) => a - b), hatT = hits.hat.map(h => h[0]);
+    const q = halfTimeParity(beats, drumT, hatT);
+    if (q >= 0){ beats = beats.filter((_, j) => (j & 1) === q); bpm = tempoFromBeats(beats) || bpm / 2 }
+  }
   // downbeats: the bar phase (of 4) with the most kick and bass on its beats
   let downbeats = [];
   if (beats.length >= 8){
@@ -987,6 +993,22 @@ function bassDrops(nf, bandsDb, kicks, totDb){
     }
   }
   return out;
+}
+/* Half time? Onsets alone can't tell a 75 BPM groove (kick and snare on the quarters, hats
+   on the eighths) from 150 BPM: the eighths are the densest pulse. Where the drums land
+   can: when the kicks and snares fall on every other beat of the grid (at least 70% of
+   those, at most 20% of the others) and the beats between have mostly hi-hats, the song's
+   beat is the slower one. beats: grid beat times (s); drums: kick and snare times; hats:
+   hi-hat times (sorted). Returns the parity (0/1, of the index in beats) of the beats that
+   carry the drums, or -1 (not half time, or too few beats to tell). */
+function halfTimeParity(beats, drums, hats, tol = 0.06){
+  const occ = [0, 0], hh = [0, 0], n = [0, 0];
+  const near = (list, t) => { const v = nearest(list, t); return v != null && Math.abs(v - t) <= tol };
+  beats.forEach((b, j) => { const q = j & 1; n[q]++; if (near(drums, b)) occ[q]++; else if (near(hats, b)) hh[q]++ });
+  if (n[0] < 4 || n[1] < 4) return -1;
+  for (const q of [0, 1]){ const o = 1 - q;
+    if (occ[q] >= 0.7 * n[q] && occ[o] <= 0.2 * n[o] && hh[o] >= 0.5 * n[o]) return q }
+  return -1;
 }
 /* An onset is centred in the analysis window when its frame's flux peaks: the hit itself is
    a little earlier (measured on synthetic kicks, hats and clicks). */
@@ -1082,7 +1104,7 @@ function tapOffset(taps, beats){
 
 const API = {BANDS, BAND_NAMES, KEY_NAMES, FPS, SILENT_DB, HIT_SHIFT, fft, RealFFT, setup, voiceOf, chromaOf, keyOf, brightness,
              Listener, Onsets, pitchMotion, analyseSong, tempoOf, beatDP, tempoFromBeats, pickPeaks, sectionsOf, decodeMono,
-             tapOffset, nearest, median, LowEnv, kickFade, peakShare, flatness};
+             tapOffset, nearest, median, LowEnv, kickFade, peakShare, flatness, halfTimeParity};
 if (typeof module === 'object' && module.exports) module.exports = API;
 else if (typeof registerProcessor !== 'function') G.Music = API;
 
