@@ -133,6 +133,32 @@ schedule, the calendar or Tonight. **Reset** (shown only when it isn't 1×) puts
 * Each layer's own *speed* slider in Create is separate and unchanged; brightness, hue and
   tempo are still for everything.
 
+## Building your own looks without the house stuttering (Dec 2026)
+
+From the effect creator audit: opening Create's effect list (80 moving previews) or the
+Mix tab made the house drop to 14-17 frames a second with pauses up to 185 ms, because the
+previews were drawn by the same program that drives the lights. Now:
+
+* **The house keeps its pace.** The previews are drawn by a helper program on another core
+  of the computer. Measured with a six-layer look (three FX each) on the house, on a phone
+  slowed four times: 20 fps with no pause over 58 ms while the list and the Mix tab load
+  (before: 14-17 fps, pauses up to 185 ms).
+* **Only what you can see is drawn**, the top of the list first; scroll and the next ones
+  come in. Closing the list stops the rest (before, about 50 more kept coming for a minute).
+  A second open is instant (the phone keeps up to 150 previews).
+* **The app opens faster.** First open: about 170 kB instead of 860 kB; opening it again:
+  about 15 kB (the phone keeps the page and asks "anything new?"). On slow mobile data
+  Create is ready in about 1 s instead of 4 s. The QR-code maker for the visitor sign
+  loads only when it is needed.
+* **The live picture at the top** follows the lights at 20 frames a second (was 12).
+* **The automatic frame-rate step-down** (20 → 15 → 12 fps on a slow computer) now counts
+  only drawing time, so waiting while the app answers your phone no longer counts against
+  the look.
+* **How heavy is my look?** The editor is told how long one frame of your look takes to
+  draw next to the 50 ms it has (`cost_ms` / `budget_ms`; shown in Create once the editing
+  screen uses it). `tools/bench.py --scene user_presets/<your look>.json` times a saved look,
+  `--effects` every effect and FX.
+
 ## Project diary
 
 * Phase 1: diagnostics (`python -m goveelights diag`): discovery, bulb counts, walker and
