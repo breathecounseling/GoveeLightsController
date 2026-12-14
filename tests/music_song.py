@@ -1,7 +1,7 @@
-"""A 30 s test song for the end-to-end music tests (tests/test_music_e2e.py), made with the
-standard library only (wave + math).
+"""A 35 s test track for the end-to-end music tests (tests/test_music_e2e.py), made with the
+standard library only (wave + math): a 30 s song, 3 s of silence, then 2 s of the next song.
 
-120 BPM, 4/4, 15 bars of 2 s:
+120 BPM, 4/4, 15 bars of 2 s, then the gap and one bar:
 
     kick         on every beat, except the breakdown (20-24 s); the drop kick at 24 s is
                  the hardest, with a sub-bass boom under it
@@ -13,6 +13,10 @@ standard library only (wave + math).
                  vibrato) in phrases over bars 5-8 (8-16 s) and 13-15 (24-30 s)
     breakdown    20-24 s: only the pad and a rising noise sweep (the build)
     drop         24 s: the kick, the snare, the hats and a sub-bass boom come back at once
+    bass line    16-20 s: a plucked bass on the eighths (41-55 Hz, in the kick's range, half
+                 of its notes between the kicks): it must not flash the kicks' lights
+    gap          30-33 s: silence (one song ended), then 33-35 s the next one starts with
+                 the drums and the pad at once: that is not a drop
 
 SECTIONS describes it for the checks. make_song(path) writes a 16-bit mono WAV."""
 from __future__ import annotations
@@ -25,8 +29,11 @@ import wave
 SR = 44100
 BPM = 120.0
 BEAT = 60.0 / BPM
-LENGTH = 30.0
+LENGTH = 35.0
 BREAK = (20.0, 24.0)
+GAP = (30.0, 33.0)
+BASS = (16.0, 20.0)
+BASS_NOTES = (41.2, 41.2, 55.0, 49.0)
 DROP = 24.0
 NO_PAD = (4.0, 8.0)
 VOCALS = ((8.0, 16.0), (24.0, 30.0))
@@ -38,16 +45,20 @@ def in_break(t: float) -> bool:
     return BREAK[0] <= t < BREAK[1]
 
 
+def in_gap(t: float) -> bool:
+    return GAP[0] <= t < GAP[1]
+
+
 def kicks() -> list[float]:
-    return [round(n * BEAT, 4) for n in range(int(LENGTH / BEAT)) if not in_break(n * BEAT)]
+    return [round(n * BEAT, 4) for n in range(int(LENGTH / BEAT)) if not in_break(n * BEAT) and not in_gap(n * BEAT)]
 
 
 def snares() -> list[float]:
-    return [round(n * BEAT, 4) for n in range(int(LENGTH / BEAT)) if n % 4 in (1, 3) and not in_break(n * BEAT)]
+    return [round(n * BEAT, 4) for n in range(int(LENGTH / BEAT)) if n % 4 in (1, 3) and not in_break(n * BEAT) and not in_gap(n * BEAT)]
 
 
 def hats() -> list[float]:
-    return [round(n * BEAT / 2, 4) for n in range(int(LENGTH / BEAT * 2)) if not in_break(n * BEAT / 2)]
+    return [round(n * BEAT / 2, 4) for n in range(int(LENGTH / BEAT * 2)) if not in_break(n * BEAT / 2) and not in_gap(n * BEAT / 2)]
 
 
 def _add(x: list, i0: int, seg: list, amp: float):
@@ -97,6 +108,8 @@ def _pad(x: list, sr: int):
         else:
             g = 1.0
         g *= min(1.0, t / 0.3, (LENGTH - t) / 0.3)
+        if GAP[0] - 0.3 < t < GAP[1]:                     # the first song ends, the next starts
+            g *= max(0.0, min(1.0, (GAP[0] - t) / 0.3, (t - GAP[1] + 0.05) / 0.05))
         chord = CHORDS[int(t / (4 * BEAT)) % 4]
         s = 0.0
         for v in range(6):
@@ -136,6 +149,18 @@ def _voice(x: list, sr: int):
             x[i] += 0.55 * fade * y
 
 
+def _bass(x: list, sr: int):
+    """The plucked bass: a sine with some saw on the eighths, each note dying away (0.25 s)."""
+    p = BEAT / 2
+    for n in range(int((BASS[1] - BASS[0]) / p)):
+        f, i0, ph = BASS_NOTES[n % 4], int((BASS[0] + n * p) * sr), 0.0
+        for i in range(int(p * sr * 0.95)):
+            t = i / sr
+            ph += f / sr
+            ph -= int(ph)
+            x[i0 + i] += 0.3 * min(1.0, t / 0.004) * math.exp(-t / 0.25) * (0.7 * math.sin(2 * math.pi * f * t) + 0.3 * (2 * ph - 1))
+
+
 def _build_and_drop(x: list, sr: int):
     """The breakdown's rising noise sweep (22-24 s), then the sub-bass boom of the drop."""
     r = random.Random(11)
@@ -156,6 +181,7 @@ def make_song(path, sr: int = SR) -> str:
     _pad(x, sr)
     _voice(x, sr)
     _build_and_drop(x, sr)
+    _bass(x, sr)
     k, s, hs = _kick_seg(sr), _snare_seg(sr), _noise_seg(sr, 0.07, 0.022, 7, 2)
     for t in kicks():
         _add(x, int(t * sr), k, 0.9 if abs(t - DROP) < 1e-6 else 0.65)

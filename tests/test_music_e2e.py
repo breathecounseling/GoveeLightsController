@@ -2,14 +2,18 @@
 a real controller on the owner's house (Eaves, Peak, Tip, Accent) driving fake Govee boxes,
 the look "Concert: whole band" picked on the Play tab, and the test song (tests/music_song.py:
 kick on every beat, snare on 2 and 4, hi-hats on the eighths, a C-G-Am-F pad, sung phrases,
-a breakdown at 20-24 s and a drop at 24 s) given to it two ways:
+a plucked bass line on the eighths at 16-20 s, a breakdown at 20-24 s, a drop at 24 s, then
+3 s of silence and the next song starting at 33 s) given to it two ways:
 
 1. 🎤 Listen: Chrome's fake microphone plays the song once. From the frames sent to the house:
-   the Accent pulses on the kicks, the Tip sparkles on the hi-hats, the Eaves rise in the sung
-   phrases, the Peak follows the pad, the breakdown hushes and the drop flashes the house.
+   the Accent pulses on the kicks (on time against when the microphone opened, the bass line's
+   notes between them dark), the Tip sparkles on the hi-hats, the Eaves rise in the sung
+   phrases, the Peak follows the pad, the breakdown hushes and the drop flashes the house (and
+   the next song after the silence does not).
 2. 🎵 Play a song: the page studies the same file, uploads the map, plays it. Lined up with the
    page's audio clock, the Accent's flashes land within one frame (50 ms) of the analysed
-   kicks; pausing holds the house still; a seek moves the lights' song clock at once.
+   kicks, none off them where the bass plays; pausing holds the house still; a seek moves the
+   lights' song clock at once; the next song after the silence is not a drop.
 
 Every frame the house gets is recorded from the output (what goes to the boxes over UDP).
 MUSIC_SHOTS=<dir> saves the owner's screenshots; MUSIC_DEBUG=<file> dumps what was measured.
@@ -112,7 +116,8 @@ class MusicEndToEnd(unittest.TestCase):
         if shots:
             Path(shots).mkdir(parents=True, exist_ok=True)
         res = subprocess.run(["node", str(ROOT / "tests" / "ui_music_e2e.js"), url, str(wav), *([shots] if shots else [])],
-                             capture_output=True, text=True, timeout=420, env={**os.environ, "NODE_PATH": NODE_PATH})
+                             capture_output=True, text=True, timeout=420,
+                             env={**os.environ, "NODE_PATH": NODE_PATH, "MUSIC_SONG_S": str(SONG.LENGTH)})
         self.assertEqual(res.returncode, 0, res.stderr)
         out = json.loads(res.stdout.strip().splitlines()[-1])
         ev = {k: v / 1000.0 for k, v in out["ev"].items()}
@@ -170,7 +175,10 @@ class MusicEndToEnd(unittest.TestCase):
         r = resid(t0)
         dbg["live_t0_shift"] = t0 - ev["micAt"]
         dbg["kick_resid"] = r[::3]
-        self.assertLess(abs(t0 - ev["micAt"]), 0.4)
+        # the kicks are reported where they were heard: the song started when the microphone
+        # opened (Chrome's fake microphone plays the file from then), give or take a frame
+        # (was 0.4 s: a whole late Listen would have passed)
+        self.assertLess(abs(t0 - ev["micAt"]), 0.1)
         inside = sum(1 for x in r if abs(x) < 0.12) / len(r)
         self.assertGreater(inside, 0.8, r)                  # the phone hears the kicks where they are
         # a frame sent at wall time t shows the music at t + the microphone's offset (the
@@ -187,17 +195,28 @@ class MusicEndToEnd(unittest.TestCase):
                                     for k in ("harmonic", "vocal", "hat", "kick", "music", "bass")}
                              for name, (a, e) in (("drums_only", (4.5, 7.9)), ("vocal", (9.0, 15.9)), ("pad_drums", (16.5, 19.9)),
                                                   ("breakdown", (20.6, 21.9)))}
-        # the Accent pulses on the kicks: folded on the beat, bright just after it, dark between
-        fold = [[] for _ in range(10)]
-        for s, v in rec.series("Accent", t0, 1.0, 19.9):
-            fold[int(((s % SONG.BEAT) / SONG.BEAT) * 10) % 10].append(v)
-        fold = [round(mean(f), 3) for f in fold]
+        # the Accent pulses on the kicks: folded on the beat, bright just after it, dark between;
+        # timed from when the microphone opened (not from the kicks heard), so a late chain shows
+        t_mic = ev["micAt"] - ctl.engine.audio.offsets["mic"]
+
+        def accent_fold(a, b):
+            fold = [[] for _ in range(10)]
+            for s, v in rec.series("Accent", t_mic, a, b):
+                fold[int(((s % SONG.BEAT) / SONG.BEAT) * 10) % 10].append(v)
+            return [round(mean(f), 3) for f in fold]
+        fold = accent_fold(1.0, 19.9)
         dbg["accent_fold"] = fold
         dbg["accent_4_6"] = [(round(s, 3), round(v, 3)) for s, v in rec.series("Accent", t0, 4.0, 6.0)]
         dbg["beats_4_6"] = [(round(at - t0, 3), {k: b.get(k) for k in ("kick", "kick_ago", "hat", "harmonic", "vocal", "music", "energy", "bands")})
                             for at, b in rec.beats if 4.0 <= at - t0 < 6.0]
         self.assertIn(fold.index(max(fold)), (0, 1, 9), fold)          # on the beat, within a frame or two
         self.assertGreater(max(fold), 2.0 * mean(fold[4:8]), fold)      # and dark between
+        # where the plucked bass plays (its notes on the eighths, in the kick's range), the
+        # Accent still flashes on the kicks only: the "and" between them stays dark
+        bass = accent_fold(*SONG.BASS)
+        dbg["accent_fold_bass"] = bass
+        self.assertIn(bass.index(max(bass)), (0, 1, 9), bass)
+        self.assertLess(max(bass[4:7]), 0.6 * max(bass), bass)
         # the Tip sparkles on the hi-hats: lit while they play, bulbs differing (sparkles, not a wash)
         self.assertGreater(sec["Tip"]["drums_only"], 1.6 * sec["Tip"]["breakdown"], sec["Tip"])
         fold = [[] for _ in range(5)]                       # on the eighths: a burst on each hat
@@ -233,11 +252,13 @@ class MusicEndToEnd(unittest.TestCase):
         self.assertLess(top["breakdown"], 0.5 * top["pad_drums"], top)
         # the drop flashes the whole house white (the Tip's sparkles are white anyway)
         white = [(t - t0, mean(r[p + "W"] for p in ("Eaves", "Peak", "Accent")), min(r[p] for p in ("Eaves", "Peak", "Tip", "Accent")))
-                 for t, r, *_ in rec.frames if 1.0 <= t - t0 < 29.5]
+                 for t, r, *_ in rec.frames if 1.0 <= t - t0 < SONG.LENGTH - 0.5]
         flash = max((w for s, w, _ in white if 23.9 <= s < 24.6), default=0)
         lit = max((m for s, w, m in white if 23.9 <= s < 24.6), default=0)
         other = max(w for s, w, _ in white if not 23.9 <= s < 25.6)
         dbg["live_drop"] = (round(flash, 3), round(lit, 3), round(other, 3))
+        dbg["live_gap"] = round(max((w for s, w, _ in white if SONG.GAP[0] <= s < SONG.LENGTH - 0.5), default=-1), 3)
+        self.assertGreaterEqual(dbg["live_gap"], 0)                 # (the frames reach past the gap)
         self.assertGreater(flash, 0.6)
         self.assertGreater(lit, 0.6)                        # every part of the house at once
         self.assertLess(other, 0.3)                         # and nowhere else in the song
@@ -248,8 +269,12 @@ class MusicEndToEnd(unittest.TestCase):
         sm = ctl.songs.get(sid)
         self.assertAlmostEqual(sm.bpm, 120, delta=1)
         self.assertTrue(any(abs(d - SONG.DROP) < 0.1 for d in sm.drops), sm.drops)
+        self.assertTrue(all(abs(d - SONG.DROP) < 0.1 for d in sm.drops), sm.drops)   # not the next song after the silence
         kicks = sm.hit_t["kick"]
         self.assertGreater(len(kicks), 45)
+        bass_hits = [k for k in kicks if SONG.BASS[0] <= k < SONG.BASS[1]]
+        self.assertGreaterEqual(len(bass_hits), 6, bass_hits)
+        self.assertTrue(all(min(abs(k - g) for g in SONG.kicks()) < 0.05 for k in bass_hits), bass_hits)   # no bass note
         offset = ctl.engine.audio.offsets["song"]
         # the page's audio clock: wall (s) -> song position, fitted per stretch of playing
         smp = [(w / 1000.0, p) for w, p, paused in out["samples"] if not paused]
@@ -315,12 +340,13 @@ class MusicEndToEnd(unittest.TestCase):
         white = []
         for t, r, *_ in rec.frames:
             p = at(t)
-            if p is not None and 19.5 <= p + offset < 29:
+            if p is not None and 19.5 <= p + offset < SONG.LENGTH - 0.2:
                 white.append((p + offset, mean(r[q + "W"] for q in ("Eaves", "Peak", "Accent"))))
         first = next(p for p, w in white if w > 0.5)
         dbg["song_drop"] = (round(drop, 3), round(first, 3))
         self.assertLess(abs(first - drop), 0.055)           # within a frame
         self.assertLess(max(w for p, w in white if not drop - 0.06 <= p < drop + 1.2), 0.3)
+        self.assertGreater(max(p for p, w in white), SONG.GAP[1] + 1.0)     # (it played past the gap)
 
 
 if __name__ == "__main__":

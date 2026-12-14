@@ -78,7 +78,8 @@ const { chromium } = require('playwright');
     await page.waitForTimeout(11000);
     out.listening = await page.evaluate(() => ({ note: $('listenNote').textContent, pressed: $('listenBtn').getAttribute('aria-pressed'), worklet: !!LS.tap }));
     await shot('2-listening');
-    while (now() < out.ev.micAt + 31500) await page.waitForTimeout(250);
+    const songMs = 1000 * (+process.env.MUSIC_SONG_S || 30);       // (the test track's length)
+    while (now() < out.ev.micAt + songMs + 1500) await page.waitForTimeout(250);
     await page.click('#listenBtn');
     out.ev.listenStop = now();
     out.steps.push('listened');
