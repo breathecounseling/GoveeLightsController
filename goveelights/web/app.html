@@ -191,6 +191,13 @@ h2 .sp{flex:1}
 .knob{display:grid;grid-template-columns:78px 1fr 48px;align-items:center;gap:8px;min-height:38px}
 .knob label{font-size:13px;color:var(--dim)}
 .knob output{text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
+/* Speed of this look: the value says whose it is; Reset shows only when it isn't 1x */
+.knob.lks{grid-template-columns:78px 1fr auto}
+.knob.lks label{line-height:1.2}
+.knob.lks output small{color:var(--dim);font-size:11.5px}
+.lksr{display:flex;align-items:center;gap:8px;margin:-4px 0 2px 86px;min-height:44px}
+.lksr .help{margin:0;flex:1}
+.lksr button.sm{min-height:44px;min-width:64px}
 .huetrack{background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);border-radius:99px;height:8px;appearance:none;-webkit-appearance:none}
 .huetrack::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:2px solid #000}
 /* preset grid */
@@ -413,7 +420,8 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
       <div class="row" style="gap:6px"><button class="sm" id="evoBtn" onclick="toggleEvolve()" title="Keep crossfading into fresh variations of this preset">✨ Evolve</button><button class="sm" onclick="editCurrent()">Edit</button></div></div>
     <div style="margin-top:8px">
       <div class="knob"><label>Brightness</label><input id="kBri" type="range" min="0" max="1" step="0.01"><output id="oBri"></output></div>
-      <div class="knob"><label>Speed</label><input id="kSpd" type="range" min="0" max="3" step="0.05"><output id="oSpd"></output></div>
+      <div class="knob lks"><label for="kSpd">Speed of this look</label><input id="kSpd" type="range" min="0" max="3" step="0.05" aria-describedby="spdHelp"><output id="oSpd"></output></div>
+      <div class="lksr"><p class="help" id="spdHelp">Remembered for this look only.</p><button class="sm" id="spdReset" hidden onclick="lookSpeedReset()">Reset</button></div>
       <div class="knob"><label>Hue</label><input id="kHue" class="huetrack" type="range" min="0" max="1" step="0.005"><output id="oHue"></output></div>
       <div class="knob"><label>Tempo</label><div class="row"><button class="sm grow" id="tapBtn" onclick="tap()">Tap tempo</button><button class="sm" onclick="nudgeBpm(-1)">−</button><button class="sm" onclick="nudgeBpm(1)">+</button></div><output id="oBpm"></output></div>
       <div class="row" style="gap:10px;margin-top:2px"><button class="sm" id="listenBtn" onclick="listenToggle()" aria-pressed="false" title="Listen to the music with this phone's microphone and keep the lights on the beat">🎤 Listen</button><p id="listenNote" class="grow">Lights follow the music this phone hears</p></div>
@@ -953,7 +961,7 @@ async function refresh(){
     p.kind==='evolve' ? `evolving · next variation in ${fmtS(s.evolve?.next_in)}` : (s.live ? 'on the lights' : 'on this phone only (tap Go live to light the house)')) : '';
   $('evoBtn').classList.toggle('pri', !!p && p.kind === 'evolve'); $('evoBtn').style.display = p && (p.kind === 'preset' || p.kind === 'evolve') ? '' : 'none';
   setKnob('kBri','oBri', s.brightness, v => Math.round(v*100)+'%');
-  setKnob('kSpd','oSpd', s.master.speed, v => (+v).toFixed(2)+'×');
+  lookSpeedUI(s);
   setKnob('kHue','oHue', s.master.hue, v => Math.round(v*360)+'°'); hueChip(s);
   $('oBpm').textContent = Math.round(s.master.bpm);
   setKnob('kSync','oSync', s.audio_offset_ms ?? 70, v => (+v > 0 ? '+' : '') + Math.round(v) + 'ms');
@@ -1029,10 +1037,38 @@ function knob(id, out, fmt, key, dest){ const el=$(id); el.addEventListener('poi
   el.oninput = () => { $(out).textContent = fmt(el.value); dest === 'settings' ? sendSettings({[key]:+el.value}) : sendMaster({[key]:+el.value}) } }
 const sendSettings = debounce(b => post('settings', b), 60);
 knob('kBri','oBri', v=>Math.round(v*100)+'%', 'brightness', 'settings');
-knob('kSpd','oSpd', v=>(+v).toFixed(2)+'×', 'speed');
+lookSpeedKnob();
 knob('kHue','oHue', v=>Math.round(v*360)+'°', 'hue');
 knob('gamma','oGamma', v=>(+v).toFixed(1), 'gamma', 'settings');
 knob('kSync','oSync', v=>(+v > 0 ? '+' : '') + Math.round(v) + 'ms', 'audio_offset_ms', 'settings');   // Listen: lights ahead of the sound
+/* Speed of this look: each look keeps its own speed (the server remembers a saved look's).
+   The knob shows and sets the speed of whatever is on the lights now; a change is sent
+   with the look it was made for, so a look that starts mid-drag is never sped up by it. */
+let spdLook;                       // the look key the knob shows (undefined: not drawn yet)
+const spdFmt = v => (+v).toFixed(2) + '× <small>(this look)</small>';
+const spdOut = v => { const o = $('oSpd'), t = spdFmt(v); if (o.innerHTML !== t) o.innerHTML = t;
+  const r = $('spdReset'), off = Math.abs(+v - 1) < 0.005; if (r.hidden !== off) r.hidden = off };
+const sendLookSpeed = debounce((v, look) => post('look/speed', {speed: v, look}), 250);
+function lookSpeedUI(s){
+  const lk = s.look, el = $('kSpd');
+  el.disabled = !lk;
+  const help = !lk ? 'Each look keeps its own speed.' : lk.remembered ? 'Remembered for this look only.' : 'For this look only (not saved, so not remembered).';
+  if ($('spdHelp').textContent !== help) $('spdHelp').textContent = help;
+  const v = lk ? lk.speed : 1, fresh = (lk ? lk.key : null) !== spdLook;
+  if (fresh){ spdLook = lk ? lk.key : null; el._drag = false }   // a new look: show its speed, not the old drag
+  if (fresh || (document.activeElement !== el && !el._drag)){ el.value = v; spdOut(v) }
+}
+function lookSpeedKnob(){
+  const el = $('kSpd');
+  el.addEventListener('pointerdown', () => el._drag = true);
+  el.addEventListener('pointerup', () => { el._drag = false; el.blur() });
+  el.oninput = () => { spdOut(el.value); if (spdLook) sendLookSpeed(+el.value, spdLook) };
+}
+async function lookSpeedReset(){
+  const el = $('kSpd'); el.value = 1; spdOut(1);
+  const r = await post('look/speed', {reset: true, look: spdLook});
+  if (r && r.look) ST.look = r.look;
+}
 let taps = [];
 function tap(){ const n = performance.now(); taps = taps.filter(t => n - t < 3000); taps.push(n);
   if (taps.length >= 3){ const iv = (taps[taps.length-1]-taps[0])/(taps.length-1); const bpm = Math.round(60000/iv); post('master',{bpm}); $('oBpm').textContent = bpm }
