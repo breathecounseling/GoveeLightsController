@@ -174,16 +174,16 @@ Everything is on **Play → Music**, in three steps.
 * **🎵 Play a song** (best, exactly in time). On the PC or the phone, pick an MP3, M4A or
   WAV. The app studies it once (a bar fills up: a few seconds on the PC, 10-20 seconds on the
   phone): the beats, kicks, snares and hi-hats, where someone sings, the chords, the quiet
-  parts and the drops. That study goes to the lights computer (and, for the radio station, the
-  song's sound, kept on the PC only). Press
+  parts and the drops. The study goes to the lights computer, and so does the song's sound
+  (for the radio station, below; a bar shows it going up). Press
   **▶ Play**: the song plays from that device and the house knows every beat before it
   comes. Pause holds the house still for up to a minute; after that the look plays again
   (press Play and the lights follow the song again). Seeking jumps the lights with it.
   Picking the same file again later skips the study. Songs up to 17 minutes long fit.
   * Keep the screen on while it plays. If the phone locks, the music may keep going but the
     lights stop following within 2 seconds. **For a long show, play the songs on the PC.**
-  * **Songs already studied** lists them; **Forget** removes a study (it asks first; your
-    song file is never touched).
+  * **Songs already studied** lists them; **Forget** removes a study and its sound from the
+    lights computer (it asks first; your song file is never touched).
 * **🖥 Listen to this PC** (only shows on the computer, in Chrome or Edge). For Spotify,
   YouTube or anything else playing on the PC. Chrome asks what to share: pick **Entire
   screen** and tick **Share system audio** at the bottom (or pick the music's tab and tick
@@ -192,6 +192,13 @@ Everything is on **Play → Music**, in three steps.
 * **🎤 Listen** (the phone's microphone, near the speakers). Works with any music, a band or a
   party. It hears the room, so it's a touch less exact than a song file; once the drums are
   steady the lights flash on the beat itself rather than when the microphone hears it.
+  * **🎤 Listen with** appears when the device has more than one input (after the first
+    Listen, once the browser has asked for the microphone): on the PC, pick **Line In** to
+    follow a radio plugged into the computer, or a USB microphone. The choice is remembered;
+    if that input is unplugged, Listen uses the usual microphone and says so.
+  * Following a public radio station? Plug a real radio into the PC's line-in. Don't use the
+    station's web stream: it runs 5–30 seconds behind the broadcast, so the lights would be
+    late.
 
 **2 · Pick a look:** *Concert: whole band* (the set-up above), *Concert: bass drop*, *Concert:
 vocals out front*, *Concert: strings and sparkle*, *Spectrum on the eaves* or *Dance party
@@ -244,7 +251,7 @@ Radio station card).
 What the PC does on its own:
 
 * **Its songs.** Each song you add in Play → Music is studied as before, and now its sound
-  is kept on the PC as well (in `user_songs`, never uploaded anywhere else): the PC can't
+  is kept on the PC as well (in `user_songs`, never sent anywhere else): the PC can't
   play a song it doesn't have. A song added before this shows **Add the audio**: pick the
   same file again.
 * **On air** from sunset (or between two times you choose), on the days you tick. When it
@@ -260,6 +267,25 @@ What the PC does on its own:
   lights still follow the playlist, silently.
 * Windows: turn off the system sounds (Settings → System → Sound → More sound settings →
   Sounds: *No Sounds*) so a ding never goes out on the radio.
+
+On the phone (the guide opens from **Play → 📻 Radio station → 📖 Setup guide**):
+
+* **Play → 📻 Radio station** card: what's on air ("On air: Jingle Bell Rock, 1:23 of
+  2:45", "Off air until sunset (4:52 pm)"), ⏮ ▶/⏸ ⏭ ■, and **Open the radio station**.
+* The sheet: Now playing / Next, Volume, **the playlist** (+ Add a studied song, 🎵 Add a new
+  song file, ↑ ↓ to reorder, ▶ play now, ✕ take off the list after a confirm; the song
+  stays), Shuffle, Loop, Quiet between songs, **On air** (Off / From sunset until 10:00 pm /
+  Between two times, and days), **Your station: 88.1 FM**, Lights early / late for the
+  station, Sound comes out of (if the PC has several), Look while on air.
+* **Add the audio**: songs studied before the station existed have no sound on the PC; tap
+  it and pick the same file again. The station skips songs without sound.
+* **🪧 Print the yard sign**: "Tune to 88.1 FM", the hours, and the visitor QR code.
+* The visitor page (QR code) shows the frequency big while on air, and **🎧 Listen on your
+  phone instead** for people walking past (it keeps in time with the lights; it uses about
+  10 MB of data a minute, so the radio stays the main way).
+* Windows: volume ~80 %, **system sounds off** (or dings go on air).
+* Licensing: playing copyrighted songs over the air is technically a public performance
+  (the guide says more).
 
 ## Make your own look in 5 steps
 

@@ -60,6 +60,7 @@ STATIC = {
 }
 REMOTE_GUIDE = Path(__file__).resolve().parent.parent / "REMOTE.md"
 STATION_GUIDE = Path(__file__).resolve().parent.parent / "docs" / "FM_STATION.md"
+FM_GUIDE = STATION_GUIDE
 
 # The app's pages and its larger, unchanging-between-visits replies (the effect list, the
 # layout, presets, preview tiles) go out gzipped and with an ETag, marked "private,
@@ -502,10 +503,14 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 return self._send(200, self._guide_page(), "text/html; charset=utf-8")
             if path == "/guide/station":              # docs/FM_STATION.md: the radio station's setup guide
                 return self._send(200, self._guide_page(STATION_GUIDE, "Your radio station"), "text/html; charset=utf-8")
+            if path == "/guide/fm":                   # docs/FM_STATION.md (Play -> Radio station -> Setup guide)
+                return self._send(200, self._guide_page(STATION_GUIDE, "Radio station setup"), "text/html; charset=utf-8")
             if path == "/static/qrcode.js":
                 return self._file("vendor/qrcode.js", "text/javascript")
             if path == "/static/music.js":            # Play: listening and song analysis (also the AudioWorklet tap)
                 return self._file("music.js", "text/javascript")
+            if path == "/static/station.js":          # Play -> Radio station: its sheet, and sending songs' sound
+                return self._file("station.js", "text/javascript")
             if path == "/login":
                 return self._file("login.html", "text/html; charset=utf-8")
             if path == "/api/auth":
@@ -631,7 +636,7 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
         @staticmethod
         def _guide_page(guide: Path = REMOTE_GUIDE, title: str = "Use it away from home") -> bytes:
             """A guide (REMOTE.md, docs/FM_STATION.md) as a phone-friendly page."""
-            name = guide.relative_to(guide.parent.parent).as_posix() if guide is not REMOTE_GUIDE else guide.name
+            name = f"docs/{guide.name}" if guide.parent.name == "docs" else guide.name
             try:
                 body = render_guide(guide.read_text(encoding="utf-8"))
             except OSError:
@@ -639,7 +644,7 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                         "folder (the git checkout or the download from GitHub). It isn't included when the app "
                         f"is installed with pip: open <code>{name}</code> from the project folder instead.</p>")
             return ("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-                    "<meta name=theme-color content='#0b0e13'><title>" + title + "</title><style>"
+                    f"<meta name=theme-color content='#0b0e13'><title>{title}</title><style>"
                     "body{margin:0;background:#0b0e13;color:#e8edf3;font:15px/1.5 system-ui,sans-serif;padding:16px;"
                     "max-width:46em;overflow-wrap:anywhere}a{color:#60a5fa}h1{font-size:1.4em}h2{font-size:1.2em;margin-top:1.6em}"
                     "h3{font-size:1.05em;margin-top:1.3em}code{font:0.92em ui-monospace,Menlo,Consolas,monospace;"

@@ -682,7 +682,7 @@ chords, hi-hats):
   progress bar (a 4-minute song is ~3 s on a PC, ~10-15 s on a phone) and POSTs the
   "song map" (`POST /api/song`: 50 frames a second of bands, vocal, harmonic, percussive,
   bright, energy, chroma, plus beats, downbeats, hits, sections, drops, key; ~7 kB per
-  second of song, ~1.6 MB for 4 minutes) — never the sound. A file picked again (same
+  second of song, ~1.6 MB for 4 minutes); the sound follows separately (below). A file picked again (same
   name and size) reuses its study. Then the song plays in the page (`<audio>`, PC speakers
   or the phone) and the page posts where it is (`POST /api/song/play {id, pos, playing,
   rate, rtt}`) 4 times a second and on play/pause/seek, and once more when the audio clock
@@ -690,6 +690,45 @@ chords, hi-hats):
   ahead of time, so there is no microphone lag. A locked phone stops the page, so the
   lights stop following: play long shows from the PC. **Songs already studied** lists
   them; **Forget** (after a confirmation) removes a study (`DELETE /api/song?id=`).
+* **The song's sound, for the radio station.** Once the map is kept, the page decodes the
+  file again (stereo; 48 kHz when the file is 48 kHz by its header — WAV `fmt `, FLAC
+  STREAMINFO, MP3 frame header, Ogg Vorbis/Opus — else 44.1 kHz) and streams a 16-bit PCM WAV
+  to `PUT /api/song/audio?id=<id>&part=<n>&parts=<N>` (`Content-Type: audio/wav`, parts of
+  4 MiB numbered from 0, each part's bytes the next slice of the one WAV file, header in part
+  0; each part retried once; at most 120 MB a song, ~11 minutes at 44.1 kHz). It's encoded
+  slice by slice, so the page never holds the whole WAV. `GET /api/songs` rows say
+  `"audio": true` once the box has it; a song without it shows **Add the audio** in the
+  station sheet, which re-picks the file (a file more than 2 s longer or shorter than the
+  study asks first) and sends only the sound.
+* **Radio station** (Play → 📻 Radio station; owner guide `docs/FM_STATION.md`, also served
+  at `/guide/fm`). The PC plays the playlist itself into an FM transmitter and the lights
+  follow each song's map from the player's own position. The page reads `GET /api/station`
+  (settings + `on_air`, `now {id, name, pos, duration, playing}`, `next`, `player {kind, ok,
+  error}`, and `outputs` — the output names, shown as a picker when there are 2 or more),
+  changes it with `POST /api/station` (a partial object: `frequency` "88.1", `playlist`,
+  `shuffle`, `loop`, `gap_s`, `schedule {mode off|sunset|times, start, end, days}` with days
+  0 = Monday as in the schedule's rules, `volume`, `offset_ms`, `output`, `look`) and drives it
+  with `POST /api/station/cmd {cmd: play|pause|stop|next|prev|play_id, id}`. `/api/status`'s
+  `station {on_air, now, next}` (every 2 s) moves the card along; the whole state is fetched
+  when that changes and every second while the sheet is open; between fetches the position
+  runs on the phone's clock. The station's page code is `web/station.js` (`/static/station.js`,
+  ~7 kB gzipped), loaded only once `/api/status` has a `station` part — a lights computer
+  without one shows "doesn't have the radio station yet", asks nothing of `/api/station` and
+  sends no sound — or when a song's sound is sent. The status line is worked out on the page (on air / paused /
+  off air until the next window — sunset from the schedule's location, by the same formula
+  as `schedule.sun_times` — / stopped inside the window / no songs / `player.error`).
+* **Yard sign.** `printSign()` adds "Tune to <frequency> FM" and the on-air hours once the
+  station has a playlist and a frequency (and prints without the QR code when the visitor
+  page is off). The visitor page polls `GET /api/visit/<token>/station` every 5 s and, while
+  `on_air`, shows the frequency; **Listen on your phone** plays
+  `/api/visit/<token>/audio?id=<now.id>` (Range requests) seeked to `pos` + the time since the
+  fetch (half the round trip counted), then every 250 ms evens out the difference with
+  `playbackRate` 0.94–1.06 (gain 0.8/s) and seeks when it's over 0.3 s; "Sounds early / late"
+  moves it 50 ms (kept on the phone). Tested within 150 ms over 20 s.
+* **Listen with** (an input picker): `enumerateDevices()` audio inputs (named once the
+  microphone was allowed); shown with 2 or more; kept in `localStorage.micInput {id, label}`
+  (matched by id, then by name); `getUserMedia({audio: {deviceId: {exact}}})`, falling back to
+  the default input on `OverconstrainedError`/`NotFoundError` with a note.
 * **Tap along** lives in **⏱ Lights early / late** (see *Concert sync* below): 8 taps on the
   beat you hear set that kind of music's timing on the PC. Bluetooth speakers lag ~0.2 s;
   this is how a song's timing finds that.
