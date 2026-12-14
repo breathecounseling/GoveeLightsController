@@ -171,8 +171,10 @@ so tonight's show would look very slightly different: mark bulbs after Thanksgiv
   now list it under **Colours** at the end of their settings in Create, so a look that is
   nearly right can get a colour tweak. Untouched, every effect and every built-in preset
   draws exactly what it did before (checked frame by frame). A palette leaves these colours
-  alone. Not changed: the dusk sky's 24 sky colours, the gift-wrap's built-in palettes and
-  the old Peak pictures.
+  alone. A colour you changed shows a **Back to original colour** button under it. Not
+  changed: the dusk sky's 24 sky colours, the gift-wrap's built-in palettes, the presents'
+  ribbon glints, the chimes' white apex flash (it follows the first of the chimes' own
+  colours) and the old Peak pictures.
 * Open-source prep: neutral defaults for new installs with the one-time migration above,
   target aliases, first-run setup, example layout, docs and `tools/export_public.py`.
 

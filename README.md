@@ -328,11 +328,12 @@ phone; the app is designed phone-first.
   * **∿ on any slider** adds an LFO: sine/triangle/saw/square/random/step, free-running or
     synced to the tempo in beats, with depth and phase.
   * **Palettes** restyle a layer in one tap. Edit or create palettes under More.
-  * **Colours:** every colour an effect draws can be changed, not only its main colours. The
-    ones it used to draw built in (a burst's white flash, the gold of a willow, the warm
+  * **Colours:** almost every colour an effect draws can be changed, not only its main colours.
+    The ones it used to draw built in (a burst's white flash, the gold of a willow, the warm
     whites of the gallery, a sparkle's highlight, the rainbow itself) sit together under
     **Colours** at the end of the effect's settings. Left alone they draw exactly what they
-    always did; a palette changes the main colours and leaves these as you set them.
+    always did; a palette changes the main colours and leaves these as you set them. A colour
+    you changed gets a **Back to original colour** button that puts the effect's own back.
   * **Undo/redo, 🎲 randomize, ✨ mutate,** duplicate layers, and save with tags.
   * Speed changes and LFOs never make motion jump: the engine integrates speed over time.
 * **Shows:** playlists (timed rotation with crossfades) and the schedule (sunset or a
