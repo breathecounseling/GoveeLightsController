@@ -1096,6 +1096,7 @@ def _strike(k: int, seed: int) -> tuple:
     Param("color", "color", "#e0e8ff"),
     Param("interval", "number", 8, "Average gap (s)", 1, 60, 0.5),
     Param("seed", "int", 16, "Seed", 0, 9999, 1),
+    Tone("bolt_color", "#ffffff", "Bolt colour", "the white-hot bolt itself; the glow round it keeps the colour above"),
 ], "Rare, sudden multi-flicker flashes across part of the house, like a storm.")
 def lightning(t, p, P):
     # one strike per `interval` slot, at a random moment in it; it lights a stretch of the
@@ -1126,7 +1127,7 @@ def lightning(t, p, P):
     v = from_light(v)
     c = P["color"]
     # the bolt is white-hot; the sheet glow round it keeps the colour, a little deeper
-    return lerp(scale(c, v * 0.8), (v, v, v), min(1.0, v * v))
+    return lerp(scale(c, v * 0.8), scale(P.get("bolt_color", (1.0, 1.0, 1.0)), v), min(1.0, v * v))
 
 
 # ------------------------------------------------------------ camera mapping code
