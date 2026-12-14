@@ -113,12 +113,13 @@ console.log(JSON.stringify([sel(miss), /missing: Christmas/.test(miss), sel(ok),
 
     def test_opening_create_with_nothing_playing_does_not_push(self):
         harness = """
-let draft = null, draftId = null, sel = 0, pushed = 0, tab = null;
+let draft = null, draftId = null, sel = 0, pushed = 0, tab = null, started = 0;
 const get = async () => ({scene: null}), push = () => pushed++, blankLayer = () => ({effect:'gradient'});
-const norm = () => {}, resetHistory = () => {}, renderEditor = () => {}, tabTo = t => tab = t;
+const norm = () => {}, resetHistory = () => {}, renderEditor = () => {}, tabTo = t => tab = t, startSheet = () => started++;
 """ + self.defs("editCurrent") + """
-(async () => { await editCurrent(true); await editCurrent(false); console.log(JSON.stringify([pushed, draft.name, tab])) })();"""
-        self.assertEqual(run_node(harness), [0, "New scene", "create"])
+(async () => { await editCurrent(true); await editCurrent(false); console.log(JSON.stringify([pushed, draft.name, tab, started])) })();"""
+        # nothing playing: Create opens on its first screen ("Make your own look"), still without pushing
+        self.assertEqual(run_node(harness), [0, "New scene", "create", 2])
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
