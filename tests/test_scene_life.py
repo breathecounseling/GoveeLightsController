@@ -274,9 +274,13 @@ class Bench(unittest.TestCase):
                 sc.render(1.05 + k * 0.05, L)
             return time.perf_counter() - t0
         a, b = [], []
-        for _ in range(7):
-            a.append(run(plain))
-            b.append(run(timed))
+        for k in range(15):                  # interleaved, each going first in turn
+            if k % 2:
+                b.append(run(timed))
+                a.append(run(plain))
+            else:
+                a.append(run(plain))
+                b.append(run(timed))
         self.assertLessEqual(min(b), min(a) * 1.05, (min(a), min(b)))
 
 

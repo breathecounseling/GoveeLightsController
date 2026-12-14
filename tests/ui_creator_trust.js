@@ -54,7 +54,8 @@ const { chromium } = require('playwright');
     const state = () => page.evaluate(() => ({ id: draftId, name: draft && draft.name, opacity: draft && draft.layers[0].opacity, dirty: typeof isDirty === 'function' ? isDirty() : null }));
     // opens a preset in the editor without the unsaved-changes question (the steps set it up themselves)
     const openClean = (id) => page.evaluate(async id => { if (typeof isDirty === 'function' && isDirty()) markSaved(); closeSheet(); await editPreset(id); panel = 'mix'; renderEditor() }, id);
-    const opacityRange = async () => { const r = page.locator('#layerPanel input[type=range]').last(); await r.scrollIntoViewIfNeeded(); return r };
+    // How strong is under Advanced: open it, so a tap lands on the slider (not on what follows it)
+    const opacityRange = async () => { const r = page.locator('#layerPanel input[type=range]').last(); await r.evaluate(e => { const d = e.closest('details'); if (d && !d.open) d.open = true }); await r.scrollIntoViewIfNeeded(); return r };
     const nudge = (v) => page.evaluate(v => { const r = [...document.querySelectorAll('#layerPanel input[type=range]')].pop(); r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })) }, v);
     const preset = (id) => page.evaluate(async id => (await (await fetch('/api/preset?id=' + id)).json()), id);
     const playing = () => page.evaluate(async () => (await (await fetch('/api/scene')).json()).playing || {});

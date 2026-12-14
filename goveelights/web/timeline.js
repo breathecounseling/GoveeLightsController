@@ -152,10 +152,13 @@ function when(L, card){
   chips(card, 'Comes in over', FADES, v => num(f.fade_in_s) === v, v => setLife(L, {fade_in_s: v}));
   chips(card, 'Then stays', HOLDS, v => (f.hold_s ?? null) === v, v => setLife(L, {hold_s: v, ...(v != null && f.fade_out_s == null ? {fade_out_s: 2} : {})}));
   if (f.hold_s != null) chips(card, 'Then goes over', OUTS, v => num(f.fade_out_s) === v, v => setLife(L, {fade_out_s: v}));
+  // the sliders are made when Exact times opens (a closed one holds none)
   const ex = keepOpen(h('<details class="edmore"><summary>Exact times</summary></details>'), 'tlexact');
-  slider(ex, after ? 'Then waits' : 'Starts at', num(f.start_s), 300, v => setLife(L, {start_s: v}));
-  slider(ex, 'Comes in over', num(f.fade_in_s), 120, v => setLife(L, {fade_in_s: v}));
-  if (f.hold_s != null){ slider(ex, 'Then stays', num(f.hold_s), 600, v => setLife(L, {hold_s: v})); slider(ex, 'Then goes over', num(f.fade_out_s), 120, v => setLife(L, {fade_out_s: v})) }
+  const exact = () => { if (!ex.open || ex.querySelector('.prm')) return;
+    slider(ex, after ? 'Then waits' : 'Starts at', num(f.start_s), 300, v => setLife(L, {start_s: v}));
+    slider(ex, 'Comes in over', num(f.fade_in_s), 120, v => setLife(L, {fade_in_s: v}));
+    if (f.hold_s != null){ slider(ex, 'Then stays', num(f.hold_s), 600, v => setLife(L, {hold_s: v})); slider(ex, 'Then goes over', num(f.fade_out_s), 120, v => setLife(L, {fade_out_s: v})) } };
+  ex.addEventListener('toggle', exact); exact();
   card.appendChild(ex);
   const row = h(`<div class="edrow2"><button class="pri" data-a="play"><span aria-hidden="true">▶</span> Watch from the start</button>${L.life ? '<button data-a="always">Always on</button>' : ''}</div>`);
   row.querySelector('[data-a="play"]').onclick = fromStart;
