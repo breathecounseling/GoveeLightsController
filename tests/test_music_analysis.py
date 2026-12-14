@@ -245,6 +245,21 @@ console.log(JSON.stringify({drops: fr.filter(f => f.drop).map(f => f.t), section
         self.assertGreater(out["e"][2], out["e"][1])
 
 
+    def test_no_drop_between_two_songs(self):
+        """Silence or room hiss between two songs is not a breakdown: the next song's first
+        kick is not a drop. (A breakdown with music in it still is: the test above.)"""
+        out = node("""
+const sr = 48000, res = {};
+for (const gap of ['silence', 'hiss']){
+  const x = Y.buf(sr, 30); Y.drums(x, sr, 120, 0.5, 12); Y.bassline(x, sr, 120, 0.5, 12, 0.3);
+  if (gap === 'hiss') Y.noise(x, sr, 0.0005);
+  Y.drums(x, sr, 100, 16, 30); Y.bassline(x, sr, 100, 16, 30, 0.3);
+  res[gap] = Y.listen(M, x, sr).filter(f => f.drop).map(f => f.t);
+}
+console.log(JSON.stringify(res))""", timeout=180)
+        self.assertEqual(out, {"silence": [], "hiss": []})
+
+
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class Songs(unittest.TestCase):
     """analyseSong at 32 kHz, as the page runs it after decoding a file."""
@@ -322,6 +337,15 @@ console.log(JSON.stringify(out))""", timeout=240)
             self.assertLessEqual(len([t for t in kick if nearest(t, K) >= 0.03]), 1, (k, kick))
             self.assertGreaterEqual(len([t for t in sn if nearest(t, N) < 0.045]), len(N) - 1, (k, sn))
             self.assertLessEqual(len([t for t in sn if nearest(t, N) >= 0.045]), 1, (k, sn))
+
+    def test_a_silent_bar_is_not_a_breakdown(self):
+        """A song that stops dead for 3 s and comes back: no drop marked at the return."""
+        out = node("""
+const sr = 32000, x = Y.buf(sr, 34);
+Y.drums(x, sr, 120, 0.5, 14); Y.bassline(x, sr, 120, 0.5, 14, 0.3);
+Y.drums(x, sr, 120, 17, 34); Y.bassline(x, sr, 120, 17, 34, 0.3);
+const m = await M.analyseSong(x, sr, {}); console.log(JSON.stringify(m.drops))""", timeout=180)
+        self.assertFalse([d for d in out if 16 <= d <= 18.5], out)
 
     def test_a_song_map(self):
         """Drums, bass and a C major pad for 20 s; a 12 s breakdown (hats, an A minor pad);

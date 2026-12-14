@@ -589,14 +589,20 @@ class Listener {
         nh.push(nv); if (nh.length > 60) nh.shift();
       }
     }
-    // drops: the bass far under its best for 2 s or more, then back hard with a kick
+    // drops: the bass far under its best for 2 s or more while the music goes on (a
+    // breakdown: the whole sound within DROP_LIVE_DB of its best most of that time, not the
+    // silence or room hiss between two songs or a band stopping), then back hard with a kick
     const [bb0] = S.bands[0], [, bb1] = S.bands[1];
     const bdb = dB(bandSum(m2, bb0, bb1));
     this.bassS = follow(this.bassS, bdb, dt, 0.3, 0.3);
     this.bassRef = Math.max(this.bassS, this.bassRef - dt * 0.2);
-    if (this.bassRef > SILENT_DB + 10 && this.bassS < this.bassRef - 12){ if (this.lowSince == null) this.lowSince = t; this.lowEnd = t }
+    this.totRef = Math.max(totDb, (this.totRef == null ? -120 : this.totRef) - dt);
+    if (this.bassRef > SILENT_DB + 10 && this.bassS < this.bassRef - 12){
+      if (this.lowSince == null){ this.lowSince = t; this.lowN = this.lowLive = 0 }
+      this.lowEnd = t; this.lowN += dt; if (totDb > this.totRef - DROP_LIVE_DB) this.lowLive += dt }
     else if (this.lowSince != null && t - this.lowEnd > 0.5 && this.lowEnd - this.lowSince < 2) this.lowSince = null;
-    if (this.lowSince != null && this.lowEnd - this.lowSince >= 2 && t - this.lowEnd < 10 && ks && bdb > this.bassRef - 6 && t - this.lastDrop > 16){
+    if (this.lowSince != null && this.lowEnd - this.lowSince >= 2 && t - this.lowEnd < 10 && ks && bdb > this.bassRef - 6 && t - this.lastDrop > 16
+        && this.lowLive >= DROP_LIVE_SHARE * this.lowN){
       o.drop = true; this.lastDrop = t; this.lowSince = null;
     }
     if (this.lowSince != null && t - this.lowEnd >= 10) this.lowSince = null;
@@ -878,7 +884,7 @@ async function analyseSong(x, sr, opt){
 
   // --- sections (Foote novelty on 0.5 s blocks), drops, key
   const sections = sectionsOf(nf, bandV, chroma, energy);
-  const drops = bassDrops(nf, bandsDb, hits.kick);
+  const drops = bassDrops(nf, bandsDb, hits.kick, totDb);
   const bassAt = (a, b) => { let s = 0, c = 0; for (let i = Math.max(0, a); i < Math.min(nf, b); i++){ s += 0.5 * (bandV[i * 8] + bandV[i * 8 + 1]); c++ } return c ? s / c : 0 };
   const enAt = (a, b) => { let s = 0, c = 0; for (let i = Math.max(0, a); i < Math.min(nf, b); i++){ s += energy[i]; c++ } return c ? s / c : 0 };
   for (let j = 1; j < sections.length; j++){
@@ -907,24 +913,33 @@ async function analyseSong(x, sr, opt){
           sections: sections.map(s => ({start: r3(s.start), energy: r3(s.energy)})), drops,
           key: k && k.r > 0.4 ? k.key : null};
 }
+/* A drop needs music playing through the low stretch before it: the whole sound within
+   DROP_LIVE_DB of its best (sinking 1 dB a second) for at least DROP_LIVE_SHARE of it. */
+const DROP_LIVE_DB = 20, DROP_LIVE_SHARE = 0.6;
 /* Drops the way the Listener finds them live: the bass (20-150 Hz, smoothed over 0.3 s) at
-   least 12 dB under its recent best for 2 s or more, then a kick that brings it back to
-   within 6 dB of that best. bandsDb: 8 band levels (dB) per frame; kicks: [[t, strength]...].
-   Works anywhere in the song, also near its ends, where the section novelty can't look. */
-function bassDrops(nf, bandsDb, kicks){
+   least 12 dB under its recent best for 2 s or more while the music goes on (DROP_LIVE_DB:
+   not a silent bar), then a kick that brings it back to within 6 dB of that best.
+   bandsDb: 8 band levels (dB) per frame; totDb: the whole sound's level (dB) per frame;
+   kicks: [[t, strength]...]. Works anywhere in the song, also near its ends, where the
+   section novelty can't look. */
+function bassDrops(nf, bandsDb, kicks, totDb){
   const out = [], a = 1 - Math.exp(-1 / FPS / 0.4), raw = new Float64Array(nf);
   for (let i = 0; i < nf; i++) raw[i] = Math.pow(10, bandsDb[i * 8] / 10) + Math.pow(10, bandsDb[i * 8 + 1] / 10);
-  let pw = raw[0], ref = -120, lowSince = null, lowEnd = -1e9, last = -1e9, kj = 0;
+  let pw = raw[0], ref = -120, tRef = -120, lowSince = null, lowEnd = -1e9, last = -1e9, kj = 0, lowN = 0, lowLive = 0;
   for (let i = 0; i < nf; i++){
     const t = i / FPS;
     pw += (raw[i] - pw) * a;                     // the power, smoothed (a level in dB would follow the gaps between kicks)
     const bs = dB(pw);
     ref = Math.max(bs, ref - 0.2 / FPS);
-    if (ref > SILENT_DB + 10 && bs < ref - 12){ if (lowSince == null) lowSince = t; lowEnd = t }
+    tRef = Math.max(totDb[i], tRef - 1 / FPS);
+    if (ref > SILENT_DB + 10 && bs < ref - 12){
+      if (lowSince == null){ lowSince = t; lowN = lowLive = 0 }
+      lowEnd = t; lowN++; if (totDb[i] > tRef - DROP_LIVE_DB) lowLive++ }
     else if (lowSince != null && t - lowEnd > 0.5 && lowEnd - lowSince < 2) lowSince = null;
     if (lowSince != null && t - lowEnd >= 10) lowSince = null;
     while (kj < kicks.length && kicks[kj][0] < t - 0.5 / FPS) kj++;
-    if (kj < kicks.length && kicks[kj][0] <= t + 0.5 / FPS && lowSince != null && lowEnd - lowSince >= 2 && t - last > 16){
+    if (kj < kicks.length && kicks[kj][0] <= t + 0.5 / FPS && lowSince != null && lowEnd - lowSince >= 2 && t - last > 16
+        && lowLive >= DROP_LIVE_SHARE * lowN){
       let back = 0; for (let j = i; j < Math.min(nf, i + 4); j++) back = Math.max(back, raw[j]);
       if (dB(back) > ref - 6){ out.push(r3(kicks[kj][0])); last = t; lowSince = null }
     }

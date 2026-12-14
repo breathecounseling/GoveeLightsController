@@ -231,6 +231,17 @@ class Updates(unittest.TestCase):
                 if k >= 4 * 0.5 * 2 + 0.01:
                     self.assertTrue(any(abs(f - k) <= 0.03 for f in fl), (pattern, k, fl))
 
+    def test_no_drop_right_after_a_gap(self):
+        """A drop that comes within 2 s of the phone saying it wasn't sure music was playing
+        (the silence between two songs) is the next song starting, not a drop."""
+        s = A.AudioState()
+        base = {"level": 0.6, "bass": 0.7, "bpm": 120.0, "phase": 0.1, "bands": [0.8] * 8, "source": "mic"}
+        s.update({**base, "music": 0.2}, now=10.0)
+        s.update({**base, "music": 0.7, "drop": True}, now=11.0)
+        self.assertEqual(s.snapshot(11.1)["drop_age"], A.NO_BEAT)
+        s.update({**base, "music": 0.9, "drop": True}, now=12.5)
+        self.assertAlmostEqual(s.snapshot(12.6)["drop_age"], 0.1 + s.offsets["mic"], places=6)
+
     def test_offsets_per_source(self):
         s = A.AudioState(clock=lambda: 10.0)
         s.offsets.update(mic=0.0, pc=0.2, song=0.0)

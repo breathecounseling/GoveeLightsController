@@ -169,7 +169,11 @@ class _Source:
         self.section: int | None = None
         self.section_t: float | None = None
         self.drop_t: float | None = None
+        self.quiet_t: float | None = None     # the last update saying music wasn't sure (music < 0.5)
 
+
+DROP_QUIET_MUSIC = 0.5                 # a drop within DROP_QUIET_S of the phone being unsure that music
+DROP_QUIET_S = 2.0                     # played (music < DROP_QUIET_MUSIC) is the next song starting
 
 FLYWHEEL = ("kick", "snare")           # hits that keep to the beat grid (see _flywheel)
 FLY_TOL = 0.07                         # s: a hit this close to a grid beat was on it
@@ -643,6 +647,8 @@ class AudioState:
             gap = None if s.last is None else now - s.last
             s.last = now
             s.level, s.bass, s.music = level, bass, music
+            if music < DROP_QUIET_MUSIC:
+                s.quiet_t = now
             if beat:
                 s.onset = now - lag - ago
             if bpm is not None and phase is not None:
@@ -689,8 +695,8 @@ class AudioState:
             if s.section is not None and x["section"] != s.section:
                 s.section_t = at
             s.section = x["section"]
-        if x.get("drop"):
-            s.drop_t = at
+        if x.get("drop") and (s.quiet_t is None or at - s.quiet_t > DROP_QUIET_S):
+            s.drop_t = at                       # (not just after a gap with no music: a new song)
 
     # ------------------------------------------------------------ songs
     def song_play(self, song: SongMap, pos: float, playing: bool, rate: float = 1.0,
