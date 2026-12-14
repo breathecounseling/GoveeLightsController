@@ -113,10 +113,12 @@ console.log(JSON.stringify([sel(miss), /missing: Christmas/.test(miss), sel(ok),
 
     def test_opening_create_with_nothing_playing_does_not_push(self):
         harness = """
-let draft = null, draftId = null, sel = 0, pushed = 0, tab = null;
+let draft = null, draftId = null, sel = 0, pushed = 0, tab = null, loadSeq = 0, savedSnap = null;
+const hist = {u: [], r: [], last: null};
 const get = async () => ({scene: null}), push = () => pushed++, blankLayer = () => ({effect:'gradient'});
-const norm = () => {}, resetHistory = () => {}, renderEditor = () => {}, tabTo = t => tab = t;
-""" + self.defs("editCurrent") + """
+const norm = () => {}, renderEditor = () => {}, tabTo = t => tab = t, staleBar = () => {}, undoUI = () => {}, nameUI = () => {};
+""" + self.defs("snap", "histEntry", "isDirty", "markSaved", "commit", "resetHistory", "blankScene", "housePlayingDraft",
+                "fromHouse", "loadDraft", "askUnsaved", "editCurrent") + """
 (async () => { await editCurrent(true); await editCurrent(false); console.log(JSON.stringify([pushed, draft.name, tab])) })();"""
         self.assertEqual(run_node(harness), [0, "New scene", "create"])
 

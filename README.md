@@ -367,6 +367,19 @@ phone; the app is designed phone-first.
     always did; a palette changes the main colours and leaves these as you set them. A colour
     you changed gets a **Back to original colour** button that puts the effect's own back.
   * **Undo/redo, 🎲 randomize, ✨ mutate,** duplicate layers, and save with tags.
+  * **The house follows your finger:** while you drag a slider the change goes to the
+    lights about every 70 ms (one request at a time, so a slow link never piles up), and
+    where you let go always lands.
+  * **Nothing is lost by surprise.** The name shows **• unsaved** when you have changes.
+    **Start over**, **Open…** and **Edit** ask *Keep editing / Discard / Save first*, and
+    **Undo** brings back the scene you left (with its name, so Save still saves it).
+    If the house moved on while you were away (Play, a playlist, the schedule, or with the
+    phone locked on Create), Create shows what's playing; with unsaved changes it asks *Edit that / Put my scene back on* instead.
+    Opening **∿** and closing it changes nothing until you move something in it.
+  * **Saving:** *Save as new* never overwrites; with a name you already use it asks
+    *Replace it / Keep both*. A built-in offers **Save as my version** (yours shows in its
+    place) and, once you have one, **Restore the original**; built-ins have no Delete.
+    Delete and Restore take a second tap.
   * Speed changes and LFOs never make motion jump: the engine integrates speed over time.
 * **Shows:** playlists (timed rotation with crossfades) and the schedule (sunset or a
   fixed time, off time, and date-range rules).
