@@ -17,6 +17,16 @@ function kick(x, sr, t0, amp = 0.6){
     x[i0 + i] += amp * Math.min(1, t / 0.002) * Math.exp(-t / 0.12) * Math.sin(2 * Math.PI * 55 * t) }
   return x;
 }
+/* A kick with a long boom (an 808, a big room): the beater's click sweeps down to 50 Hz and
+   the boom dies away with time constant tau (s) (a tight kick: ~0.1 s). */
+function boom(x, sr, t0, amp = 0.6, tau = 0.25){
+  const i0 = Math.round(t0 * sr), n = Math.round(Math.min(2, 6 * tau) * sr);
+  let ph = 0;
+  for (let i = 0; i < n && i0 + i < x.length; i++){ const t = i / sr;
+    ph += 2 * Math.PI * (50 + 70 * Math.exp(-t / 0.03)) / sr;
+    x[i0 + i] += amp * Math.min(1, t / 0.002) * Math.exp(-t / tau) * Math.sin(ph) }
+  return x;
+}
 /* white noise, differentiated twice (a steep high-pass, like a real hi-hat) */
 function hat(x, sr, t0, amp = 0.25, seed = 7){
   const r = rng(seed + Math.round(t0 * 1000)), i0 = Math.round(t0 * sr), n = Math.round(0.08 * sr);
@@ -124,4 +134,4 @@ function listen(M, x, sr, hop = 1024){
   return out;
 }
 
-module.exports = {rng, buf, tone, kick, hat, snare, vocal, pad, drums, bassline, bassPluck, guitar, noise, wav, listen};
+module.exports = {rng, buf, tone, kick, boom, hat, snare, vocal, pad, drums, bassline, bassPluck, guitar, noise, wav, listen};

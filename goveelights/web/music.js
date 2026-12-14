@@ -235,6 +235,16 @@ class LowEnv {
    decays with a time constant of about 0.1 s (0.06-0.09 dB/ms), a plucked bass note, a
    held low guitar note or the beating of low partials hangs on (0.01-0.035 dB/ms). */
 const KICK_FADE = 0.04;
+/* A kick with a long boom (an 808, a big room: a time constant up to ~0.3 s) fades as slowly
+   as a bass note: it counts too when it fades at all (KICK_FADE_SLOW dB a millisecond) and
+   jumped at least KICK_JUMP_DB out of the low end that was there (lv(pk) over lv(pk - 3)):
+   a kick rises 10-40 dB out of the last one's tail, a bass note out of the last note 3-7 dB.
+   (A note out of silence jumps as far: the first one of a bass line may read as a kick.) */
+const KICK_FADE_SLOW = 0.008, KICK_JUMP_DB = 10;
+function kickDies(lv, pk, k, ms){
+  const f = kickFade(lv, pk, k);
+  return f >= KICK_FADE * ms || f >= KICK_FADE_SLOW * ms && lv(pk) - lv(pk - 3) >= KICK_JUMP_DB;
+}
 function kickFade(lv, pk, k){
   const b1 = lv(pk - 2), b2 = lv(pk - 3), slope = Math.min(0, b1 - b2);
   const tail = j => Math.pow(10, (b1 + slope * (j - pk + 2)) / 10), P = j => Math.pow(10, lv(j) / 10);
@@ -258,7 +268,7 @@ const KICK_REL_DB = 9;
 /* What rises on a kick is the low end, not the 150-1000 Hz body: its power rise must be at
    least KICK_RISE_DB over the body's. Guitar chugs, power chords and bass notes with bright
    harmonics lift the body more than their lowest partial. */
-const KICK_RISE_DB = 10;
+const KICK_RISE_DB = 7;
 /* A snare's rattle (2.5-10 kHz) carries real energy: its power rise at least SNARE_NB_DB
    relative to the body's (a guitar chug or a bass note lifts the body ~15 dB more), or
    SNARE_NB_SONG_DB in a song (its longer, overlapping frames see less of a hit's rise in
@@ -549,7 +559,7 @@ class Listener {
     const c = this.kc;
     this.kRef = Math.max(-120, (this.kRef == null ? -120 : this.kRef) - 2 * dt);
     if (c && bi - c.pi >= KICK_BLOCKS){
-      if (c.pk >= this.kRef - KICK_REL_DB && kickFade(lowAt, c.pi, KICK_BLOCKS) >= KICK_FADE * (KICK_BLOCKS - 0.5) * hop / this.sr * 1000){
+      if (c.pk >= this.kRef - KICK_REL_DB && kickDies(lowAt, c.pi, KICK_BLOCKS, (KICK_BLOCKS - 0.5) * hop / this.sr * 1000)){
         ks = c.s; kT = c.t; this.kRef = Math.max(this.kRef, c.pk) }
       this.kc = null }
     else if (c && bi - c.b0 > 8) this.kc = null;
@@ -872,7 +882,7 @@ async function analyseSong(x, sr, opt){
   const kickGate = i => {
     if (!(after(lowSh, i) > -12) || !riseOK(at(lowP, i + 1), at(lowP, i - 1), at(bodyP, i + 1), at(bodyP, i - 1))) return false;
     let pk = i - 1; for (let j = i; j <= i + 1; j++) if (lowAt(j) > lowAt(pk)) pk = j;
-    return kickFade(lowAt, pk, 5) >= KICK_FADE * 4.5 * 1000 / FPS;
+    return kickDies(lowAt, pk, 5, 4.5 * 1000 / FPS);
   };
   const kickPk = i => { let pk = Math.round(i) - 1; for (let j = pk + 1; j <= Math.round(i) + 1; j++) if (lowAt(j) > lowAt(pk)) pk = j; return lowAt(pk) };
   const kick0 = pickPeaks(fK, {floor: 0.2, gap: 0.12, gate: kickGate}), kickL = kick0.map(p => kickPk(p[0]));

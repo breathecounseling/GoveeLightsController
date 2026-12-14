@@ -148,9 +148,28 @@ console.log(JSON.stringify(o))""")
                             ("guitar chugs", "Y.guitar(x, sr, 0, 8, 0.3, 82.41, 0.25);")):
             o = self.hits(build)
             # (was 21-39 each; a plucked bass's notes die away fast enough that a few of its
-            # 30 still pass for a soft kick)
-            self.assertLessEqual(len(o["kick"]), 3 if name == "plucked bass" else 2, (name, o["kick"]))
+            # 30 still pass for a soft kick, and its first, out of silence, for an 808)
+            self.assertLessEqual(len(o["kick"]), 4 if name == "plucked bass" else 2, (name, o["kick"]))
             self.assertEqual(o["snare"], [], name)
+
+    def test_kicks_with_a_long_boom(self):
+        """An 808 or a kick in a big room fades as slowly as a bass note (0.13-0.3 s), but jumps
+        out of the low end that was there: it is a kick, alone, under a pad and a voice whose
+        notes start on the beat, and in a song."""
+        kicks = [0.5 + 0.5 * k for k in range(15)]
+        for tau in (0.13, 0.2, 0.3):          # (was 15/15 for 0.13 s only before the long-boom rule)
+            for name, extra in (("alone", ""), ("pad and voice", "Y.pad(x, sr, 0, 8, 0.1); Y.vocal(x, sr, 0, 8, 0.3);")):
+                o = self.hits(f"for (const t of {json.dumps(kicks)}) Y.boom(x, sr, t, 0.6, {tau}); {extra}")
+                found = [t for t, s in o["kick"] if nearest(t, kicks) < 0.03]
+                self.assertGreaterEqual(len(found), len(kicks) - 2, (tau, name, o["kick"]))
+                self.assertEqual(len(o["kick"]) - len(found), 0, (tau, name, o["kick"]))
+        out = node(f"""
+const sr = 32000, x = Y.buf(sr, 8);
+for (const t of {json.dumps(kicks)}) Y.boom(x, sr, t, 0.6, 0.2); Y.pad(x, sr, 0, 8, 0.1); Y.vocal(x, sr, 0, 8, 0.3);
+const m = await M.analyseSong(x, sr, {{}});
+console.log(JSON.stringify(m.hits.kick.map(h => h[0])))""", timeout=120)
+        self.assertGreaterEqual(len([t for t in out if nearest(t, kicks) < 0.03]), len(kicks) - 2, out)
+        self.assertLessEqual(len([t for t in out if nearest(t, kicks) >= 0.03]), 1, out)
 
     def test_kicks_and_snares_over_a_bass_line_and_guitar(self):
         """With a bass line (or plucked bass, or guitar chugs) under the drums, the kicks are the
@@ -371,7 +390,8 @@ for (const [k, f] of Object.entries(sigs)){ const x = Y.buf(sr, S); f(x); const 
 console.log(JSON.stringify(out))""", timeout=240)
         K, N = out["K"], out["N"]
         for k in ("bass", "pluck", "chugs", "held"):
-            self.assertEqual(out[k]["kick"], [], k)
+            # (a note out of silence may read as an 808's boom: at most the very first)
+            self.assertTrue(len(out[k]["kick"]) <= 1 and all(t < 0.6 for t in out[k]["kick"]), (k, out[k]["kick"]))
             self.assertEqual(out[k]["snare"], [], k)
         for k in ("drumsBass", "drumsPluck", "drumsChugs"):
             kick, sn = out[k]["kick"], out[k]["snare"]
