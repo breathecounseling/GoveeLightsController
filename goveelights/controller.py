@@ -2637,6 +2637,10 @@ class Controller:
         L = self.engine.layout
         return {"runs": [r.name for r in L.runs], "targets": L.target_names(), "zones": L.zones,
                 "runs_idx": {r.name: [p.i for p in r.pixels] for r in L.runs},
+                # the bulbs the engine really lights for each target (the Peak's include the
+                # Tip that continues it), so the Create screen highlights exactly those
+                "target_idx": {n: L.layer_indices(n) for n in L.target_names()},
+                "extends": {r.name: [e.name for e in L.extensions(r)] for r in L.runs if L.extensions(r)},
                 "pixels": [[round(p.x, 2), round(p.y, 2), L.runs.index(L.run(p.mac))] for p in L.pixels],
                 # what the preview draws: every bulb, an unmapped run's line below the house too
                 "bounds": [min([p.x for p in L.pixels] or [L.minx]), min([p.y for p in L.pixels] or [L.miny]),

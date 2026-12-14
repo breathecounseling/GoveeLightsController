@@ -439,7 +439,7 @@ EFFECTS["house_hit"].normal_blend = _house_hit_blend
     Param("follow", "choice", "beat", options=["beat", "level", "bass"],
           help="beat: flash on each beat · level: follow the loudness · bass: follow the low end"),
     Param("amount", "number", 0.6, "Amount", 0, 1, 0.05, help="how dark the layer gets between beats / in quiet parts"),
-    Param("decay", "number", 0.25, "Beat flash (s)", 0.05, 1.5, 0.05),
+    Param("decay", "number", 0.25, "Beat flash (s)", 0.05, 1.5, 0.05, help="how long each beat's flash lasts"),
     Param("flash", "number", 0.0, "White flash", 0, 1, 0.05, help="whiten the layer on each beat"),
     Param("idle", "choice", "still", options=["still", "tempo"],
           help="without music: leave the layer alone, or pulse with the tempo"),

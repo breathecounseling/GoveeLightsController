@@ -40,11 +40,58 @@ class Param:
     step: float | None = None
     options: list[str] | None = None
     help: str = ""
+    # what the Create screen's Quick changes (Calmer, Livelier, Brighter, Dimmer, More
+    # sparkle) scale: "speed", "density" or "level". None: worked out from the name below;
+    # "" for none. UI only: rendering never reads it.
+    role: str | None = None
+
+    def __post_init__(self):
+        if not self.label:
+            self.label = COMMON_LABELS.get(self.name, "")
+        if self.role is None:
+            self.role = param_role(self.name, self.kind, self.label)
 
     def to_dict(self) -> dict:
         d = {k: v for k, v in self.__dict__.items() if v not in (None, "")}
         d.setdefault("label", self.name.replace("_", " ").capitalize())
         return d
+
+
+# Plain names for the params many effects share (an effect's own label wins).
+COMMON_LABELS = {
+    "color": "Colour", "colors": "Colours", "background": "Background colour", "tail_color": "Tail colour",
+    "axis": "Which way it runs", "pixels": "Painted bulbs", "image": "Picture", "part": "Show",
+    "seed": "Variation", "idle": "Without music", "tempo_mode": "Tempo", "loop_bars": "Loop length (bars)",
+    "meter": "Rhythm", "winner": "Who wins",
+}
+# The choices of the shared "axis" param, in plain words (the stored values don't change).
+AXIS_WORDS = {"strip": "along the lights", "run": "each run", "x": "left → right", "y": "bottom → top"}
+
+
+def param_role(name: str, kind: str, label: str = "") -> str:
+    """The Quick changes role a param plays, from its name: "speed" (bigger is faster),
+    "period" (bigger is slower: seconds per swap or breath), "density" (how many sparkles,
+    flakes or drops) or "level" (how bright); "" for none."""
+    if kind not in ("number", "int"):
+        return ""
+    low = label.lower()
+    if name in ("speed", "bpm", "fall") or name.endswith("_speed"):
+        return "speed"
+    if name in ("period", "pace"):
+        return "period"
+    if name in ("density", "stars", "sparks", "glints", "drop_rate") or (
+            name in ("rate", "amount") and any(w in low for w in ("per second", "per minute", "/s"))):
+        return "density"
+    if name in ("level", "brightness", "intensity", "base_level"):
+        return "level"
+    return ""
+    if name == "speed" or name.endswith("_speed"):
+        return "speed"
+    if name in ("density", "stars", "sparks", "glints") or (name == "rate" and "per second" in label.lower()):
+        return "density"
+    if name in ("level", "brightness", "intensity"):
+        return "level"
+    return ""
 
 
 @dataclass
