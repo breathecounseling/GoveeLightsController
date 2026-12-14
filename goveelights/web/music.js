@@ -18,12 +18,19 @@
                 threshold (mean + k * sd of the last second and 1.6 x the mean, never below a
                 floor), a re-arm rule and a refractory gap: kick = log-magnitude spectral flux
                 of 20-120 Hz, when 20-100 Hz is a real part of the sound (within 12 dB of the
-                total); snare = the geometric mean of the rise of the body bands (150-1000 Hz)
+                total) and what rose is the low end (its power rise >= 3 dB over the 150-1000
+                Hz body's: not a guitar chug or a bright bass note), confirmed ~85 ms later
+                only if the low end has died away like a kick's (LowEnv + kickFade: what the
+                hit added falls >= 0.04 dB/ms, not a bass note, a held low note or beating
+                partials) and is within 9 dB of the kicks around it (not an off-beat bass
+                note); snare = the geometric mean of the rise of the body bands (150-1000 Hz)
                 and of the rattle bands (2.5-10 kHz), so it needs both, when the body is
-                within 15 dB of the total; hat = flux of 5-16 kHz when no snare fires. The
-                flux sees the top 40 dB under the loudest recent bin, so near-silent bins
-                don't make hits. Kick and snare are decided one frame (~21 ms) late, past the
-                edge splatter of a hit's first frame; the times reported are the hits' own.
+                within 15 dB of the total and the rattle carries real energy (its power rise
+                no more than 11 dB under the body's: a guitar chug's is ~15 dB under); hat =
+                flux of 5-16 kHz when no snare fires. The flux sees the top 40 dB under the
+                loudest recent bin, so near-silent bins don't make hits. Snares are decided
+                one frame (~21 ms) late, past the edge splatter of a hit's first frame, kicks
+                ~85 ms late; the times reported are the hits' own.
                 Strength = flux / a slowly decaying peak of that flux.
      harmonic / percussive   from harmonic/percussive separation (HPSS, FitzGerald 2010),
                 150 Hz-5 kHz. Realtime it is causal: harmonic = the median across time of the
@@ -188,6 +195,80 @@ function snareRise(m2, S, st){
   for (const i of S.toBody) rb += td[i] / S.toBody.length;
   for (const i of S.toNoise) rn += td[i] / S.toNoise.length;
   return Math.sqrt(rb * rn);
+}
+/* The low end (under ~120 Hz) sample by sample: two cascaded second-order Butterworth
+   low-passes (24 dB/octave), so its loudness can be read in short blocks with no analysis
+   window smearing it. A kick drum's low end dies away fast (most of it within 100-200 ms);
+   a bass note, a held low guitar note or the beating of a chord's low partials hangs on. */
+class LowEnv {
+  constructor(sr, fc = 120){
+    const w = 2 * Math.PI * fc / sr, c = Math.cos(w), al = Math.sin(w) / (2 * Math.SQRT1_2), a0 = 1 + al;
+    this.b0 = (1 - c) / 2 / a0; this.b1 = (1 - c) / a0; this.b2 = this.b0; this.a1 = -2 * c / a0; this.a2 = (1 - al) / a0;
+    this.z = new Float64Array(8);
+  }
+  /* the low end's peak level (dB) in x[from..to) (the state carries on from the last call):
+     a block of ~20 ms holds at least half a cycle of anything over 25 Hz, so its peak is the
+     low end's envelope, without the ripple a mean over a cycle and a bit would have */
+  block(x, from, to){
+    const {b0, b1, b2, a1, a2} = this, z = this.z; let e = 0;
+    for (let i = from; i < to; i++){
+      let v = x[i];
+      for (let s = 0; s < 8; s += 4){
+        const y = b0 * v + b1 * z[s] + b2 * z[s + 1] - a1 * z[s + 2] - a2 * z[s + 3];
+        z[s + 1] = z[s]; z[s] = v; z[s + 3] = z[s + 2]; z[s + 2] = y; v = y;
+      }
+      const a = v < 0 ? -v : v; if (a > e) e = a;
+    }
+    return dB(e * e);
+  }
+}
+/* A kick is a low thump that dies away. lv(i): the low end's level (dB) in block i (LowEnv,
+   ~20 ms blocks), pk: the hit's loudest block. kickFade() is how far (dB) what the hit
+   added has fallen k blocks on (the mean of blocks pk + k - 1 and pk + k: a kick and a bass
+   note of another pitch beat together, and one dip of that is not the kick dying away).
+   "What the hit added" is its level over the low end that was already there, carried on
+   at the rate that was already fading (the tail of the last kick, a held bass note). It
+   counts as a kick when that fall is at least KICK_FADE dB a millisecond: a kick's low end
+   decays with a time constant of about 0.1 s (0.06-0.09 dB/ms), a plucked bass note, a
+   held low guitar note or the beating of low partials hangs on (0.01-0.035 dB/ms). */
+const KICK_FADE = 0.04;
+function kickFade(lv, pk, k){
+  const b1 = lv(pk - 2), b2 = lv(pk - 3), slope = Math.min(0, b1 - b2);
+  const tail = j => Math.pow(10, (b1 + slope * (j - pk + 2)) / 10), P = j => Math.pow(10, lv(j) / 10);
+  const a = P(pk) - tail(pk);
+  if (a <= 0) return 0;
+  let f = 0;
+  for (const e of [pk + k - 1, pk + k]){
+    const b = P(e) - tail(e);
+    // under the tail we expected: the tail was a guess (beating, a ragged fade), so take
+    // the whole low end's fall instead
+    f += 0.5 * (b > 0.05 * a ? dB(a) - dB(b) : lv(pk) - lv(e));
+  }
+  return f;
+}
+const KICK_BLOCKS = 4;            // live: decided 4 blocks (~85 ms) after the peak
+/* ...and is not much quieter than the kicks around it: a candidate whose low end peaks more
+   than KICK_REL_DB under them is a bass note on the off-beat (or a ghost note too soft to
+   matter). Live, "the kicks around it" is a level that jumps to each kick's peak and sinks
+   by 2 dB a second. */
+const KICK_REL_DB = 9;
+/* What rises on a kick is the low end, not the 150-1000 Hz body: its power rise must be at
+   least KICK_RISE_DB over the body's. Guitar chugs, power chords and bass notes with bright
+   harmonics lift the body more than their lowest partial. */
+const KICK_RISE_DB = 10;
+/* A snare's rattle (2.5-10 kHz) carries real energy: its power rise at least SNARE_NB_DB
+   relative to the body's (a guitar chug or a bass note lifts the body ~15 dB more), or
+   SNARE_NB_SONG_DB in a song (its longer, overlapping frames see less of a hit's rise in
+   two frames: a snare -2..-5 dB, a chug -8..-10). */
+const SNARE_NB_DB = -11, SNARE_NB_SONG_DB = -6.5;
+/* Rise check: power of band now minus two frames ago (the hit is between them). */
+function riseOK(nowLow, wasLow, nowBody, wasBody){
+  const dl = nowLow - wasLow, db = Math.max(0, nowBody - wasBody);
+  return dl > 0 && dB(dl) - dB(db) >= KICK_RISE_DB;
+}
+function snareOK(nowNoise, wasNoise, nowBody, wasBody, least = SNARE_NB_DB){
+  const dn = nowNoise - wasNoise, db = nowBody - wasBody;
+  return dn > 0 && (db <= 0 || dB(dn) - dB(db) >= least);
 }
 /* Spectral flatness (geometric / arithmetic mean of magnitudes) of bins lo..hi: ~0.56 for
    noise, near 0 for a few clear tones. */
@@ -355,6 +436,7 @@ class Listener {
     this.f0h = []; this.vo = {};
     this.energyP = 0; this.blk = {n: 0, v: new Float64Array(21)}; this.hist = []; this.nov = []; this.lastSection = -1e9;
     this.bassS = -120; this.bassRef = -120; this.lowSince = null; this.lowEnd = -1e9; this.lastDrop = -1e9;
+    this.low = new LowEnv(sr); this.lb = []; this.bi = 0; this.bp = []; this.kc = null;
     this.t = null;
     this.out = {bands: [0, 0, 0, 0, 0, 0, 0, 0], kick: 0, snare: 0, hat: 0, kickT: null, snareT: null, hatT: null,
                 vocal: 0, harmonic: 0, percussive: 0, chroma: new Array(12).fill(0), key: null, bright: 0, energy: 0,
@@ -402,14 +484,41 @@ class Listener {
     const snareIn = snareRise(m2, S, this.rise), td = this.rise.td;
     const lowShare = dB(bandSum(m2, S.kickLow[0], S.kickLow[1])) - totDb;
     const bodyShare = dB(bandSum(m2, S.body[0], S.body[1])) - totDb;
+    // ...and what rose must be the right thing: on a kick the low end's power (not the body's,
+    // as on guitar chugs and bright bass notes), on a snare the rattle's as well as the body's
+    const lowP = bandSum(m2, S.kick[0], S.kick[1]), bodyP = bandSum(m2, S.body[0], S.body[1]), noiseP = bandSum(m2, S.noise[0], S.noise[1]);
+    const bph = this.bp, was = bph.length === 2 ? bph[0] : null;
+    const kRise = !!was && riseOK(lowP, was[0], bodyP, was[1]), sRise = !!was && snareOK(noiseP, was[2], bodyP, was[1]);
+    bph.push([lowP, bodyP, noiseP]); if (bph.length > 2) bph.shift();
+    // the low end's loudness in this hop's new samples (no window): a kick must die away
+    const hop = Math.max(1, Math.min(frame.length, Math.round(dt * this.sr)));
+    const lb = this.low.block(frame, frame.length - hop, frame.length), lbs = this.lb;
+    lbs.push(lb); if (lbs.length > 8) lbs.shift(); this.bi++;
+    const bi = this.bi, lowAt = i => lbs[Math.max(0, Math.min(lbs.length - 1, i - bi + lbs.length - 1))];
     const pend = this.pend || (this.pend = {fk: 0, fs: 0, t: hitT});
-    const ks = this.det.kick.step(pend.fk, t, dt, lowShare > -12);
-    const ss = this.det.snare.step(pend.fs, t, dt, bodyShare > -15);
+    const kc = this.det.kick.step(pend.fk, t, dt, lowShare > -12 && kRise);
+    const ss = this.det.snare.step(pend.fs, t, dt, bodyShare > -15 && sRise);
     const pt = pend.t; pend.fk = fk; pend.fs = snareIn; pend.t = hitT;
     let hs = this.det.hat.step(pend.fh || 0, t, dt); pend.fh = fh;
     if (ss || t - this.det.snare.last < 0.06) hs = 0;   // a snare's rattle is not a hi-hat
+    // A kick candidate waits until KICK_BLOCKS blocks after its loudest one (about 60 ms)
+    // and counts only if its low end dies away like a kick's (kickFades). The time it
+    // reports is still the hit's own (the server's kick flywheel keeps the flash on the beat).
+    if (kc){
+      let pk = -Infinity, pi = bi;
+      for (let i = bi - 2; i <= bi; i++) if (lowAt(i) > pk){ pk = lowAt(i); pi = i }
+      this.kc = {s: kc, t: pt, pk, pi, b0: bi};
+    } else if (this.kc && lb > this.kc.pk){ this.kc.pk = lb; this.kc.pi = bi }
+    let ks = 0, kT = null;
+    const c = this.kc;
+    this.kRef = Math.max(-120, (this.kRef == null ? -120 : this.kRef) - 2 * dt);
+    if (c && bi - c.pi >= KICK_BLOCKS){
+      if (c.pk >= this.kRef - KICK_REL_DB && kickFade(lowAt, c.pi, KICK_BLOCKS) >= KICK_FADE * (KICK_BLOCKS - 0.5) * hop / this.sr * 1000){
+        ks = c.s; kT = c.t; this.kRef = Math.max(this.kRef, c.pk) }
+      this.kc = null }
+    else if (c && bi - c.b0 > 8) this.kc = null;
     o.kick = ks; o.snare = ss; o.hat = hs;
-    if (ks) o.kickT = pt;
+    if (ks) o.kickT = kT;
     if (ss) o.snareT = pt;
     if (hs) o.hatT = pt;
     // harmonic: the sustained part (median of the last 9 frames, ~190 ms, never above now),
@@ -620,6 +729,7 @@ async function analyseSong(x, sr, opt){
   const duration = x.length / sr, nf = Math.max(1, Math.round(duration * FPS)), hop = sr / FPS;
   const mag = new Float64Array(B), lm = new Float64Array(B), lp = new Float64Array(B);
   const bandsDb = new Float64Array(nf * 8), totDb = new Float64Array(nf), bright = new Float64Array(nf);
+  const lowP = new Float64Array(nf), bodyP = new Float64Array(nf), noiseP = new Float64Array(nf), lowB = new Float64Array(nf), LE = new LowEnv(sr);
   const fK = new Float64Array(nf), fSn = new Float64Array(nf), lowSh = new Float64Array(nf), bodySh = new Float64Array(nf), rise = {}, fHat = new Float64Array(nf), fOn = new Float64Array(nf);
   const tonalA = new Float64Array(nf), riseA = new Float64Array(nf), eH = new Float64Array(nf), eP = new Float64Array(nf), vEx = new Float64Array(nf), vF0 = new Float64Array(nf), vFm = new Float64Array(nf), vDb = new Float64Array(nf);
   const chroma = new Float64Array(nf * 12);
@@ -652,6 +762,8 @@ async function analyseSong(x, sr, opt){
     totDb[i] = dB(bandSum(m2, 1, B - 1));
     lowSh[i] = dB(bandSum(m2, S.kickLow[0], S.kickLow[1])) - totDb[i]; bodySh[i] = dB(bandSum(m2, S.body[0], S.body[1])) - totDb[i];
     bright[i] = brightness(mag, S);
+    lowP[i] = bandSum(m2, S.kick[0], S.kick[1]); bodyP[i] = bandSum(m2, S.body[0], S.body[1]); noiseP[i] = bandSum(m2, S.noise[0], S.noise[1]);
+    lowB[i] = LE.block(x, Math.min(x.length, Math.round(i * hop)), Math.min(x.length, Math.round((i + 1) * hop)));
     fK[i] = flux(S.kick, i === 0); fSn[i] = snareRise(m2, S, rise); riseA[i] = median(rise.td.slice(), rise.td.length); fHat[i] = flux(S.hat, i === 0); fOn[i] = flux(S.onset, i === 0);
     lp.set(lm);
     for (let k = h0; k <= h1; k++) ring[(i % M) * hw + k - h0] = mag[k];
@@ -705,8 +817,21 @@ async function analyseSong(x, sr, opt){
   // (as realtime: a kick needs the low end to be a real part of the sound, a snare its body,
   // looked at one frame on, past the edge splatter of the hit's first frame)
   const after = (a, i) => a[Math.min(nf - 1, Math.round(i) + 1)];
-  const kickP = pickPeaks(fK, {floor: 0.2, gap: 0.12, gate: i => after(lowSh, i) > -12});
-  const snP = pickPeaks(fSn, {floor: 4, gap: 0.12, gate: i => after(bodySh, i) > -15});
+  // (and, as realtime, what rose must be the drum's: the low end on a kick, the rattle as
+  // well as the body on a snare; and a kick's low end must die away, kickFade)
+  const at = (a, i) => a[Math.min(nf - 1, Math.max(0, i))];
+  const lowAt = i => at(lowB, i);
+  const kickGate = i => {
+    if (!(after(lowSh, i) > -12) || !riseOK(at(lowP, i + 1), at(lowP, i - 1), at(bodyP, i + 1), at(bodyP, i - 1))) return false;
+    let pk = i - 1; for (let j = i; j <= i + 1; j++) if (lowAt(j) > lowAt(pk)) pk = j;
+    return kickFade(lowAt, pk, 5) >= KICK_FADE * 4.5 * 1000 / FPS;
+  };
+  const kickPk = i => { let pk = Math.round(i) - 1; for (let j = pk + 1; j <= Math.round(i) + 1; j++) if (lowAt(j) > lowAt(pk)) pk = j; return lowAt(pk) };
+  const kick0 = pickPeaks(fK, {floor: 0.2, gap: 0.12, gate: kickGate}), kickL = kick0.map(p => kickPk(p[0]));
+  const kickP = kick0.filter((p, j) => { let ref = -120;
+    for (let q = 0; q < kick0.length; q++) if (Math.abs(kick0[q][0] - p[0]) <= 2 * FPS) ref = Math.max(ref, kickL[q]);
+    return kickL[j] >= ref - KICK_REL_DB });
+  const snP = pickPeaks(fSn, {floor: 4, gap: 0.12, gate: i => after(bodySh, i) > -15 && snareOK(at(noiseP, i + 1), at(noiseP, i - 1), at(bodyP, i + 1), at(bodyP, i - 1), SNARE_NB_SONG_DB)});
   const hatP0 = pickPeaks(fHat, {floor: 0.1, gap: 0.06});
   const snT = snP.map(p => p[0]);
   const hatP = hatP0.filter(p => !snT.some(q => Math.abs(q - p[0]) <= 3));
@@ -900,7 +1025,7 @@ function tapOffset(taps, beats){
 
 const API = {BANDS, BAND_NAMES, KEY_NAMES, FPS, SILENT_DB, HIT_SHIFT, fft, RealFFT, setup, voiceOf, chromaOf, keyOf, brightness,
              Listener, Onsets, pitchMotion, analyseSong, tempoOf, beatDP, tempoFromBeats, pickPeaks, sectionsOf, decodeMono,
-             tapOffset, nearest, median};
+             tapOffset, nearest, median, LowEnv, kickFade};
 if (typeof module === 'object' && module.exports) module.exports = API;
 else if (typeof registerProcessor !== 'function') G.Music = API;
 

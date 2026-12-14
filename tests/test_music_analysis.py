@@ -137,6 +137,39 @@ console.log(JSON.stringify(o))""")
         self.assertEqual(o["kick"], [])
         self.assertEqual(o["hat"], [])
 
+    def test_pitched_low_end_is_not_drums(self):
+        """A bass line, a plucked bass, a held distorted E2 power chord (its partials beat) and
+        palm-muted guitar chugs start notes as suddenly as drums, in the kick's range: none of
+        them is a kick or a snare. A kick's low end dies away within ~0.1 s and its rise is
+        the low end's, a snare lifts its rattle as well as its body."""
+        for name, build in (("bass line", "Y.bassline(x, sr, 120, 0.5, 8, 0.3);"),
+                            ("plucked bass", "Y.bassPluck(x, sr, 120, 0.5, 8, 0.4);"),
+                            ("held E2 chord", "Y.guitar(x, sr, 0, 8, 0.3);"),
+                            ("guitar chugs", "Y.guitar(x, sr, 0, 8, 0.3, 82.41, 0.25);")):
+            o = self.hits(build)
+            # (was 21-39 each; a plucked bass's notes die away fast enough that a few of its
+            # 30 still pass for a soft kick)
+            self.assertLessEqual(len(o["kick"]), 3 if name == "plucked bass" else 2, (name, o["kick"]))
+            self.assertEqual(o["snare"], [], name)
+
+    def test_kicks_and_snares_over_a_bass_line_and_guitar(self):
+        """With a bass line (or plucked bass, or guitar chugs) under the drums, the kicks are the
+        drum's: (nearly) all found, on time, and at most one hit that is not a kick."""
+        kicks = [0.5 + k for k in range(8)]
+        snares = [1.0 + k for k in range(8)]
+        for name, build in (("bass line", "Y.bassline(x, sr, 120, 0.5, 8.5, 0.3);"),
+                            ("loud bass line", "Y.bassline(x, sr, 120, 0.5, 8.5, 0.5);"),
+                            ("plucked bass", "Y.bassPluck(x, sr, 120, 0.5, 8.5, 0.3);"),
+                            ("guitar chugs", "Y.guitar(x, sr, 0, 8.5, 0.15, 82.41, 0.25);")):
+            o = self.hits("Y.drums(x, sr, 120, 0.5, 8.5); " + build, secs=8.8)
+            got = [t for t, _ in o["kick"]]
+            on = [t for t in got if nearest(t, kicks) < 0.03]
+            self.assertGreaterEqual(len(on), 7, (name, got))
+            self.assertLessEqual(len(got) - len(on), 1, (name, got))
+            sn = [t for t, _ in o["snare"]]
+            self.assertGreaterEqual(len([t for t in sn if nearest(t, snares) < 0.045]), 6, (name, sn))
+            self.assertLessEqual(len([t for t in sn if nearest(t, snares) >= 0.045]), 1, (name, sn))
+
     def features(self):
         return node("""
 const sr = 48000, S = 6, out = {};
@@ -263,6 +296,32 @@ console.log(JSON.stringify({K, H, hits: m.hits}))""")
         for t, _ in hits["hat"]:
             self.assertLess(nearest(t, H), 0.025)
         self.assertEqual(hits["snare"], [])
+
+    def test_pitched_low_end_in_a_song(self):
+        """Song analysis: a bass line, a plucked bass and guitar chugs alone give no kicks or
+        snares; under the drums the kicks and snares are the drum's."""
+        out = node("""
+const sr = 32000, S = 20, K = [], N = [];
+for (let b = 0; 0.5 + b * 0.5 < S; b++) (b % 2 ? N : K).push(0.5 + b * 0.5);
+const sigs = {bass: x => Y.bassline(x, sr, 120, 0.5, S, 0.3), pluck: x => Y.bassPluck(x, sr, 120, 0.5, S, 0.4),
+              chugs: x => Y.guitar(x, sr, 0, S, 0.3, 82.41, 0.25), held: x => Y.guitar(x, sr, 0, S, 0.3),
+              drumsBass: x => { Y.drums(x, sr, 120, 0.5, S); Y.bassline(x, sr, 120, 0.5, S, 0.3) },
+              drumsPluck: x => { Y.drums(x, sr, 120, 0.5, S); Y.bassPluck(x, sr, 120, 0.5, S, 0.3) },
+              drumsChugs: x => { Y.drums(x, sr, 120, 0.5, S); Y.guitar(x, sr, 0, S, 0.15, 82.41, 0.25) }};
+const out = {K, N};
+for (const [k, f] of Object.entries(sigs)){ const x = Y.buf(sr, S); f(x); const m = await M.analyseSong(x, sr, {});
+  out[k] = {kick: m.hits.kick.map(h => h[0]), snare: m.hits.snare.map(h => h[0])} }
+console.log(JSON.stringify(out))""", timeout=240)
+        K, N = out["K"], out["N"]
+        for k in ("bass", "pluck", "chugs", "held"):
+            self.assertEqual(out[k]["kick"], [], k)
+            self.assertEqual(out[k]["snare"], [], k)
+        for k in ("drumsBass", "drumsPluck", "drumsChugs"):
+            kick, sn = out[k]["kick"], out[k]["snare"]
+            self.assertGreaterEqual(len([t for t in kick if nearest(t, K) < 0.03]), len(K) - 1, (k, kick))
+            self.assertLessEqual(len([t for t in kick if nearest(t, K) >= 0.03]), 1, (k, kick))
+            self.assertGreaterEqual(len([t for t in sn if nearest(t, N) < 0.045]), len(N) - 1, (k, sn))
+            self.assertLessEqual(len([t for t in sn if nearest(t, N) >= 0.045]), 1, (k, sn))
 
     def test_a_song_map(self):
         """Drums, bass and a C major pad for 20 s; a 12 s breakdown (hats, an A minor pad);

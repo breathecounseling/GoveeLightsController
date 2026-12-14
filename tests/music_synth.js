@@ -79,6 +79,29 @@ function bassline(x, sr, bpm, t0, t1, amp = 0.35){
   }
   return x;
 }
+/* A plucked bass line on the eighths (41-55 Hz, a sine with some saw, 0.25 s decay): no
+   drums, but its notes start as suddenly as kicks. */
+function bassPluck(x, sr, bpm, t0, t1, amp = 0.4){
+  const p = 60 / bpm / 2, notes = [41.2, 41.2, 55, 49];
+  for (let b = 0; t0 + b * p < t1; b++){
+    const ts = t0 + b * p, f = notes[b % 4], i0 = Math.round(ts * sr); let ph = 0;
+    for (let i = 0; i < p * sr * 0.95 && i0 + i < x.length; i++){ const t = i / sr; ph += f / sr; ph -= Math.floor(ph);
+      x[i0 + i] += amp * Math.min(1, t / 0.004) * Math.exp(-t / 0.25) * (0.7 * Math.sin(2 * Math.PI * f * t) + 0.3 * (2 * ph - 1)) }
+  }
+  return x;
+}
+/* A distorted power chord (root, fifth, octave saws through tanh): held (chug 0) or
+   palm-muted chugs every `chug` seconds. */
+function guitar(x, sr, t0, t1, amp = 0.3, root = 82.41, chug = 0){
+  const fs = [root, root * 1.5, root * 2], ph = [0, 0, 0];
+  for (let i = Math.round(t0 * sr); i < Math.min(x.length, Math.round(t1 * sr)); i++){
+    const t = i / sr; let s = 0;
+    fs.forEach((f, k) => { ph[k] += f / sr; ph[k] -= Math.floor(ph[k]); s += 2 * ph[k] - 1 });
+    const g = chug ? Math.exp(-3 * (((t - t0) % chug) / chug)) : 1;
+    x[i] += amp * Math.tanh(4 * s) * g * Math.min(1, (t - t0) / 0.01, (t1 - t) / 0.01);
+  }
+  return x;
+}
 function noise(x, sr, amp, seed = 11){ const r = rng(seed); for (let i = 0; i < x.length; i++) x[i] += amp * (r() * 2 - 1); return x }
 
 function wav(x, sr){
@@ -101,4 +124,4 @@ function listen(M, x, sr, hop = 1024){
   return out;
 }
 
-module.exports = {rng, buf, tone, kick, hat, snare, vocal, pad, drums, bassline, noise, wav, listen};
+module.exports = {rng, buf, tone, kick, hat, snare, vocal, pad, drums, bassline, bassPluck, guitar, noise, wav, listen};
