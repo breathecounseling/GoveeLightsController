@@ -58,6 +58,7 @@ STATIC = {
     "/favicon.ico": ("icons/icon-192.png", "image/png", 604800),        # browsers ask without a link
 }
 REMOTE_GUIDE = Path(__file__).resolve().parent.parent / "REMOTE.md"
+FM_GUIDE = Path(__file__).resolve().parent.parent / "docs" / "FM_STATION.md"
 
 # The app's pages and its larger, unchanging-between-visits replies (the effect list, the
 # layout, presets, preview tiles) go out gzipped and with an ETag, marked "private,
@@ -491,6 +492,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 return
             if path == "/guide/remote":               # REMOTE.md, readable on the phone (More -> Security)
                 return self._send(200, self._guide_page(), "text/html; charset=utf-8")
+            if path == "/guide/fm":                   # docs/FM_STATION.md (Play -> Radio station -> Setup guide)
+                return self._send(200, self._guide_page(FM_GUIDE, "Radio station setup"), "text/html; charset=utf-8")
             if path == "/static/qrcode.js":
                 return self._file("vendor/qrcode.js", "text/javascript")
             if path == "/static/music.js":            # Play: listening and song analysis (also the AudioWorklet tap)
@@ -614,16 +617,17 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             self._json({"error": "not found"}, 404)
 
         @staticmethod
-        def _guide_page() -> bytes:
-            """The remote-access guide (REMOTE.md) as a phone-friendly page."""
+        def _guide_page(guide: Path = REMOTE_GUIDE, title: str = "Use it away from home") -> bytes:
+            """A guide (REMOTE.md, docs/FM_STATION.md) as a phone-friendly page."""
+            name = f"docs/{guide.name}" if guide.parent.name == "docs" else guide.name
             try:
-                body = render_guide(REMOTE_GUIDE.read_text(encoding="utf-8"))
+                body = render_guide(guide.read_text(encoding="utf-8"))
             except OSError:
-                body = ("<p>This page shows the guide <code>REMOTE.md</code>, which comes in the app's project "
+                body = (f"<p>This page shows the guide <code>{name}</code>, which comes in the app's project "
                         "folder (the git checkout or the download from GitHub). It isn't included when the app "
-                        "is installed with pip: open <code>REMOTE.md</code> from the project folder instead.</p>")
+                        f"is installed with pip: open <code>{name}</code> from the project folder instead.</p>")
             return ("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-                    "<meta name=theme-color content='#0b0e13'><title>Use it away from home</title><style>"
+                    f"<meta name=theme-color content='#0b0e13'><title>{title}</title><style>"
                     "body{margin:0;background:#0b0e13;color:#e8edf3;font:15px/1.5 system-ui,sans-serif;padding:16px;"
                     "max-width:46em;overflow-wrap:anywhere}a{color:#60a5fa}h1{font-size:1.4em}h2{font-size:1.2em;margin-top:1.6em}"
                     "h3{font-size:1.05em;margin-top:1.3em}code{font:0.92em ui-monospace,Menlo,Consolas,monospace;"
