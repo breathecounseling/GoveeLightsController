@@ -146,7 +146,9 @@ class CreatorPerformanceOnAPhone(unittest.TestCase):
         m = out["mixAfterSheet"]["tiles"]                                # a sheet opened and closed meanwhile
         self.assertGreaterEqual(m[1], 2, rep)
         self.assertEqual(m[0], m[1], rep)
-        self.assertLessEqual(out["first"]["kB"], 200, rep)
+        # 200 kB was the target before the rebuilt Create (start screen, quick changes, house view)
+        # added ~22 kB gzipped to the page; the very first open only, repeat opens stay ~15 kB
+        self.assertLessEqual(out["first"]["kB"], 225, rep)
         self.assertLessEqual(out["repeat"]["kB"], 30, rep)
         self.assertGreaterEqual(out["repeat"]["notModified"], out["repeat"]["replies"] // 2, rep)   # most replies are "not modified"
         self.assertLessEqual(out["createMs"], 2000, rep)

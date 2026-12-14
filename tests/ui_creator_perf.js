@@ -86,7 +86,7 @@ const { chromium } = require('playwright');
     t0 = Date.now();
     await page.goto(url, { waitUntil: 'commit' });
     await page.waitForFunction(() => { const s = document.querySelector('#s-create');
-      return s && s.classList.contains('on') && document.querySelector('#layerList .lrow') && document.querySelector('#layerPanel .card') }, null, { timeout: 30000, polling: 20 });
+      return s && s.classList.contains('on') && document.querySelector('#layerList .lchip') && document.querySelector('#layerPanel .card') }, null, { timeout: 30000, polling: 20 });
     out.createMs = Date.now() - t0;
     out.statusAtCreate = await page.evaluate(() => window.__statusAtCreate);   // what is playing is known when Create first shows
     out.steps.push('create usable');
@@ -99,7 +99,7 @@ const { chromium } = require('playwright');
     w = await watch(page);
     await ctx.addInitScript(() => { try { localStorage.setItem('tab', 'create') } catch (e) {} });
     await page.goto(url, { waitUntil: 'load' });
-    await page.waitForFunction(() => typeof draft === 'object' && draft && draft.layers && document.querySelector('#layerList .lrow'), null, { timeout: 30000 });
+    await page.waitForFunction(() => typeof draft === 'object' && draft && draft.layers && document.querySelector('#layerList .lchip'), null, { timeout: 30000 });
     await page.waitForTimeout(1500);
     await width('create');
     await shot('1-create');
@@ -155,7 +155,7 @@ const { chromium } = require('playwright');
 
     // Mix tab of the top layer: the whole look blended each way
     const tm = Date.now();
-    await page.evaluate(() => { sel = draft.layers.length - 1; panel = 'mix'; renderEditor();
+    await page.evaluate(() => { sel = draft.layers.length - 1; panel = 'mix'; edOpen.adv = true; renderEditor();
       const g = document.querySelector('#layerPanel .blendc') || document.querySelector('#layerPanel'); g.scrollIntoView({block: 'start'}) });
     for (;;) { const n = await page.evaluate(() => { const cs = [...document.querySelectorAll('#layerPanel canvas')].filter(c => {
       const r = c.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < innerHeight });
@@ -172,7 +172,7 @@ const { chromium } = require('playwright');
     // a sheet opened and closed while blend tiles are still on their way: the tiles on the
     // page are still drawn (closing a sheet drops only the sheet's own tiles from the queue)
     await page.evaluate(() => new Promise(res => {
-      draft.layers[0].opacity = 0.61; sel = draft.layers.length - 1; panel = 'mix'; renderEditor();
+      draft.layers[0].opacity = 0.61; sel = draft.layers.length - 1; panel = 'mix'; edOpen.adv = true; renderEditor();
       document.querySelector('#layerPanel .blendc').scrollIntoView({block: 'start'});
       setTimeout(() => { openSheet('Test', '<p>hi</p>'); setTimeout(() => { closeSheet(); res() }, 100) }, 150) }));
     const tb = Date.now();
