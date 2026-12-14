@@ -52,6 +52,10 @@ const { chromium } = require('playwright');
       if (bad.length) out.chipLeaks.push(`${f}: ${bad.join(',')}`);
     }
     await page.click('#filters .chip[data-f="all"]');
+    // each chip reloads the list from the server; on a busy machine the last answer can land
+    // seconds later and grow the grid above the old pictures, so wait for the whole list
+    await page.waitForFunction(n => document.querySelector('#filters .chip[data-f="all"]').classList.contains('on')
+      && document.querySelectorAll('#presetGrid .pc').length === n, out.grid.length, { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(200);
     out.steps.push('lists');
     await width('play');

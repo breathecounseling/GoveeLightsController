@@ -2082,7 +2082,7 @@ function addLayerKind(k){
     : k === 'part' ? blankLayer(base.effect, {params: JSON.parse(JSON.stringify(base.params || {})), palette: base.palette || ''})
     : blankLayer('twinkle', {blend:'add'});
   draft.layers.push(L); sel = draft.layers.length-1; panel = 'source'; changed(true);
-  if (k === 'part'){ edOpen.where = false; document.getElementById('ed-where')?.scrollIntoView({block:'start'}); scrollBy(0, -((document.querySelector('header').offsetHeight || 0) + ($('edBar').offsetHeight || 0) + 8)); toast('Now tap the part of the house it should play on', 3000) }
+  if (k === 'part'){ edOpen.where = false; $('layerPanel').querySelector('[id$="-where"].edsec')?.scrollIntoView({block:'start'}); scrollBy(0, -((document.querySelector('header').offsetHeight || 0) + ($('edBar').offsetHeight || 0) + 8)); toast('Now tap the part of the house it should play on', 3000) }
   else if (k === 'any') effectPicker(L);
   else toast(k === 'sparkle' ? 'Sparkle on top added' : 'Moving accent added');
 }
