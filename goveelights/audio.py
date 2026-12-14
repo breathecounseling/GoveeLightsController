@@ -173,26 +173,33 @@ class _Source:
 
 FLYWHEEL = ("kick", "snare")           # hits that keep to the beat grid (see _flywheel)
 FLY_TOL = 0.07                         # s: a hit this close to a grid beat was on it
-FLY_KEEP = 8
+FLY_KEEP = 24
+BAR = 4                                # beats in a bar
 
 
 def _flywheel(recent: list | None, beat: float, per: float) -> float | None:
-    """The beat `beat` (a time on the locked beat grid) when the drum is due on it: it was
-    heard on the beat before and the one before that (a kick on every beat), or two and
-    four beats before (a kick on 1 and 3, a snare on 2 and 4). A heard hit only reaches us
-    about a tenth of a second after it sounds (half the analysis window, the update rate and
-    the network), so the lights would flash late; the grid, rendered ahead like the beat
-    itself, puts the flash on the beat. A drum that stops is only "due" once more."""
+    """The beat `beat` (a time on the locked beat grid) when the drum is due on it, from
+    the drum's pattern: it was heard on each of the last four beats (a kick on every beat),
+    or on this beat of the last two bars (a kick on 1 and 3, a snare on 2 and 4, a kick on 1
+    and 2...) while the rest of the last bar kept to the bar before (so a drum that stops
+    or changes its pattern isn't "due" for a bar more). A heard hit only reaches us about a
+    tenth of a second after it sounds (the analysis, the update rate and the network), so
+    the lights would flash late; the grid, rendered ahead like the beat itself, puts the
+    flash on the beat. A drum that stops is only "due" once more."""
     if not recent:
         return None
 
     def heard(t):
         return any(abs(k - t) <= FLY_TOL for k in recent)
-    if heard(beat - per):
-        return beat if heard(beat - 2 * per) else None
-    if heard(beat - 2 * per) and heard(beat - 4 * per) and not heard(beat - 3 * per):
-        return beat                             # every other beat (an every-beat kick that stopped is not this)
-    return None
+    if all(heard(beat - k * per) for k in range(1, BAR + 1)):
+        return beat
+    if not (heard(beat - BAR * per) and heard(beat - 2 * BAR * per)):
+        return None
+    for k in range(1, BAR):
+        p = beat - k * per
+        if heard(p - BAR * per) and not heard(p):
+            return None                         # the pattern broke off in the last bar
+    return beat
 
 
 def _derived_bands(level: float, bass: float) -> tuple:

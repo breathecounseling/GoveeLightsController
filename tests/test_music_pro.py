@@ -188,6 +188,49 @@ class Updates(unittest.TestCase):
             s.update({"level": 0.6, "bass": 0.7, "bands": [0.8] * 8, "kick": 0.9, "kick_ago": 100}, now=k * 0.5 + 0.1)
         self.assertAlmostEqual(s.snapshot(2.02)["kick_age"], 0.52, places=3)   # the 2.0 kick only once heard
 
+    def flashes(self, pattern, bars=4, per=0.5, late=0.1):
+        """Kicks on the beats `pattern` (0..3) of each bar on a locked grid, reported `late`
+        s late at 20 updates a second; snapshot() at 100 Hz; returns (kick times, times the
+        lights start a kick flash)."""
+        s = A.AudioState()
+        s.offsets["mic"] = 0.07
+        t0 = 100.0
+        kicks = [t0 + b * 4 * per + k * per for b in range(bars) for k in pattern]
+        flashes, prev, last, t = [], None, None, t0
+        while t < t0 + bars * 4 * per:
+            heard = [k for k in kicks if last is not None and last < k + late <= t]
+            body = {"level": 0.5, "bass": 0.5, "bpm": 60 / per, "phase": ((t - t0) / per) % 1.0, "source": "mic",
+                    "bands": [0.5] * 8, "kick": 1.0 if heard else 0}
+            if heard:
+                body["kick_ago"] = round((t - heard[-1]) * 1000)
+            s.update(body, now=t, client="p")
+            last = t
+            for k in range(5):
+                n = t + k * 0.01
+                age = s.snapshot(n)["kick_age"]
+                if prev is not None and age < prev - 0.02:
+                    flashes.append(round(n + 0.07 - age - t0, 3))
+                prev = age
+            t += 0.05
+        return [round(k - t0, 3) for k in kicks], sorted(set(flashes))
+
+    def test_the_flywheel_follows_the_bar_pattern(self):
+        """Only beats the pattern has get a flash before the kick is heard: a kick on 1 and 2,
+        or on 1, 3 and 4, gets no flash on the beat after a pair (at most the one documented
+        flash once the drums stop); four on the floor and 1-and-3 are flashed on the beat."""
+        for pattern in ([0, 1], [0, 2, 3], [0, 2], [0, 1, 2, 3], [0]):
+            kicks, fl = self.flashes(pattern)
+            extra = [f for f in fl if min(abs(f - k) for k in kicks) > 0.08]
+            self.assertLessEqual(len(extra), 1, (pattern, extra))
+            for f in extra:                                  # only past the last kick
+                self.assertGreater(f, kicks[-1], (pattern, extra))
+            # every kick flashes, and once the pattern is known (bar 3 on) on the beat
+            for k in kicks:
+                self.assertTrue(any(abs(f - k) <= 0.12 for f in fl), (pattern, k, fl))
+            for k in kicks:
+                if k >= 4 * 0.5 * 2 + 0.01:
+                    self.assertTrue(any(abs(f - k) <= 0.03 for f in fl), (pattern, k, fl))
+
     def test_offsets_per_source(self):
         s = A.AudioState(clock=lambda: 10.0)
         s.offsets.update(mic=0.0, pc=0.2, song=0.0)
