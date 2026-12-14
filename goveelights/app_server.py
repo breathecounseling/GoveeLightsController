@@ -439,6 +439,7 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 if path == "/api/effects":
                     return self._json({"effects": [{**e.to_dict(), "blurb": effect_blurbs.blurb(e.name, e.description),
                                                     "about": effect_blurbs.about(e.description),
+                                                    "words": effect_blurbs.keywords(e.name),
                                                     "whole_house": e.name in effect_blurbs.WHOLE_HOUSE,
                                                     "start": effect_blurbs.start_rank(e.name)}
                                                    for e in EFFECTS.values()],

@@ -91,7 +91,7 @@ class FindStartFinishInTheBrowser(unittest.TestCase):
         self.assertTrue(out["editorHidden"])
         self.assertEqual(out["startCards"], ["🎲 Surprise me", "Blank"])
         self.assertTrue(out["startSearch"])
-        self.assertEqual(out["startChips"][:2], ["★", "all"])     # no Mine chip before he has saved anything
+        self.assertEqual(out["startChips"][:2], ["all", "★"])     # no Mine chip before he has saved anything
         self.assertNotIn("_mine", out["startChips"])
         self.assertEqual(out["startPosts"], 0)                    # nothing sent to the house yet
         # 2. Choose an effect
@@ -110,6 +110,19 @@ class FindStartFinishInTheBrowser(unittest.TestCase):
         self.assertTrue(out["previewSent"])
         self.assertEqual(out["afterClose"], {"same": True, "effect": "gradient", "was": "gradient"})
         self.assertTrue(out["houseBack"])
+        # Done keeps what he is trying, as one undo step
+        self.assertEqual(out["doneKeeps"], {"effect": "fire", "closed": True, "recent": "fire"})
+        self.assertEqual(out["doneUndo"], {"effect": "gradient", "same": True})
+        # a declined preview never lands in the undo history, even with a change still settling
+        self.assertEqual(out["declined"], {"effect": "gradient", "fireInHistory": False})
+        self.assertEqual(out["declinedUndo"], {"effect": "gradient", "same": True})
+        # what the layer has now is marked, and first when it isn't in Start here
+        self.assertEqual(out["nowTile"]["first"], "On this layer now")
+        self.assertEqual(out["nowTile"]["firstTile"], "snowfall")
+        self.assertEqual(set(out["nowTile"]["cur"]), {"snowfall"})
+        self.assertEqual(out["cropTag"]["lines"], 1, out["cropTag"])
+        self.assertLessEqual(len(out["cropTag"]["text"]), 24)
+        self.assertEqual(out["cropMisaligned"], [])
         self.assertEqual(sorted(out["crop"]), sorted(WHOLE_HOUSE))  # "whole house: crops on one part", on those only
         # 4. search
         self.assertTrue(out["search"]["warm"]["candleOnScreen"], out["search"])
@@ -118,11 +131,19 @@ class FindStartFinishInTheBrowser(unittest.TestCase):
         self.assertTrue(out["search"]["candle"]["candleOnScreen"])
         self.assertEqual(out["search"]["snow"]["first"][0], "snowfall")
         self.assertIn("Nothing matches", out["noMatch"])
-        self.assertEqual(out["used"], {"effect": "candlelight", "closed": True, "recent": ["candlelight"], "canUndo": True})
+        self.assertIn("Open", out["noMatch"])                      # points to the ready-made looks
+        self.assertNotIn("Broncos", out["placeholder"])
+        self.assertIn("stadium_wave", out["words"]["broncos"])
+        self.assertIn("candy_cane", out["words"]["christmas"])
+        self.assertIn("flag", out["words"]["july"])
+        for q in ("valentine", "halloween", "game day"):
+            self.assertTrue(out["words"][q], q)
+        self.assertEqual(out["hiddenDraws"], 0)                    # Play's hidden cards aren't drawn
+        self.assertEqual(out["used"], {"effect": "candlelight", "closed": True, "recent": ["candlelight", "fire"], "canUndo": True})
         self.assertTrue(out["recentRow"])
         # 5. Open…
         self.assertEqual(out["savedId"], "porch-warm")
-        self.assertEqual(out["open"]["chips"][0], ["_mine", True])
+        self.assertEqual(out["open"]["chips"][:3], [["all", False], ["_mine", True], ["★", False]])  # Play's order
         self.assertEqual(out["open"]["first"][0], "porch-warm")
         self.assertTrue(out["open"]["mineBadge"])
         self.assertGreaterEqual(out["openLit"], 4)
@@ -140,6 +161,10 @@ class FindStartFinishInTheBrowser(unittest.TestCase):
         self.assertEqual(ctl.cfg.data["playlists"]["Porch nights"]["items"], [{"preset": "porch-warm", "minutes": 5}])
         self.assertEqual(out["showsNew"], "New playlist")
         self.assertIn("Quiet nights", out["showsMade"])
+        self.assertEqual(out["again"]["items"], 1)
+        self.assertIn("already", out["again"]["toast"])
+        self.assertEqual(out["unsavedKept"], {"server": 2, "local": 9, "second": 1})
+        self.assertFalse(out["refused"])
 
 
 if __name__ == "__main__":

@@ -323,11 +323,13 @@ phone; the app is designed phone-first.
 * **Create** with nothing playing opens on **Make your own look**: *Surprise me*, *Blank*,
   or start from any look (search box, chips for *Mine*, ★ and each occasion). **Open…**
   shows the same cards. **Change ›** on a layer opens **Choose an effect**: a search box
-  (it reads the names, then a one-line description, so "warm" finds Candlelight),
+  (it reads the names, then a one-line description and occasion words, so "warm" finds
+  Candlelight and "Christmas" or "Broncos" find the effects for them),
   **Start here** (Solid colour, Candlelight, Gradient drift, Twinkle, Glitter, Chase,
   Fire, Starry night), **Recently used** on this phone, then every group, calm looks first
   and the big house scenes last. Tapping an effect tries it on the layer (on the house only
-  when it is live); **Use this** keeps it, closing the sheet puts the old one back.
+  when it is live); **Use this** or **Done** keeps it (one Undo step), **Keep …** or tapping
+  outside the sheet puts the old one back. The effect the layer has now is marked *now*.
 * **Create:** a rack per layer: **Source** (about 80 effects, including 2D ones that use the
   house shape: ripple, sweep, plasma, aurora, bursts; they treat the eaves, the gable, the
   Tip and the porch as one picture in the house's true proportions, so rings are round,

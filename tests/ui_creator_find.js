@@ -30,8 +30,9 @@ const { chromium } = require('playwright');
     await page.waitForTimeout(500);
     const shot = async name => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }).catch(() => {}) };
     const width = async where => {
-      const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.body.scrollWidth, innerWidth]);
-      if (w[0] > w[2] || w[1] > w[2]) out.overflow.push(`${where}: ${w.join('/')}`);
+      // (against the layout width, not innerWidth: on a phone innerWidth grows with the overflow)
+      const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.body.scrollWidth, document.documentElement.clientWidth]);
+      if (w[0] > 390 || w[1] > 390 || w[2] > 390) out.overflow.push(`${where}: ${w.join('/')}`);
     };
     // every visible control in these places is at least 44 x 44
     const touch = async (sel, where) => {
@@ -93,18 +94,57 @@ const { chromium } = require('playwright');
     out.previewSent = scenes.slice(posts0).some(s => s && s.layers && s.layers.some(L => L.effect === 'twinkle'));
     await touch(CONTROLS('#sheet .pvbar'), 'preview bar');
     await shot('03-preview');
-    await page.click('#sheet h3 button');                    // Done
+    await page.mouse.click(195, 30);                         // tap outside the sheet (the scrim): put it back
     await page.waitForTimeout(400);
     out.afterClose = { same: (await draftJson()) === before, effect: await page.evaluate(() => draft.layers[sel].effect), was };
     await page.waitForTimeout(300);
     const last = scenes[scenes.length - 1];
     out.houseBack = !!last && last.layers[0].effect === was;
+    // the sheet's Done keeps what he is trying (it is what "Done" means), as one undo step
+    await page.evaluate(() => effectPicker(draft.layers[sel]));
+    await page.waitForSelector('#sheet.on .efx button[data-n="fire"]');
+    await page.click('#sheet .efx button[data-n="fire"]');
+    await page.waitForTimeout(250);
+    await page.click('#sheet h3 button');                    // Done
+    await page.waitForTimeout(700);
+    out.doneKeeps = { effect: await page.evaluate(() => draft.layers[sel].effect), closed: !(await sheetOpen()),
+      recent: await page.evaluate(() => recentFx()[0]) };
+    await page.evaluate(() => undo());
+    await page.waitForTimeout(200);
+    out.doneUndo = { effect: await page.evaluate(() => draft.layers[sel].effect), same: (await draftJson()) === before };
+    // a change still settling when the picker opens is its own undo step, and a declined preview is never one
+    await page.evaluate(() => { draft.layers[sel].params = {...draft.layers[sel].params, speed: 1.7}; changed() });
+    await page.evaluate(() => effectPicker(draft.layers[sel]));
+    await page.waitForSelector('#sheet.on .efx button[data-n="fire"]');
+    await page.click('#sheet .efx button[data-n="fire"]');
+    await page.waitForTimeout(250);
+    await page.click('#sheet .pvbar button[data-a="keep"]');
+    await page.waitForTimeout(800);                          // longer than the 450 ms settle
+    out.declined = await page.evaluate(() => ({ effect: draft.layers[sel].effect,
+      fireInHistory: [...hist.u, hist.last].some(s => JSON.parse(s).layers.some(L => L.effect === 'fire')) }));
+    await page.evaluate(() => undo());
+    await page.waitForTimeout(200);
+    out.declinedUndo = { effect: await page.evaluate(() => draft.layers[sel].effect), same: (await draftJson()) === before };
+    // the effect the layer has now is marked, and shown first when it is not in Start here
+    out.nowTile = await page.evaluate(() => { const L = {...draft.layers[sel], effect: 'snowfall', target: 'Peak'}; effectPicker(L);
+      const g = [...document.querySelectorAll('#sheet .efx > *')];
+      return { first: g[0].textContent, firstTile: g[1].dataset.n, cur: [...document.querySelectorAll('#sheet .efx button.cur')].map(b => b.dataset.n) } });
+    await page.waitForTimeout(400);
+    await shot('02b-picker-now-on-peak');
+    if (shots) { await page.evaluate(() => document.querySelector('#sheet .efx button[data-n="fireworks"]').scrollIntoView({block: 'center'})); await page.waitForTimeout(300); await shot('02c-picker-slice-tags') }
+    await page.evaluate(() => closeSheet());
+    await page.waitForTimeout(300);
     out.steps.push('preview');
 
     // a layer on one part of the house: the whole-house showpieces say they crop
     out.crop = await page.evaluate(async () => { const L = draft.layers[sel], was = L.target; L.target = 'Peak'; effectPicker(L);
       const r = [...document.querySelectorAll('#sheet .efx button[data-n] em')].map(e => e.closest('button').dataset.n);
-      closeSheet(); L.target = was; return r });
+      const em = document.querySelector('#sheet .efx button[data-n] em');
+      const tag = { text: em.textContent, lines: Math.round(em.getBoundingClientRect().height / parseFloat(getComputedStyle(em).lineHeight)) };
+      const tiles = [...document.querySelectorAll('#sheet .efx button[data-n]')];
+      const mis = tiles.filter(b => Math.abs(b.querySelector('canvas').getBoundingClientRect().top - b.getBoundingClientRect().top) > 12).map(b => b.dataset.n);
+      closeSheet(); L.target = was; return { r, tag, mis } });
+    out.cropTag = out.crop.tag; out.cropMisaligned = out.crop.mis; out.crop = out.crop.r;
     await page.waitForTimeout(300);
     // 4. search: warm and candle find Candlelight on the first screen; Use this keeps it
     await page.evaluate(() => effectPicker(draft.layers[sel]));
@@ -116,6 +156,13 @@ const { chromium } = require('playwright');
       out.search[q] = { first: await page.evaluate(() => [...document.querySelectorAll('#sheet .efx button[data-n]')].slice(0, 4).map(b => b.dataset.n)),
         candleOnScreen: await onScreen('#sheet .efx button[data-n="candlelight"]') };
       if (q === 'warm') await shot('04-search-warm');
+    }
+    out.placeholder = await page.getAttribute('#sheet .sbox input', 'placeholder');
+    out.words = {};
+    for (const q of ['broncos', 'christmas', 'valentine', 'july', 'halloween', 'game day']) {
+      await page.fill('#sheet .sbox input', q);
+      await page.waitForTimeout(300);
+      out.words[q] = await page.evaluate(() => [...document.querySelectorAll('#sheet .efx button[data-n]')].map(b => b.dataset.n));
     }
     await page.fill('#sheet .sbox input', 'zzzz');
     await page.waitForTimeout(300);
@@ -133,6 +180,10 @@ const { chromium } = require('playwright');
     out.recentRow = await page.evaluate(() => [...document.querySelectorAll('#sheet .efx .grp')].map(g => g.textContent).includes('Recently used'));
     await page.click('#sheet h3 button');
     await page.waitForTimeout(300);
+    out.hiddenDraws = await page.evaluate(async () => { const real = window.drawThumb; let n = 0;
+      window.drawThumb = (...a) => { n++; return real(...a) };
+      openSheet('Something else', '<p>…</p>'); await new Promise(r => setTimeout(r, 1500)); closeSheet();
+      window.drawThumb = real; return n });
     out.steps.push('search');
 
     // 5. save it (through the server, as Save does), then Open…
@@ -183,6 +234,7 @@ const { chromium } = require('playwright');
     await tap(`#presetGrid .pc[data-id="${saved}"]`);
     await page.waitForFunction(() => getComputedStyle(document.getElementById('aplBtn')).display !== 'none', null, { timeout: 5000 });
     await page.locator('#aplBtn').scrollIntoViewIfNeeded();
+    await touch('#evoBtn, #aplBtn, .nowbtns button', 'now playing');
     await tap('#aplBtn');
     await page.waitForSelector('#sheet.on #aplName');
     await touch(CONTROLS('#sheet'), 'add to playlist');
@@ -193,6 +245,32 @@ const { chromium } = require('playwright');
     await page.waitForTimeout(600);
     out.playlistTaps = taps;
     out.playlists = await page.evaluate(() => get('playlists'));
+    // the same look again: said, not added twice
+    await page.click('#aplBtn');
+    await page.waitForSelector('#sheet.on #aplName');
+    await page.click('#sheet .plpick button[data-pl="Porch nights"]');
+    await page.waitForTimeout(500);
+    out.again = { toast: await page.textContent('#toast'), items: (await page.evaluate(() => get('playlists')))['Porch nights'].items.length };
+    if (await sheetOpen()) await page.click('#sheet h3 button');
+    // an unsaved change in the Shows editor is not saved behind his back
+    await page.evaluate(() => { PL['Porch nights'].fade = 9 });
+    await page.click('#aplBtn');
+    await page.waitForSelector('#sheet.on #aplName');
+    await page.fill('#aplName', 'Second list');
+    await page.click('#aplMake');
+    await page.waitForTimeout(500);
+    out.unsavedKept = await page.evaluate(async () => ({ server: (await get('playlists'))['Porch nights'].fade, local: PL['Porch nights'].fade, second: (await get('playlists'))['Second list'].items.length }));
+    // a new playlist the controller refused is not left behind
+    await page.route('**/api/playlists', r => r.request().method() === 'POST' ? r.fulfill({ status: 500, body: '{"error":"no"}', contentType: 'application/json' }) : r.continue());
+    await page.click('#aplBtn');
+    await page.waitForSelector('#sheet.on #aplName');
+    await page.fill('#aplName', 'Never made');
+    await page.click('#aplMake');
+    await page.waitForTimeout(500);
+    out.refused = await page.evaluate(() => 'Never made' in PL);
+    await page.unroute('**/api/playlists');
+    if (await sheetOpen()) await page.click('#sheet h3 button');
+    out.errors = out.errors.filter(e => !/500|Internal Server Error/.test(e));   // (the refusal above is on purpose)
     // Shows -> New: named in the app too
     await page.evaluate(() => { tabTo('shows'); segTo('lists') });
     await page.waitForTimeout(300);

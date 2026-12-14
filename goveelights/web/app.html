@@ -263,20 +263,22 @@ h2 .sp{flex:1}
 .sbox{position:sticky;top:-6px;z-index:2;background:var(--p1);padding:2px 0 8px;margin-bottom:2px}
 .sbox input{width:100%;min-height:44px;background:var(--p2);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:16px}
 .efx{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.efx>button{text-align:left;padding:5px 8px 6px;border-radius:12px;min-height:44px;position:relative}
+.efx>button{text-align:left;padding:5px 8px 6px;border-radius:12px;min-height:44px;position:relative;display:flex;flex-direction:column;justify-content:flex-start}  /* tops line up when a neighbour is taller */
 .efx>button canvas{display:block;width:100%;height:28px;border-radius:7px;background:#040608;margin-bottom:3px}
 .efx>button b{display:block;font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .efx>button span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.3;color:var(--dim);margin-top:1px}
 .efx>button.on{border-color:var(--blue);background:#132033}
-.efx>button.cur::after{content:'now';position:absolute;top:9px;right:12px;font-size:10.5px;font-weight:700;color:var(--acc);text-transform:uppercase;letter-spacing:.05em}
-.efx>button em{display:block;font-style:normal;font-size:11px;color:var(--warn);margin-top:2px}
+.efx>button.cur::after{content:'now';position:absolute;top:8px;right:11px;padding:1px 5px;border-radius:5px;background:rgba(4,6,8,.88);font-size:10.5px;font-weight:700;color:var(--acc);text-transform:uppercase;letter-spacing:.05em}
+.efx>button em{display:block;font-style:normal;font-size:11px;line-height:1.3;color:var(--warn);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .efx .grp{grid-column:1/-1;margin:10px 0 2px}
 .efx .none{grid-column:1/-1}
 .pvbar{position:sticky;bottom:-16px;z-index:2;background:var(--p2);border:1px solid var(--blue);border-radius:14px;padding:10px 12px;margin:10px 0 0;box-shadow:0 -10px 24px #000a}
 .pvbar b{font-size:15px}.pvbar p{margin:3px 0 8px;font-size:12.5px;color:var(--dim);max-height:5.4em;overflow:auto}
 .pvbar .row button{min-height:44px;flex:1}
 .lchips{margin:0 -14px 8px;padding-left:14px;padding-right:14px}
+#startPane .lchips{margin:0 -12px 8px;padding-left:12px;padding-right:12px}   /* main's 12 px, not the sheet's 14 */
 .lchips .chip,#filters .chip{min-height:44px;min-width:48px}
+.nowbtns>button{min-height:44px}
 .starts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
 .starts button{text-align:left;padding:10px 12px;min-height:64px}
 .starts button b{display:block;font-size:15px}.starts button span{display:block;font-size:12px;color:var(--dim);margin-top:2px}
@@ -444,7 +446,7 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
   <div class="card">
     <div class="row"><div class="grow"><div class="dim" style="font-size:12px">Now playing</div>
       <div id="nowName" style="font-size:19px;font-weight:700">Nothing</div><div id="nowSub" class="dim" style="font-size:12.5px"></div></div>
-      <div class="row" style="gap:6px"><button class="sm" id="evoBtn" onclick="toggleEvolve()" title="Keep crossfading into fresh variations of this preset">✨ Evolve</button><button class="sm" onclick="editCurrent()">Edit</button><button class="sm" id="aplBtn" style="display:none" onclick="addToPlaylist(ST.playing && ST.playing.id)" title="Add what's playing to a playlist">+ Playlist</button></div></div>
+      <div class="row nowbtns" style="gap:6px"><button class="sm" id="evoBtn" onclick="toggleEvolve()" title="Keep crossfading into fresh variations of this preset">✨ Evolve</button><button class="sm" onclick="editCurrent()">Edit</button><button class="sm" id="aplBtn" style="display:none" onclick="addToPlaylist(ST.playing && ST.playing.id)" title="Add what's playing to a playlist">+ Playlist</button></div></div>
     <div style="margin-top:8px">
       <div class="knob"><label>Brightness</label><input id="kBri" type="range" min="0" max="1" step="0.01"><output id="oBri"></output></div>
       <div class="knob"><label>Speed</label><input id="kSpd" type="range" min="0" max="3" step="0.05"><output id="oSpd"></output></div>
@@ -889,7 +891,8 @@ document.querySelectorAll('#nav button').forEach(b => b.onclick = () => tabTo(b.
 function openSheet(title, body){ $('sheetTitle').textContent = title; const sb=$('sheetBody'); sb.innerHTML=''; if (typeof body === 'string') sb.innerHTML = body; else sb.appendChild(body); $('sheet').scrollTop=0; $('sheet').classList.add('on'); $('scrim').classList.add('on') }
 function closeSheet(){ $('sheet').classList.remove('on'); $('scrim').classList.remove('on') }
 // the sheet's own Done: on the bulb check it means "give the house back", not just "hide this"
-function sheetDone(){ if (document.getElementById('smWalk') && SM.walk) smStop(); else if (document.getElementById('bcWalk') && BC) bcStop(); else if (document.getElementById('ctWiz') && CT && CT.test) ctStop(); else closeSheet() }
+let sheetDoneHook = null;   // set while "Choose an effect" shows a preview: Done then keeps it
+function sheetDone(){ if (sheetDoneHook && document.querySelector('#sheetBody .efp')) sheetDoneHook(); else if (document.getElementById('smWalk') && SM.walk) smStop(); else if (document.getElementById('bcWalk') && BC) bcStop(); else if (document.getElementById('ctWiz') && CT && CT.test) ctStop(); else closeSheet() }
 function segTo(v){
   document.querySelectorAll('#showSeg button').forEach(x => x.classList.toggle('on', x.dataset.v===v));
   ['lists','shows','sched','live'].forEach(k => $('v-'+k).style.display = v===k ? '' : 'none');
@@ -970,7 +973,8 @@ const thumbs = {
     for (const [el, id] of this.cards){
       const d = this.data[id]; if (!d || d === 'loading' || !el.isConnected) continue;
       const c = el.querySelector('canvas'); if (!c) continue;
-      const r = c.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
+      if (!c.offsetParent) continue;           // a card on a hidden tab (Play's grid behind a sheet): nothing to draw
+      const r = c.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
       drawThumb(c, d.frames[this.frame % d.frames.length]);
     }
   }
@@ -1516,7 +1520,7 @@ function lookGrid(onPick){
     const tags = [...new Set(main.flatMap(p => p.tags||[]))].sort();
     let f = lookF;
     if (!(f === 'all' || f === '★' || (f === '_mine' && hasMine) || tags.includes(f))) f = hasMine ? '_mine' : 'all';
-    chips.innerHTML = [...(hasMine ? ['_mine'] : []), '★', 'all', ...tags].map(t => { const on = !q && f === t;
+    chips.innerHTML = ['all', ...(hasMine ? ['_mine'] : []), '★', ...tags].map(t => { const on = !q && f === t;
       return `<button class="chip ${on?'on':''}" data-f="${esc(t)}" aria-pressed="${on}">${chipLabel(t)}</button>` }).join('');
     chips.querySelectorAll('.chip').forEach(b => b.onclick = () => { lookF = b.dataset.f; q = ''; inp.value = ''; draw() });
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -1696,12 +1700,12 @@ function effectPicker(L){
   const orig = {effect: L.effect, params: L.params, mod: L.mod}, oname = EFX[orig.effect]?.label || orig.effect;
   const part = !(L.target === 'all' || !L.target), all = Object.values(EFX).filter(e => e.group !== 'Utility');
   let pick = L.effect, used = false, over = false, q = '';
-  const el = h(`<div class="efp"><div class="sbox"><input type="search" placeholder="Search: warm, snow, sparkle, Broncos…" aria-label="Search effects" enterkeyhint="search" autocomplete="off"></div>
+  const el = h(`<div class="efp"><div class="sbox"><input type="search" placeholder="Search: warm, snow, sparkle, Christmas…" aria-label="Search effects" enterkeyhint="search" autocomplete="off"></div>
     <div class="efx"></div>
     <div class="pvbar" hidden><b></b><p></p><div class="row"><button class="pri" data-a="use">Use this</button><button data-a="keep">Keep ${esc(oname)}</button></div></div></div>`);
   const grid = el.querySelector('.efx'), bar = el.querySelector('.pvbar'), inp = el.querySelector('input');
   const tile = n => { const e = EFX[n];
-    const b = h(`<button data-n="${esc(n)}" class="${n === pick ? 'on' : ''}" aria-pressed="${n === pick}"><canvas></canvas><b>${esc(e.label)}</b><span>${esc(e.blurb || e.description || '')}</span>${part && e.whole_house ? '<em>whole house: crops on one part</em>' : ''}</button>`);
+    const b = h(`<button data-n="${esc(n)}" class="${[n === pick ? 'on' : '', n === orig.effect ? 'cur' : ''].join(' ').trim()}" aria-pressed="${n === pick}"><canvas></canvas><b>${esc(e.label)}</b><span>${esc(e.blurb || e.description || '')}</span>${part && e.whole_house ? '<em title="Made for the whole house: on one part you see only its slice">shows a slice here</em>' : ''}</button>`);
     mini.add(b.querySelector('canvas'), {layers:[{effect:n, params:{}, palette: L.palette || ''}]});
     b.onclick = () => (n === pick && n !== orig.effect) ? use() : preview(n);
     return b };
@@ -1709,18 +1713,22 @@ function effectPicker(L){
   const groupRank = e => { const i = (GROUP_ORDER || []).indexOf(e.group); return i < 0 ? 99 : i };
   function render(){
     grid.innerHTML = '';
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    // (American spellings find the same: "color" is "colour" here)
+    const words = q.toLowerCase().replace(/\bcolor/g, 'colour').replace(/\bgray\b/g, 'grey').split(/\s+/).filter(Boolean);
     if (words.length){
       // the name first, then the one-line description, then the long one
       const has = t => words.every(w => String(t || '').toLowerCase().includes(w));
-      const tier = e => has(e.label + ' ' + e.name) ? 0 : has(e.blurb) ? 1 : has(e.group) ? 2 : has(e.about || e.description) ? 3 : -1;
+      const tier = e => has(e.label + ' ' + e.name) ? 0 : has(e.blurb + ' ' + (e.words || '')) ? 1 : has(e.group) ? 2 : has(e.about || e.description) ? 3 : -1;
       const hits = all.map(e => [tier(e), e]).filter(([k]) => k >= 0)
         .sort(([a, x], [b, y]) => a - b || (x.start ?? 99) - (y.start ?? 99) || groupRank(x) - groupRank(y));
       head(hits.length ? hits.length + (hits.length === 1 ? ' match' : ' matches') : 'No matches');
-      if (!hits.length) grid.appendChild(h(`<p class="help none">Nothing matches “${esc(q)}”. Try a colour, a mood or a word like snow, fire or sparkle.</p>`));
+      if (!hits.length) grid.appendChild(h(`<p class="help none">Nothing matches “${esc(q)}”. Try a mood or a word like snow, fire or sparkle. Colours are picked after the effect, in Colours. For a ready-made look, use Open… on Create.</p>`));
       hits.forEach(([, e]) => grid.appendChild(tile(e.name)));
       return;
     }
+    // what the layer has now, first, when Start here doesn't already show it
+    const now = EFX[orig.effect];
+    if (now && now.group !== 'Utility' && now.start == null){ head('On this layer now'); grid.appendChild(tile(orig.effect)) }
     const start = all.filter(e => e.start != null).sort((a, b) => a.start - b.start);
     if (start.length){ head('Start here'); start.forEach(e => grid.appendChild(tile(e.name))) }
     const rec = recentFx(); if (rec.length){ head('Recently used'); rec.forEach(n => grid.appendChild(tile(n))) }
@@ -1735,22 +1743,26 @@ function effectPicker(L){
     push();
     grid.querySelectorAll('button[data-n]').forEach(b => { const on = b.dataset.n === n; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) });
     bar.hidden = n === orig.effect;
+    sheetDoneHook = bar.hidden ? null : use;         // while he's trying one, the sheet's Done keeps it
     if (!bar.hidden){ const e = EFX[n]; bar.querySelector('b').textContent = 'Trying ' + e.label; bar.querySelector('p').textContent = e.about || e.description || '' }
   }
+  // a preview is never an undo step: if the 450 ms settle timer saved one meanwhile, take it back
+  function forgetPreview(){ const s = snap(); if (hist.u.length && hist.u[hist.u.length-1] === s) hist.u.pop(); hist.last = s; undoUI() }
   function use(){
     used = true; const n = pick;
     L.effect = orig.effect; L.params = orig.params; L.mod = orig.mod;
-    closeSheet();
+    closeSheet(); forgetPreview();
     if (n !== orig.effect){ L.effect = n; L.params = {}; L.mod = {}; noteRecent(n); changed(true) }
   }
   function finish(){                       // the sheet closed or moved on: put the old effect back unless kept
-    if (over) return; over = true; mo.disconnect();
-    if (!used && L.effect !== orig.effect){ L.effect = orig.effect; L.params = orig.params; L.mod = orig.mod; push() }
+    if (over) return; over = true; mo.disconnect(); if (sheetDoneHook === use) sheetDoneHook = null;
+    if (!used && L.effect !== orig.effect){ L.effect = orig.effect; L.params = orig.params; L.mod = orig.mod; forgetPreview(); push() }
   }
   const mo = new MutationObserver(() => { if (!$('sheet').classList.contains('on') || !el.isConnected) finish() });
   bar.querySelector('[data-a="use"]').onclick = use;
   bar.querySelector('[data-a="keep"]').onclick = () => closeSheet();
   let t; inp.oninput = () => { clearTimeout(t); t = setTimeout(() => { q = inp.value.trim(); render() }, 120) };
+  commit();                                // a change still settling is its own undo step, before any preview
   render();
   openSheet('Choose an effect', el);
   mo.observe($('sheet'), {attributes: true, attributeFilter: ['class']}); mo.observe($('sheetBody'), {childList: true});
@@ -1973,11 +1985,16 @@ function addToPlaylist(id){
     ${p ? names.map(n => `<button data-pl="${esc(n)}">${esc(n)} <span class="dim">· ${(PL[n].items || []).length} looks</span></button>`).join('') : ''}
     <div class="grp">${p ? 'Or a new playlist' : 'Name it'}</div>
     <div class="row"><input type="text" id="aplName" placeholder="e.g. Christmas Eve" aria-label="New playlist name" autocomplete="off" maxlength="60"><button class="pri" id="aplMake">${p ? 'Make it and add' : 'Make it'}</button></div></div>`);
+  // only this change is saved: the controller's playlists plus this one, never other edits
+  // still unsaved in Shows; a playlist the controller refused isn't left behind
   const add = async n => {
-    const pl = PL[n] || (PL[n] = {items: [], fade: 2, shuffle: false});
+    const saved = await get('playlists').catch(() => null); if (!saved || typeof saved !== 'object') return toast('Could not reach the controller');
+    const pl = saved[n] ? JSON.parse(JSON.stringify(saved[n])) : {items: [], fade: 2, shuffle: false};
+    pl.items = pl.items || [];
+    if (p && pl.items.some(it => it.preset === p.id)){ closeSheet(); return toast(`${p.name} is already in ${n}`) }
     if (p) pl.items.push({preset: p.id, minutes: 5});
-    if (!await post('playlists', {playlists: PL})){ if (p) pl.items.pop(); return }
-    closeSheet(); plCur = n; plSelect(); schedForm();
+    if (!await post('playlists', {playlists: {...saved, [n]: pl}})) return;
+    PL[n] = pl; closeSheet(); plCur = n; plSelect(); schedForm();
     toast(p ? `Added ${p.name} to ${n}` : `Made the playlist ${n}`);
   };
   el.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => add(b.dataset.pl));

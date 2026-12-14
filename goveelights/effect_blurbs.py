@@ -125,9 +125,55 @@ WHOLE_HOUSE = {
     "chimes", "build_drop", "call_response", "music_rows", "peak_picture",
 }
 
+# Words people search for that an effect's name and one-liner don't say: occasions, teams,
+# moods. The picker searches these right after the one-liner.
+KEYWORDS = {
+    "advent": "christmas december",
+    "ball_drop": "new year nye midnight party",
+    "bursts": "fireworks new year july 4th party",
+    "candlelight": "cozy cosy christmas",
+    "candy_cane": "christmas",
+    "chimes": "clock bells hours new year",
+    "countdown": "new year birthday days to go",
+    "digits": "countdown days to go",
+    "dusk": "sunset evening",
+    "embers": "fire campfire halloween",
+    "falling_star": "christmas wish",
+    "fan": "thanksgiving fall autumn harvest",
+    "fire": "halloween campfire",
+    "fireworks": "new year july 4th fourth celebration party",
+    "flag": "july 4th fourth independence memorial day america usa patriotic",
+    "floaters": "valentine valentines halloween easter love heart ghost",
+    "gallery": "elegant classy architectural",
+    "gift_wrap": "christmas birthday present",
+    "heartbeat": "valentine valentines love heart",
+    "icicles": "christmas winter",
+    "lamplighter": "elegant classy evening",
+    "lightning": "storm halloween spooky",
+    "peak_picture": "christmas december wreath snowman",
+    "peak_text": "words message merry christmas happy birthday",
+    "peal": "bells church wedding christmas",
+    "picture": "valentine heart halloween pumpkin christmas tree",
+    "power_cut": "halloween spooky scary",
+    "presents": "christmas birthday gifts",
+    "rain": "storm",
+    "rainbow": "pride",
+    "salvo": "fireworks new year july 4th fourth party",
+    "sleigh": "christmas santa reindeer",
+    "sleigh_tour": "christmas santa reindeer",
+    "solid": "plain steady single",
+    "stadium_wave": "broncos team game day sports football",
+    "starry_night": "christmas winter calm",
+    "text": "words message merry christmas happy birthday",
+    "tree": "christmas december",
+    "tug_of_war": "broncos team game day sports football",
+    "twinkle": "christmas stars",
+}
+
 # Sentences in a long description that are notes for whoever builds presets, not for
 # the person choosing a look.
-_NOTE = re.compile(r"^(Target\b|Leave the target\b|Made for a Peak with\b|Visitor snow uses it\b)")
+_NOTE = re.compile(r"^(Target\b|Leave the target\b|Made for a Peak with\b|Visitor snow uses it\b|Use two layers\b"
+                   r"|Add the Depth cascade\b|Without (the|a) zigzag in the target\b|Any other roofline run in the target\b)")
 _SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z(])")
 
 
@@ -143,6 +189,11 @@ def about(description: str) -> str:
     text = text.replace(" (used by camera mapping)", "").replace("With axis 'y' on the peak, the flames",
                                                                    "On the Peak the flames")
     return text.strip()
+
+
+def keywords(name: str) -> str:
+    """Extra search words for an effect ("" for none)."""
+    return KEYWORDS.get(name, "")
 
 
 def blurb(name: str, description: str = "") -> str:

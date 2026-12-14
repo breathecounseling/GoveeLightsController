@@ -68,6 +68,24 @@ class Blurbs(unittest.TestCase):
         self.assertEqual(B.about(EFFECTS["fire"].description), "Flickering orange flames. On the Peak the flames rise up the zigzag.")
         self.assertNotIn("camera mapping", B.about(EFFECTS["mapcode"].description))
         self.assertTrue(B.about(EFFECTS["starry_night"].description).endswith("two come together."))
+        # the notes on how to build a preset with it are gone from the text he reads on a tap
+        for name in EFFECTS:
+            text = B.about(EFFECTS[name].description)
+            for phrase in ("Normal blend", "Depth cascade", "Use two layers", "in the target"):
+                self.assertNotIn(phrase, text, f"{name}: {phrase!r}")
+
+    def test_search_words_for_occasions_and_teams(self):
+        self.assertEqual(sorted(set(B.KEYWORDS) - set(EFFECTS)), [], "search words for effects that don't exist")
+        for name, words in B.KEYWORDS.items():
+            self.assertEqual(words, words.lower().strip(), name)
+            self.assertNotEqual(EFFECTS[name].group, "Utility", name)
+        find = lambda w: {n for n in EFFECTS if w in B.keywords(n)}  # noqa: E731
+        self.assertTrue({"stadium_wave", "tug_of_war"} <= find("broncos"))
+        self.assertTrue({"candy_cane", "tree", "sleigh_tour", "advent"} <= find("christmas"))
+        self.assertIn("flag", find("july"))
+        for w in ("valentine", "halloween", "easter", "new year", "game day"):
+            self.assertTrue(find(w), w)
+        self.assertEqual(B.keywords("plasma"), "")
 
 
 class PickerOrder(unittest.TestCase):
@@ -102,6 +120,8 @@ class EffectsEndpoint(unittest.TestCase):
         self.assertTrue(by["fireworks"]["whole_house"])
         self.assertFalse(by["twinkle"]["whole_house"])
         self.assertNotIn("Target", by["starry_night"]["about"])
+        self.assertIn("broncos", by["stadium_wave"]["words"])
+        self.assertEqual(by["plasma"]["words"], "")
         self.assertEqual(r["group_order"], GROUP_ORDER)
 
 

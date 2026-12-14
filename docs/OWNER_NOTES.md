@@ -117,9 +117,11 @@ to watch it on the house from the street; until then only the drawing on the pho
    **🎲 Surprise me**, or **Blank**. When something is already playing, Create opens on it;
    **Open…** shows the same cards (your own under **Mine**, newest first).
 2. **Pick the effect.** On the layer, tap **Change ›**. **Start here** holds the plain ones
-   (Solid colour, Candlelight, Gradient drift, Twinkle, Glitter…), or type in the search box.
-   A tap *tries* an effect; tap **Use this** to keep it. Closing the sheet with **Done** or
-   **Keep …** puts back what you had.
+   (Solid colour, Candlelight, Gradient drift, Twinkle, Glitter…), or type in the search box
+   (a mood, "snow", "Christmas", "Broncos"…). The one the layer has now is marked *now*.
+   A tap *tries* an effect; **Use this** or **Done** keeps it. **Keep …**, or tapping outside
+   the sheet, puts back what you had. Trying effects never fills up Undo: only the one you keep
+   is a step.
 3. **Colours.** Under **Palette** tap a set (Warm white, Gold, …) or **Own colours** and set
    each colour yourself.
 4. **Add a second layer** with **+ Layer** for something on top, then **Change ›** to pick it.
@@ -130,16 +132,20 @@ to watch it on the house from the street; until then only the drawing on the pho
 
 Three looks to try:
 
-* **Warm white with gold glints:** Blank → **Solid colour** → palette **Warm white**. **+ Layer**
-  → **Glitter** → palette **Gold** → on **Mix** set the blend to **Add** so the glints sit on top.
+* **Warm white with gold glints:** Blank → **Solid colour** → **Use this** → palette **Warm white**. **+ Layer**
+  → **Glitter** → **Use this** → palette **Gold** → on **Mix** set the blend to **Add** so the glints sit on top.
 * **Broncos colours with a different Peak:** start from **Broncos game day** (search "broncos"),
-  or Blank → **Gradient drift** with orange and navy as Own colours. **+ Layer** → **Twinkle** in
+  or Blank → **Gradient drift** → **Use this** with orange and navy as Own colours. **+ Layer** → **Twinkle** → **Use this** in
   orange → on **Mix**, **Where: Peak** and blend **Normal** so the Peak shows only that layer.
 * **Tweak a built-in:** ✎ on any card on Play (or a long press) opens it here. Change what you
   like and **Save as new**, so the original stays as it was.
 
-The effect list says "whole house: crops on one part" on the big scenes (fireworks, the sleigh
-tour…) when the layer plays on one part only: they still run, but you see just that slice.
+The effect list says "shows a slice here" on the big scenes (fireworks, the sleigh tour…) when
+the layer plays on one part only: they are made for the whole house, so they still run, but
+you see just the slice that falls on that part.
+
+Adding a look to a playlist saves only that: other changes you have made in Shows and not
+saved stay unsaved. A look that is already in the playlist isn't added twice.
 
 ## Project diary
 
