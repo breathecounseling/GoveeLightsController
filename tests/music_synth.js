@@ -44,7 +44,7 @@ function vocal(x, sr, t0, t1, amp = 0.3, notes = [220, 247, 262, 247, 220, 196])
     let s = 0;
     for (let h = 1; h <= 30 && h * f0 < sr / 2 - 500; h++){ ph[h] += 2 * Math.PI * h * f0 / sr; s += env(h * f0) / h ** 0.5 * Math.sin(ph[h]) }
     const fade = Math.min(1, (t - t0) / 0.05, (t1 - t) / 0.05);
-    x[i] += amp * 0.25 * s * fade;
+    x[i] += amp * s * fade;
   }
   return x;
 }

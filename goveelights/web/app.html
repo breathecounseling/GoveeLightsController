@@ -327,6 +327,7 @@ h2 .sp{flex:1}
 #listenBtn.on,#pcBtn.on{background:#2e1065;border-color:#7c3aed}
 #pcBtn.on.hit{background:#7c3aed}
 .mus button.sm,.mus summary{min-height:44px}
+.mus [hidden]{display:none!important}
 .mrow{flex-wrap:wrap;gap:8px;margin-top:2px}
 .mrow #songSeek{flex:1;min-width:120px;height:44px}
 .mrow #songTime{font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -630,7 +631,7 @@ body.hvon{overflow:hidden}
     <h2><span class="sp">Music</span><span class="dim" style="font-size:12px;font-weight:400">make the house dance</span></h2>
     <div class="row mrow"><button class="sm" id="listenBtn" onclick="listenToggle()" aria-pressed="false" title="Listen to the music with this phone's microphone and keep the lights on the beat">🎤 Listen</button><button class="sm" id="pcBtn" hidden onclick="listenToggle('pc')" aria-pressed="false" title="Follow the music this computer is playing (Spotify, YouTube…), straight from its sound">🖥 Listen to this PC</button><button class="sm" id="tapAlongBtn" hidden onclick="tapAlongStart()" title="Tap on the beat you hear to set the timing of the lights">👆 Tap along</button></div>
     <p id="listenNote">Lights follow the music this phone hears</p>
-    <div class="knob" id="syncRow" title="If the lights trail the music, move this right; if they run ahead, move it left"><label>Early / late</label><input id="kSync" type="range" min="-100" max="300" step="10" aria-label="Lights early or late, for listening"><output id="oSync"></output></div>
+    <div class="knob" id="syncRow" hidden title="If the lights trail the music, move this right; if they run ahead, move it left"><label>Early / late</label><input id="kSync" type="range" min="-100" max="300" step="10" aria-label="Lights early or late, for listening"><output id="oSync"></output></div>
     <div class="grp" style="margin-top:10px">Play a song</div>
     <p class="help">Pick a song file. It’s studied once (about 10–20 seconds), then plays here and the whole house dances to it exactly in time: bass on the Accent, singing on the Eaves, chords on the Peak, hi-hats on the Tip.</p>
     <div class="row mrow"><button class="sm" id="songPick" onclick="$('songFile').click()">🎵 Pick a song file</button><input type="file" id="songFile" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac" hidden></div>
@@ -1509,6 +1510,7 @@ function listenUI(){
   const p = $('pcBtn'), pon = !!LS.on && LS.src === 'pc';
   p.hidden = !pcListenable(); p.classList.toggle('on', pon); p.setAttribute('aria-pressed', pon ? 'true' : 'false');
   p.textContent = pon ? '🖥 Listening to this PC' : '🖥 Listen to this PC';
+  $('syncRow').hidden = !LS.on;                      // the listening timing, while listening
   tapAlongUI();
 }
 /* Keep the screen on while listening: the phone's auto-lock hides the page, which stops
@@ -1840,7 +1842,7 @@ async function songPick(file){
 function songReady(){
   $('songPlayer').hidden = false; $('songName').textContent = SONG.name;
   const s = SONG.studied; SONG.studied = null;
-  songNote((s ? `Studied in ${s.secs.toFixed(0)} s${s.bpm ? ` · ${Math.round(s.bpm)} BPM` : ''} · ${s.sections} part${s.sections === 1 ? '' : 's'}${s.drops ? ` · ${s.drops} drop${s.drops === 1 ? '' : 's'}` : ''}. ` : '')
+  songNote((s ? `Studied in ${s.secs < 1 ? 'under a second' : s.secs.toFixed(0) + ' s'}${s.bpm ? ` · ${Math.round(s.bpm)} BPM` : ''} · ${s.sections} part${s.sections === 1 ? '' : 's'}${s.drops ? ` · ${s.drops} drop${s.drops === 1 ? '' : 's'}` : ''}. ` : '')
     + 'Press Play. Keep this screen on while it plays: if the phone locks, the lights stop following. For long shows, play songs from the PC.');
   songOffsetUI(); songTimeUI();
 }

@@ -14,25 +14,36 @@
                 between a slowly falling peak and a floor (>= 24 dB apart), so a quiet room and
                 a loud party both use 0..1; below SILENT_DB the band reads 0. Envelope: fast
                 attack, ~150 ms release.
-     kick / snare / hat   drum hits from per-band log-magnitude spectral flux, each with an
-                adaptive threshold (mean + k * sd of the last second, never below a floor),
-                a re-arm rule and a refractory gap: kick = sub+bass flux; snare = the
-                geometric mean of the body flux (150-1000 Hz) and the noise flux
-                (2.5-10 kHz), so it needs both; hat = brilliance+air flux when no snare fires.
+     kick / snare / hat   drum hits, each from its own onset function with an adaptive
+                threshold (mean + k * sd of the last second and 1.6 x the mean, never below a
+                floor), a re-arm rule and a refractory gap: kick = log-magnitude spectral flux
+                of 20-120 Hz, when 20-100 Hz is a real part of the sound (within 12 dB of the
+                total); snare = the geometric mean of the rise of the body bands (150-1000 Hz)
+                and of the rattle bands (2.5-10 kHz), so it needs both, when the body is
+                within 15 dB of the total; hat = flux of 5-16 kHz when no snare fires. The
+                flux sees the top 40 dB under the loudest recent bin, so near-silent bins
+                don't make hits. Kick and snare are decided one frame (~21 ms) late, past the
+                edge splatter of a hit's first frame; the times reported are the hits' own.
                 Strength = flux / a slowly decaying peak of that flux.
-     harmonic / percussive   harmonic/percussive separation (HPSS, FitzGerald 2010) with
-                soft masks between a median across time (sustained = harmonic) and a median
-                across frequency (broadband = percussive), 60 Hz-5 kHz. Realtime it is causal:
-                the time median looks at the last 9 frames (about 190 ms), so a new held chord
-                reaches "harmonic" about 100 ms late; drums reach "percussive" at once.
-                Offline (songs) both medians are centred.
-     vocal      a lead voice: one pitched source whose harmonics explain the 200-4000 Hz
-                energy well (a harmonic comb over 100-700 Hz, scored as the energy it catches
-                minus what a comb that size catches by chance), a formant envelope (the
-                harmonics' levels stray from a straight spectral tilt, as vowels do and saws
-                and organs don't) and a pitch that moves (vibrato, glides) rather than
-                sitting dead still, gated down by drums. Measured on the harmonic part.
-     chroma     energy of 80 Hz-5 kHz folded into 12 pitch classes (C..B), max = 1.
+     harmonic / percussive   from harmonic/percussive separation (HPSS, FitzGerald 2010),
+                150 Hz-5 kHz. Realtime it is causal: harmonic = the median across time of the
+                last 9 frames (about 190 ms, never above the current frame), weighted by how
+                tonal it is (1 - spectral flatness), so a new held chord reaches it about
+                100 ms late; percussive = the median across 1/3-octave bands of their rise
+                since the last frame (a drum lifts every band at once, a new note only a
+                few), so drums reach it at once. Offline (songs) the medians are centred
+                (soft masks between a time median and a frequency median).
+     vocal      a lead voice, looked for in the moving part of the harmonic spectrum (minus
+                90% of its 1.5 s average, so held chords and pads under a singer fade out of
+                it): its spectral peaks (80-4000 Hz, weighted by amplitude) mostly explained
+                as the harmonics of one pitch (100-700 Hz) with its first harmonics all there
+                (a chord or noise is not), harmonic levels that stray from a straight tilt
+                (formants: vowels have them, saws and organs don't), a pitch that moves like
+                a voice (vibrato, glides) and enough of the 200-4000 Hz energy, gated down a
+                little by drums. Not a source separator: a voice much quieter than the band
+                reads low.
+     chroma     the spectral peaks of 80 Hz-5 kHz (of the harmonic part) folded into 12 pitch
+                classes C..B, overtones weighted down (1/f above 200 Hz); max = 1.
      key        Krumhansl-Schmuckler: the long-term chroma against the 24 major/minor key
                 profiles (Krumhansl & Kessler 1982); the tonic 0..11, or null while unsure.
      bright     spectral centroid, log-mapped 250 Hz..8 kHz to 0..1.
@@ -144,22 +155,13 @@ function setup(sr, n){
   const bins = (n >> 1) + 1, hz = sr / n, top = bins - 1;
   const range = (f0, f1) => { const lo = Math.max(1, Math.ceil(f0 / hz)), hi = Math.min(top, Math.floor(f1 / hz - 1e-9)); return [lo, hi] };
   const bands = BANDS.map(([a, b]) => range(a, b));
-  // chroma: each bin 80 Hz-5 kHz split between its two nearest pitch classes
-  const chK = [], chA = [], chW = [];
-  const [c0, c1] = range(80, 5000);
-  for (let k = c0; k <= c1; k++){
-    const p = 69 + 12 * Math.log2(k * hz / 440), pc = ((p % 12) + 12) % 12, i0 = Math.floor(pc), fr = pc - i0;
-    chK.push(k); chA.push(i0 % 12); chW.push(1 - fr);
-    chK.push(k); chA.push((i0 + 1) % 12); chW.push(fr);
-  }
   // 1/3-octave bands 150 Hz-12 kHz (at least one bin each) for the percussive measure
   const toct = [];
   for (let f = 150; f * Math.pow(2, 1 / 3) <= Math.min(12000, sr / 2); f *= Math.pow(2, 1 / 3)){ const r = range(f, f * Math.pow(2, 1 / 3)); if (r[0] <= r[1] && (!toct.length || r[0] > toct[toct.length - 1][1])) toct.push(r) }
   // pitch candidates for the voice detector: 100-700 Hz, a third of a semitone apart
   const f0s = [];
   for (let f = 100; f <= 700; f *= Math.pow(2, 1 / 36)) f0s.push(f);
-  return {sr, n, bins, hz, bands, range,
-          chK: Int32Array.from(chK), chA: Int32Array.from(chA), chW: Float64Array.from(chW),
+  return {sr, n, bins, hz, bands, range, chroma: range(80, 5000),
           f0s, voice: range(200, 4000), hpss: range(150, 5000), cent: range(60, 16000),
           kick: range(20, 120), kickLow: range(20, 100), body: range(150, 1000), noise: range(2500, 10000), hat: range(5000, 16000),
           low: range(40, 180), onset: range(30, 8000), toct,
@@ -196,8 +198,15 @@ function flatness(mag, lo, hi){
 }
 function chromaOf(mag, S, out){
   out.fill(0);
-  const K = S.chK, A = S.chA, W = S.chW;
-  for (let i = 0; i < K.length; i++){ const m = mag[K[i]]; out[A[i]] += m * m * W[i] }
+  const [lo, hi] = S.chroma, hz = S.hz;
+  for (let k = Math.max(lo, 1); k <= Math.min(hi, S.bins - 2); k++){
+    const m = mag[k]; if (m <= mag[k - 1] || m < mag[k + 1] || m <= 0) continue;     // spectral peaks only: no window leakage
+    const a = Math.log(mag[k - 1] + 1e-12), b = Math.log(m), c = Math.log(mag[k + 1] + 1e-12), den = a - 2 * b + c;
+    const f = (k + (den < 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den)) : 0)) * hz;
+    const p = 69 + 12 * Math.log2(f / 440), pc = ((p % 12) + 12) % 12, i0 = Math.floor(pc), fr = pc - i0;
+    const e = m * m * 200 / Math.max(200, f);        // overtones count less than the notes they sit on
+    out[i0 % 12] += e * (1 - fr); out[(i0 + 1) % 12] += e * fr;
+  }
   return out;
 }
 function normMax(v){ let m = 0; for (let i = 0; i < v.length; i++) if (v[i] > m) m = v[i]; if (m > 0) for (let i = 0; i < v.length; i++) v[i] /= m; return v }
@@ -232,7 +241,8 @@ function voiceOf(mag, S, out){
     const d = 20 * Math.log10(m + 1e-12); if (d <= floor) continue;
     const a = Math.log(mag[k - 1] + 1e-12), b = Math.log(m + 1e-12), c = Math.log(mag[k + 1] + 1e-12), den = a - 2 * b + c;
     const off = den < 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den)) : 0;
-    pf[np] = (k + off) * hz; pw[np] = d - floor; pd[np] = d; tot += d - floor; np++;
+    const w = Math.pow(10, (d - floor - 50) / 20);      // linear amplitude: quiet accompaniment counts little
+    pf[np] = (k + off) * hz; pw[np] = w; pd[np] = d; tot += w; np++;
   }
   if (np < 2 || tot <= 0) return out;
   let best = 0, bf = 0;
@@ -337,7 +347,7 @@ class Listener {
     const [h0, h1] = this.S.hpss; this.hw = h1 - h0 + 1;
     this.rise = {}; this.pPeak = 6;
     this.M = 9; this.ring = new Float64Array(this.M * this.hw); this.rn = 0;
-    this.hm = new Float64Array(B); this.tmp = new Float64Array(17);
+    this.hm = new Float64Array(B); this.steady = new Float64Array(B); this.lead = new Float64Array(B); this.tmp = new Float64Array(17);
     this.bst = BANDS.map(() => ({})); this.lst = {}; this.est = {};
     this.det = {kick: new Onsets({floor: 0.25, k: 1.6, gap: 0.12}), snare: new Onsets({floor: 4, k: 1.6, gap: 0.12}),
                 hat: new Onsets({floor: 0.12, k: 1.5, gap: 0.06})};
@@ -422,13 +432,14 @@ class Listener {
     const pr = loud(totDb) > 0 ? clamp01(rise / this.pPeak) : 0;
     o.harmonic = follow(o.harmonic, loud(dB(eh)) * tonal, dt, 0.08, 0.3);
     o.percussive = follow(o.percussive, pr, dt, 0.005, 0.3);
-    // voice
-    const v = voiceOf(hm, S, this.vo);
+    // voice: looked for in what moves (the harmonic part minus its slow average), so steady
+    // chords and pads under a singer don't hide the voice's harmonics
+    const lv = leadPart(hm, this.steady, this.lead, S.hpss, 1 - Math.exp(-dt / 1.5));
+    const v = voiceOf(this.lead, S, this.vo);
     const fh0 = this.f0h; fh0.push(v.excess > 0.2 ? 1200 * Math.log2(v.f0 / 100) : NaN, t);
     while (fh0.length > 2 && t - fh0[1] > 0.6) fh0.splice(0, 2);
-    const moving = pitchMotion(fh0);
-    const [v0, v1] = S.voice;
-    o.vocal = follow(o.vocal, vocalScore(v.excess, v.formant, moving, o.percussive, loud(dB(bandSum(m2, v0, v1)))), dt, 0.06, 0.35);
+    const moving = pitchMotion(fh0); const vb = dB(bandSum(m2, S.voice[0], S.voice[1])), vl = loud(vb) > 0 ? clamp01((lv - vb + 24) / 18) : 0;
+    o.vocal = follow(o.vocal, vocalScore(v.excess, v.formant, moving, o.percussive, vl), dt, 0.06, 0.35);
     // chroma and key
     const ch = chromaOf(hm, S, this.ch); normMax(ch);
     for (let i = 0; i < 12; i++) o.chroma[i] = follow(o.chroma[i], ch[i], dt, 0.12, 0.25);
@@ -486,6 +497,15 @@ class Listener {
 function median(a, n){
   for (let i = 1; i < n; i++){ const x = a[i]; let j = i - 1; while (j >= 0 && a[j] > x){ a[j + 1] = a[j]; j-- } a[j + 1] = x }
   return n & 1 ? a[n >> 1] : 0.5 * (a[(n >> 1) - 1] + a[n >> 1]);
+}
+/* The moving part of a harmonic spectrum: hm minus 90% of its slow average (`steady`,
+   updated here with rate a), into `out`; returns its energy in dB. A held pad
+   or organ fades out of it within a second or two; a voice (vibrato, new notes, words)
+   stays. */
+function leadPart(hm, steady, out, [lo, hi], a){
+  out.fill(0); let e = 0;
+  for (let k = lo; k <= hi; k++){ const st = steady[k], v = Math.max(0, hm[k] - 0.9 * st); out[k] = v; e += v * v; steady[k] = st + (hm[k] - st) * a }
+  return dB(e);
 }
 /* How much it sounds like a lead voice, 0..1: one clear pitch, formants, a moving pitch,
    loud enough, not drowned by drums. */
@@ -604,7 +624,7 @@ async function analyseSong(x, sr, opt){
   const tonalA = new Float64Array(nf), riseA = new Float64Array(nf), eH = new Float64Array(nf), eP = new Float64Array(nf), vEx = new Float64Array(nf), vF0 = new Float64Array(nf), vFm = new Float64Array(nf), vDb = new Float64Array(nf);
   const chroma = new Float64Array(nf * 12);
   const [h0, h1] = S.hpss, hw = h1 - h0 + 1, M = 9, R = (M >> 1), ring = new Float64Array(M * hw), fr = new Float64Array(M * B);
-  const tmp = new Float64Array(M + 9), hm = new Float64Array(B), m2 = S.m2, vo = {}, ch = new Float64Array(12);
+  const tmp = new Float64Array(M + 9), hm = new Float64Array(B), steady = new Float64Array(B), lead = new Float64Array(B), m2 = S.m2, vo = {}, ch = new Float64Array(12);
   const centre = c => {                                      // HPSS etc. for frame c (frames c-R..c+R are in the ring)
     const s0 = Math.max(0, c - R), s1 = Math.min(nf - 1, c + R), base = (c % M) * B;
     let eh = 0, ep = 0; hm.fill(0);
@@ -616,8 +636,8 @@ async function analyseSong(x, sr, opt){
       eh += mk * mk * w; ep += mk * mk * (1 - w); hm[k] = mk * w;
     }
     eH[c] = dB(eh); eP[c] = dB(ep); tonalA[c] = clamp01((0.55 - flatness(hm, h0, h1)) / 0.4);
-    voiceOf(hm, S, vo); vEx[c] = vo.excess; vF0[c] = vo.f0; vFm[c] = vo.formant;
-    const [v0, v1] = S.voice; let ve = 0; for (let k = v0; k <= v1; k++) ve += hm[k] * hm[k]; vDb[c] = dB(ve);
+    vDb[c] = leadPart(hm, steady, lead, S.hpss, 1 - Math.exp(-1 / FPS / 1.5));
+    voiceOf(lead, S, vo); vEx[c] = vo.excess; vF0[c] = vo.f0; vFm[c] = vo.formant;
     chromaOf(hm, S, ch); for (let i = 0; i < 12; i++) chroma[c * 12 + i] = ch[i];
   };
   const flux = ([lo, hi], first) => { if (first || lo > hi) return 0; let f = 0; for (let k = lo; k <= hi; k++){ const d = lm[k] - lp[k]; if (d > 0) f += d } return f / (hi - lo + 1) };
