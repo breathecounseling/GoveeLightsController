@@ -454,6 +454,11 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                     return self._json(ctl.presets.list())
                 if path == "/api/preset":
                     return self._json(ctl.presets.get(q.get("id", [""])[0]))
+                if path == "/api/preset/colours":     # Play -> Colours: the look, and whether it has an original
+                    pid = q.get("id", [""])[0]
+                    st = ctl.presets
+                    return self._json({"id": pid, "scene": st.get(pid), "builtin": st.builtin(pid),
+                                       "own_copy": st.own_copy(pid)})
                 if path == "/api/scene":
                     return self._json({"scene": ctl.scene_dict, "playing": ctl.playing})
                 if path == "/api/playlists":
@@ -865,6 +870,11 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 elif act != "scene":
                     raise ValueError(f"unknown action {act!r}")
                 return res
+            if a == "colours/try":                  # Play -> Colours: the change on the house as you drag
+                return {"ok": True, "live": ctl.try_colours(b["scene"], str(b.get("id") or ""))}
+            if a == "dim/try":                      # Shows -> Late-night dimming -> Try it now
+                lv = b.get("level")
+                return {"ok": True, **ctl.try_dim(None if lv is None else lv, b.get("seconds", 10))}
             if a == "preset/save":
                 return {"ok": True, "id": ctl.presets.save(b["scene"], b.get("id"))}
             if a == "preset/delete":
