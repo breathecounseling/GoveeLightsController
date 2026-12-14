@@ -141,7 +141,11 @@ class PresetStore:
     SPEED_MAX = 3.0
 
     @classmethod
-    def check_speed(cls, v) -> float:
+    def check_speed(cls, v, strict: bool = False) -> float:
+        """A valid speed (0..3, finite) or ValueError. strict (the phone's input): a JSON
+        number only, not text that happens to read as one."""
+        if strict and (isinstance(v, bool) or not isinstance(v, (int, float))):
+            raise ValueError(f"speed must be a number from 0 to {cls.SPEED_MAX:g}")
         try:
             f = float(v)
         except (TypeError, ValueError):
@@ -703,14 +707,14 @@ class Controller:
         if not lk:
             return None
         return {"key": lk.get("key"), "kind": str(lk.get("key") or "").split(":")[0], "id": lk.get("id"),
-                "speed": round(float(self.engine.master.get("speed", 1.0)), 3), "remembered": bool(lk.get("id"))}
+                "speed": round(float(self.engine.master.get("speed", 1.0)), 3), "remembered": bool(lk.get("id")) and self._is_preset(lk["id"])}
 
     def set_look_speed(self, b: dict) -> dict | None:
         """{"speed": 0..3} or {"reset": true} for the look on the lights (a preset's is
         remembered). "id": a given preset's instead, playing or not. "look": the look key
         the phone was showing; if another look has started since, only a preset named by
         it is changed, never the new look."""
-        v = 1.0 if b.get("reset") else PresetStore.check_speed(b.get("speed"))
+        v = 1.0 if b.get("reset") else PresetStore.check_speed(b.get("speed"), strict=True)
         pid, want = b.get("id"), b.get("look")
         with self.lock:
             cur = self.look
@@ -2642,7 +2646,11 @@ class Controller:
             self.playing, self.look = playing, shown_look
             self.engine.set_scene(shown, 0, speed=shown_speed)
         elif swap_only:
-            self.engine.set_scene(shown, 0, speed=shown_speed)   # the program's look is set up behind it
+            # The program's look is set up behind it. For a moment self.look is the program's
+            # while master still holds the dusk sky's speed; the only caller (play_show) holds
+            # the lock and calls start_interrupt straight after, which stores this look and
+            # sets the cue's speed, so nothing sees the mismatch.
+            self.engine.set_scene(shown, 0, speed=shown_speed)
 
     def _dusk_tick(self, now: float):
         di = self.dusk_intro

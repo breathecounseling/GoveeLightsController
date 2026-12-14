@@ -68,8 +68,10 @@ class SpeedOfThisLookInTheBrowser(unittest.TestCase):
         self.assertEqual(out["errors"], [], out)
         self.assertEqual(out["overflow"], [], out)
         self.assertEqual(out["small"], [], out)
-        self.assertEqual(out["steps"], ["idle", "a set", "b", "a again", "reloaded", "reset"], out)
+        self.assertEqual(out["steps"], ["idle", "a set", "b", "a again", "reloaded", "reset",
+                                        "reset beats a pending drag", "drag across a look change"], out)
         self.assertTrue(out["idle"]["disabled"], out)                    # nothing playing: nothing to set
+        self.assertEqual((out["idle"]["out"], out["idle"]["reset"]), ("–", False), out)   # no "(this look)" with no look
         a0 = out["a0"]
         self.assertEqual(a0["label"], "Speed of this look")
         self.assertEqual((a0["out"], a0["value"], a0["reset"], a0["disabled"]), ("1.00× (this look)", 1, False, False), out)
@@ -83,7 +85,17 @@ class SpeedOfThisLookInTheBrowser(unittest.TestCase):
         self.assertEqual((out["afterReset"]["out"], out["afterReset"]["reset"]), ("1.00× (this look)", False), out)
         self.assertEqual(out["afterReset2"]["value"], 1, out)
         self.assertEqual(out["resetServer"]["speed"], 1.0, out)
-        self.assertEqual(ctl.presets.speeds(), {})                      # reset forgets it
+        # Reset sent while a drag was still waiting to go: Reset wins
+        self.assertEqual((out["raceUi"]["out"], out["raceUi"]["reset"]), ("1.00× (this look)", False), out)
+        self.assertEqual((out["raceServer"]["id"], out["raceServer"]["speed"]), ("comets", 1.0), out)
+        # a drag begun on comets that carries on after fireworks starts changes comets only
+        self.assertEqual((out["acrossServer"]["id"], out["acrossServer"]["speed"]), ("fireworks", 1.0), out)
+        self.assertEqual((out["acrossUi"]["out"], out["acrossUi"]["value"]), ("1.00× (this look)", 1), out)
+        self.assertEqual(ctl.presets.speeds(), {"comets": 1.5})
+        # the Speed track ends where Brightness and Hue end
+        self.assertEqual(len(set(out["tracks"])), 1, out["tracks"])
+        ctl.presets.set_speed("comets", 1)
+        self.assertEqual(out["hueChip"], [False, True, False], out)       # one Reset in sight at hue 0, not two
         self.assertEqual(ctl.cfg.data["master"]["speed"], 1.0)           # the old app-wide speed is gone
 
 

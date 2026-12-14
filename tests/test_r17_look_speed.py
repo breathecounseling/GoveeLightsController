@@ -201,6 +201,28 @@ class LookSpeedControllerTests(unittest.TestCase):
                 ctl.set_look_speed({"speed": bad})
         self.assertEqual(self.speed(), 1.0)
 
+    def test_the_phone_sends_numbers_not_text(self):
+        ctl = self.ctl
+        ctl.play_preset("comets", fade=0)
+        for bad in ("2", "1.5", [2], {"v": 2}):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                ctl.set_look_speed({"speed": bad})
+        self.assertEqual(ctl.presets.speeds(), {})
+        ctl.set_look_speed({"speed": 2})                             # an int is fine
+        self.assertEqual(ctl.presets.speed("comets"), 2.0)
+
+    def test_a_look_deleted_while_it_plays_is_no_longer_remembered(self):
+        ctl = self.ctl
+        pid = ctl.presets.save({"name": "Mine X", "layers": [{"effect": "comet"}]})
+        ctl.play_preset(pid, fade=0)
+        ctl.set_look_speed({"speed": 2.0})
+        self.assertTrue(ctl.status()["look"]["remembered"])
+        ctl.presets.delete(pid)
+        self.assertFalse(ctl.status()["look"]["remembered"])
+        view = ctl.set_look_speed({"speed": 2.5})
+        self.assertEqual((view["speed"], view["remembered"]), (2.5, False))
+        self.assertEqual(ctl.presets.speeds(), {})
+
     def test_a_change_meant_for_the_last_look_never_lands_on_the_new_one(self):
         ctl = self.ctl
         ctl.play_preset("comets", fade=0)
@@ -408,7 +430,7 @@ class LookSpeedEndpointTests(unittest.TestCase):
         self.assertEqual((code, j["look"]["speed"], j["look"]["id"]), (200, 2.0, "comets"))
         with urllib.request.urlopen(self.base + "status", timeout=5) as r:
             self.assertEqual(json.load(r)["look"]["speed"], 2.0)
-        for bad in (-1, 4, "fast", None):
+        for bad in (-1, 4, "fast", "2", None):
             code, j = self.post("look/speed", {"speed": bad})
             self.assertEqual(code, 400, bad)
             self.assertIn("speed", j["error"])

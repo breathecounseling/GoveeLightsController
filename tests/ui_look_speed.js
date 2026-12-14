@@ -81,6 +81,37 @@ const { chromium } = require('playwright');
     await shot('4-after-reset');
     await width('end');
     out.steps.push('reset');
+
+    // a drag still waiting to be sent must not undo Reset
+    await page.evaluate(() => { const el = document.querySelector('#kSpd');
+      el.value = 2.5; el.dispatchEvent(new Event('input', { bubbles: true })); lookSpeedReset() });
+    await page.waitForTimeout(800);
+    await page.evaluate(() => refresh());
+    out.raceUi = await ui();
+    out.raceServer = await server();
+    out.steps.push('reset beats a pending drag');
+
+    // a finger still dragging when the next look starts does not change the next look
+    await page.evaluate(() => { const el = document.querySelector('#kSpd');
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      el.value = 1.5; el.dispatchEvent(new Event('input', { bubbles: true })) });
+    await play(B);
+    await page.evaluate(() => { const el = document.querySelector('#kSpd');
+      el.value = 2.2; el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })) });
+    await page.waitForTimeout(800);
+    await page.evaluate(() => refresh());
+    out.acrossUi = await ui();
+    out.acrossServer = await server();
+    // the Speed track lines up with the other sliders
+    out.tracks = await page.evaluate(() => ['kBri', 'kSpd', 'kHue'].map(id => Math.round(document.getElementById(id).getBoundingClientRect().right)));
+    await shot('5-look-b-after-drag-across');
+    await width('after drag across');
+    out.steps.push('drag across a look change');
+
+    // the "Colours shifted" chip (with its own Reset) only shows when the hue is shifted
+    out.hueChip = await page.evaluate(() => { const c = document.querySelector('#hueChip'), seen = () => c.getBoundingClientRect().height > 0;
+      const at0 = seen(); hueChip({ master: { hue: 0.25 } }); const at90 = seen(); hueChip({ master: { hue: 0 } }); return [at0, at90, seen()] });
   } catch (e) {
     out.errors.push('flow: ' + e.message.split('\n')[0]);
   } finally {
