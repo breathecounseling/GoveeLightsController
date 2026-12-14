@@ -10,9 +10,23 @@ Preset JSON (all fields except "effect" optional; v1 presets still load):
      "mod": {"speed": {"shape": "sine", "rate": 0.1, "depth": 0.4}},       # LFOs on params
      "palette": "Icy",                                                      # restyles colour params
      "fx": [{"type": "trails", "params": {"length": 0.8}, "mod": {}, "enabled": true}],
-     "blend": "add", "opacity": 1.0, "target": "all" | "<run or zone>" | [...], "enabled": true}
-  ]
+     "blend": "add", "opacity": 1.0, "target": "all" | "<run or zone>" | [...], "enabled": true,
+     "life": {"start_s": 4, "fade_in_s": 10, "hold_s": 20, "fade_out_s": 3}}   # optional: see below
+  ],
+  "length_s": 40                                                            # optional: see below
 }
+
+Time (all optional; a scene without them plays exactly as before):
+  The scene has a timeline that starts when it starts playing (seconds, real time: the
+  master speed doesn't stretch it). "length_s" makes it loop: back to 0 every length_s.
+  A layer's "life" makes it come and go on that timeline: dark until start_s, then its
+  strength rises over fade_in_s, stays for hold_s (missing: for good), then falls over
+  fade_out_s. "after": k (another layer's place in "layers") counts start_s from the
+  moment layer k arrives: a Path layer reaching the end of its route
+  (effects_ext/path.py), any other layer being fully faded in. The envelope scales the
+  layer's opacity; a layer that is fully dark is not drawn at all (its motion keeps time).
+  "mod" may hold "_opacity": the layer's opacity moves like any setting (an LFO, or the
+  music: loudness, bass, beat, kick…).
 
 Blend modes (layer colour c over what is below, b; opacity o):
   normal    b + (c - b) * o          add       b + c * o
@@ -29,6 +43,7 @@ import bisect
 import colorsys
 import copy as _copy
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -93,13 +108,71 @@ def resolve_mod(fx: Effect, base: dict, mods: dict, clock: float, bpm: float, se
                 beats: float | None = None, audio: dict | None = None) -> dict:
     if not mods:
         return base
+    # the layer's own specials (_opacity) are not the effect's: left out of the count, so
+    # adding one never reseeds the other moving settings
+    own = [kv for kv in mods.items() if not kv[0].startswith("_")]
+    if not own:
+        return base
     P = dict(base)
-    for k, (name, spec) in enumerate(mods.items()):
+    for k, (name, spec) in enumerate(own):
         prm = next((p for p in fx.params if p.name == name), None)
         if prm and prm.kind in ("number", "int"):
             P[name] = modulation.apply(spec, base[name], prm.min, prm.max, clock, bpm, seed + k,
                                        prm.kind == "int", beats, audio)
     return P
+
+
+LIFE_KEYS = ("start_s", "fade_in_s", "hold_s", "fade_out_s", "after")
+LIFE_MAX_S = 24 * 3600.0                 # nothing on a timeline is longer than a day
+MAX_LAYERS = 40
+
+
+def _number(v, what: str, lo: float, hi: float) -> float:
+    """A finite number in lo..hi (a JSON number, not text or true/false), or ValueError
+    in plain words."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise ValueError(f"{what} must be a number (it is {v!r})")
+    f = float(v)
+    if not math.isfinite(f) or not lo <= f <= hi:
+        raise ValueError(f"{what} must be from {lo:g} to {hi:g} (it is {v!r})")
+    return f
+
+
+def check_life(life, where: str = "") -> None:
+    """A layer's "life": ValueError, in plain words, unless it is an object of numbers
+    (seconds, 0 up to a day; "hold_s" may be null: for good) and an optional "after"."""
+    if life is None:
+        return
+    if not isinstance(life, dict):
+        raise ValueError(f"{where}when it plays (life) must be an object")
+    for k in life:
+        if k not in LIFE_KEYS:
+            raise ValueError(f"{where}when it plays: {k!r} isn't a setting here; use {', '.join(LIFE_KEYS)}")
+    for k in ("start_s", "fade_in_s", "hold_s", "fade_out_s"):
+        if k in life and not (k == "hold_s" and life[k] is None):
+            _number(life[k], f"{where}when it plays: {k}", 0.0, LIFE_MAX_S)
+    a = life.get("after")
+    if a is not None and (isinstance(a, bool) or not isinstance(a, int) or a < 0):
+        raise ValueError(f"{where}when it plays: after must be another layer's number (it is {a!r})")
+
+
+def life_level(life: dict, since: float) -> float:
+    """How strong a layer with this life is, `since` seconds after its start: 0 before,
+    rising over fade_in_s, 1 while it holds (hold_s missing or null: for good), falling
+    over fade_out_s, then 0."""
+    if since < 0:
+        return 0.0
+    fi = float(life.get("fade_in_s") or 0.0)
+    if since < fi:
+        return since / fi
+    hold = life.get("hold_s")
+    if hold is None:
+        return 1.0
+    since -= fi + float(hold)
+    if since < 0:
+        return 1.0
+    fo = float(life.get("fade_out_s") or 0.0)
+    return 1.0 - since / fo if since < fo else 0.0
 
 
 @dataclass
@@ -110,9 +183,17 @@ class FxUnit:
     enabled: bool = True
 
     def __post_init__(self):
-        if self.type not in FX:
+        if not isinstance(self.type, str) or self.type not in FX:
             raise ValueError(f"unknown fx {self.type!r}; known: {', '.join(sorted(FX))}")
         self.fx = FX[self.type]
+        if self.params is None:
+            self.params = {}
+        if not isinstance(self.params, dict):
+            raise ValueError(f"{self.fx.label}: its settings (params) must be an object")
+        if self.mod is None:
+            self.mod = {}
+        if not isinstance(self.enabled, (bool, int)):
+            raise ValueError(f"{self.fx.label}: on (enabled) must be true or false")
         modulation.check(self.mod, f"{self.fx.label}: ")
         self.resolved = self.fx.resolve(self.params)
         self.state: dict = {}
@@ -132,18 +213,51 @@ class Layer:
     mod: dict = field(default_factory=dict)
     fx: list = field(default_factory=list)
     palette: str = ""
+    life: dict | None = None             # when it plays on the scene's timeline (see the top)
 
     def __post_init__(self):
-        if self.effect not in EFFECTS:
+        """Everything a frame will read is checked here, once, in plain words (ValueError):
+        a scene that would fail while the lights play is refused when it is read or saved,
+        instead of failing (and logging) 20 times a second. Out-of-range strength is
+        clamped; values already in range are kept exactly as given."""
+        if not isinstance(self.effect, str) or self.effect not in EFFECTS:
             raise ValueError(f"unknown effect {self.effect!r}; known: {', '.join(sorted(EFFECTS))}")
-        if self.blend not in BLENDS:
-            raise ValueError(f"unknown blend {self.blend!r}; known: {', '.join(BLENDS)}")
         self.gen: Effect = EFFECTS[self.effect]
-        modulation.check(self.mod, f"{self.gen.label}: ")
+        where = f"{self.gen.label}: "
+        if not isinstance(self.blend, str) or self.blend not in BLENDS:
+            raise ValueError(f"unknown blend {self.blend!r}; known: {', '.join(BLENDS)}")
+        if self.params is None:
+            self.params = {}
+        if not isinstance(self.params, dict):
+            raise ValueError(f"{where}its settings (params) must be an object")
+        o = self.opacity
+        if isinstance(o, bool) or not isinstance(o, (int, float)) or not math.isfinite(o):
+            raise ValueError(f"{where}How strong (opacity) must be a number from 0 to 1 (it is {o!r})")
+        if not 0 <= o <= 1:
+            self.opacity = min(1.0, max(0.0, float(o)))
+        tg = self.target
+        if tg is None:
+            self.target = tg = "all"
+        if not (isinstance(tg, str) or isinstance(tg, list) and all(isinstance(x, str) for x in tg)):
+            raise ValueError(f"{where}Where it plays (target) must be a part's name or a list of names (it is {tg!r})")
+        if not isinstance(self.enabled, (bool, int)):
+            raise ValueError(f"{where}On or off (enabled) must be true or false (it is {self.enabled!r})")
+        if self.mod is None:
+            self.mod = {}
+        modulation.check(self.mod, where)
+        if self.palette is None:
+            self.palette = ""
+        if not isinstance(self.palette, str):
+            raise ValueError(f"{where}the palette must be a palette's name (it is {self.palette!r})")
+        check_life(self.life, where)
+        fx = self.fx or []
+        if not isinstance(fx, list) or not all(isinstance(u, (dict, FxUnit)) for u in fx):
+            raise ValueError(f"{where}its extras (fx) must be a list of objects")
         self.resolved = self.gen.resolve(self.params)
         self.units = [u if isinstance(u, FxUnit) else FxUnit(**{k: v for k, v in u.items()
                                                                if k in ("type", "params", "mod", "enabled")})
-                      for u in (self.fx or [])]
+                      for u in fx]
+        self.op_mod = (self.mod or {}).get("_opacity")
         self.clock: float | None = None
         self.beats = 0.0                # beats elapsed on the tempo grid (integrated: tempo changes never jump)
         self.travel = 0.0
@@ -170,10 +284,12 @@ class Layer:
             d["fx"] = [u.to_dict() for u in self.units]
         if self.palette:
             d["palette"] = self.palette
+        if self.life is not None:
+            d["life"] = self.life
         return d
 
 
-LAYER_KEYS = ("effect", "params", "blend", "opacity", "target", "enabled", "mod", "fx", "palette")
+LAYER_KEYS = ("effect", "params", "blend", "opacity", "target", "enabled", "mod", "fx", "palette", "life")
 
 
 def _touches(idx: list[int], lo: int, hi: int) -> bool:
@@ -202,17 +318,91 @@ class Scene:
     tags: list[str] = field(default_factory=list)
     favorite: bool = False
     palettes: dict = field(default_factory=dict)     # user palettes (name -> hex list), set by the app
+    length_s: float | None = None    # the timeline loops every length_s seconds (None: it doesn't)
 
     def __post_init__(self):
         self._last_t: float | None = None
         self._cache: dict = {}
         self._layout = None             # the layout the caches and layer memory belong to
+        self._t0: float | None = None   # when the timeline started (the first frame's t)
+        self.from_start = False         # True: a live edit that starts the timeline again
+        if self.length_s is not None:
+            self.length_s = _number(self.length_s, "the scene's length (length_s)", 0.5, LIFE_MAX_S)
+        self._starts = self._timeline()
+        # anything on a timeline at all (else render skips the bookkeeping)
+        self._timed = any(L.life is not None or L.gen.arrival is not None for L in self.layers)
+
+    def _timeline(self) -> list[float]:
+        """Each layer's start on the timeline (seconds), with "after" worked out: ValueError
+        for a layer that waits for itself (directly or round a loop) or for one that isn't
+        there."""
+        n, out, busy = len(self.layers), {}, set()
+
+        def start(i: int) -> float:
+            if i in out:
+                return out[i]
+            L = self.layers[i]
+            life = L.life or {}
+            a = life.get("after")
+            s0 = float(life.get("start_s") or 0.0)
+            if a is not None:
+                if not 0 <= a < n or a == i:
+                    raise ValueError(f"layer {i + 1} ({L.gen.label}) waits for layer {a + 1}, which isn't another layer here")
+                if i in busy:
+                    raise ValueError(f"layer {i + 1} ({L.gen.label}) waits for a layer that waits for it")
+                busy.add(i)
+                s0 += start(a) + self.arrives(a, start(a))
+                busy.discard(i)
+            out[i] = s0
+            return s0
+        return [start(i) for i in range(n)]
+
+    def arrives(self, i: int, start: float = 0.0) -> float:
+        """Seconds from layer i's start until it arrives: a Path at the end of its route,
+        any other layer when it has faded in."""
+        L = self.layers[i]
+        if L.gen.arrival is not None:
+            try:
+                return max(0.0, float(L.gen.arrival(L.resolved)))
+            except (TypeError, ValueError, KeyError):
+                return 0.0
+        return float((L.life or {}).get("fade_in_s") or 0.0)
+
+    def timeline_t(self, t: float | None = None) -> float | None:
+        """Where the timeline is (seconds since it started, within length_s), at frame time t
+        (the last frame's when None); None before the first frame."""
+        if self._t0 is None:
+            return None
+        tau = max(0.0, (self._last_t if t is None else t) - self._t0)
+        return tau % self.length_s if self.length_s else tau
 
     @classmethod
     def from_dict(cls, d: dict, palettes: dict | None = None) -> "Scene":
-        layers = [Layer(**{k: v for k, v in L.items() if k in LAYER_KEYS}) for L in d.get("layers", [])]
-        return cls(layers, d.get("name", "untitled"), float(d.get("brightness", 1.0)),
-                   list(d.get("tags", [])), bool(d.get("favorite", False)), palettes or {})
+        """A scene from its JSON. ValueError, in plain words, for anything that would fail
+        while it plays (see Layer.__post_init__)."""
+        if not isinstance(d, dict):
+            raise ValueError("a scene must be an object")
+        ls = d.get("layers", [])
+        if not isinstance(ls, list) or not all(isinstance(L, dict) for L in ls):
+            raise ValueError("a scene's layers must be a list of objects")
+        if len(ls) > MAX_LAYERS:
+            raise ValueError(f"a scene can have at most {MAX_LAYERS} layers (this one has {len(ls)})")
+        layers = []
+        for k, L in enumerate(ls):
+            try:
+                layers.append(Layer(**{k: v for k, v in L.items() if k in LAYER_KEYS}))
+            except TypeError as e:              # no "effect" at all
+                raise ValueError(f"layer {k + 1} needs an effect") from e
+        br = d.get("brightness", 1.0)
+        if isinstance(br, bool) or not isinstance(br, (int, float)) or not math.isfinite(br):
+            raise ValueError(f"the scene's brightness must be a number from 0 to 1 (it is {br!r})")
+        br = min(1.0, max(0.0, float(br)))
+        tags = d.get("tags", [])
+        if not isinstance(tags, list):
+            raise ValueError("a scene's tags must be a list")
+        length = d.get("length_s")
+        return cls(layers, str(d.get("name", "untitled")), br, list(tags), bool(d.get("favorite", False)),
+                   palettes or {}, length)
 
     @classmethod
     def load(cls, path: str | Path, palettes: dict | None = None) -> "Scene":
@@ -225,6 +415,8 @@ class Scene:
 
     def to_dict(self) -> dict:
         d = {"name": self.name, "brightness": self.brightness, "layers": [L.to_dict() for L in self.layers]}
+        if self.length_s is not None:
+            d["length_s"] = self.length_s
         if self.tags:
             d["tags"] = self.tags
         if self.favorite:
@@ -238,9 +430,13 @@ class Scene:
         would be stepped twice per frame with two parameter sets)."""
         if not old:
             return
+        if getattr(old, "layers", None) is None:
+            return                      # not a scene (a show cue on part of the house)
         dup = _copy.deepcopy if copy else (lambda v: v)
         self._last_t = old._last_t
         self._layout = old._layout
+        if not self.from_start:
+            self._t0 = old._t0          # an edit keeps the timeline where it is
         for a, b in zip(self.layers, old.layers):
             if a.effect == b.effect and b.clock is not None:
                 a.clock, a.travel, a.state, a.beats = b.clock, b.travel, dup(b.state), b.beats
@@ -276,6 +472,13 @@ class Scene:
         master_pal = self._palette(m.get("palette", ""))
         dt = 0.0 if self._last_t is None else min(0.5, max(0.0, t - self._last_t))
         self._last_t = t
+        if self._t0 is None:
+            self._t0 = t
+        timed = self._timed
+        if timed:
+            tau = t - self._t0
+            if self.length_s:
+                tau %= self.length_s
         n = layout.n
         out = [BLACK] * n
         px = layout.pixels
@@ -298,9 +501,6 @@ class Scene:
             idx = layout.layer_indices(L.target) if hasattr(layout, "layer_indices") else layout.indices(L.target)
             if not idx:
                 continue
-            for r in followers:
-                if r.mac not in reached and _touches(idx, r.pixels[0].i, r.pixels[-1].i):
-                    reached.add(r.mac)
             ldt = dt * ms
             if L.clock is None:               # first frame: start "as if running since t=0"
                 L.clock = t * ms
@@ -320,6 +520,22 @@ class Scene:
                         L.beats += err * min(1.0, 4.0 * dt) * pr
                 else:
                     L.beats += ldt * bpm / 60.0
+            env = 1.0
+            if timed:
+                since = tau - self._starts[li]
+                if L.life is not None:
+                    env = life_level(L.life, since)
+                    if env <= 0.0:
+                        # not on yet, or gone: not drawn, but its motion keeps time (the
+                        # distance travelled too), so it comes in where it would be
+                        if "speed" in L.resolved and ldt:
+                            sp = (resolve_mod(L.gen, L.resolved, L.mod, L.clock, bpm, li * 7, L.beats, audio)
+                                  if "speed" in L.mod else L.resolved)["speed"]
+                            L.travel += float(sp) * ldt
+                        continue
+            for r in followers:
+                if r.mac not in reached and _touches(idx, r.pixels[0].i, r.pixels[-1].i):
+                    reached.add(r.mac)
             P = L.resolved
             pal = master_pal or self._palette(L.palette)
             if pal and L.blend == "mask" and li:
@@ -333,6 +549,10 @@ class Scene:
                 if P is L.resolved:
                     P = dict(P)
                 P["_travel"] = L.travel
+            if timed and L.gen.arrival is not None:   # a Path: where it is on its trip
+                if P is L.resolved:
+                    P = dict(P)
+                P["_since"] = since
             fn, clock = L.gen.fn, L.clock
             if L.gen.frame:
                 frame = fn(clock, Ctx(layout, idx, clock, ldt, bpm, ctx_cache, audio, L.beats), P, L.state)
@@ -353,6 +573,10 @@ class Scene:
                         UP = resolve_mod(U.fx, UP, U.mod, clock, bpm, li * 7 + ui * 3 + 101, L.beats, audio)
                         frame = U.fx.fn(frame, ctx, UP, U.state)
             mode, o = (L.blend if li else "normal"), L.opacity
+            if L.op_mod is not None:
+                o = modulation.apply(L.op_mod, float(o), 0.0, 1.0, clock, bpm, li * 7 + 97, False, L.beats, audio)
+            if env < 1.0:
+                o = o * env
             if mode == "normal" and L.gen.normal_blend is not None:
                 mode = L.gen.normal_blend(P)
             if mode == "normal" and o == 1.0:

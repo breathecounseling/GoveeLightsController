@@ -14,6 +14,9 @@ Spec stored with a layer: "mod": {"<param>": {"shape": "sine", "rate": 0.2,
          and mid bands, high the brilliance and air bands. idle: true keeps time with the
          master tempo when no music plays (the new sources follow a made-up song on it);
          otherwise the slider value stays as it is without music.
+
+A layer's "mod" may also hold "_opacity": the layer's How strong (opacity, 0..1) moves the
+same way (scene.Layer), e.g. a layer that pulses with the beat or breathes in and out.
 """
 from __future__ import annotations
 
@@ -28,20 +31,53 @@ SOURCES = ["lfo", "level", "bass", "beat", *FEATURE_SOURCES]
 MUSIC = set(SOURCES) - {"lfo"}
 
 
+SPECIALS = ("_opacity",)      # moving settings that aren't an effect's own: the layer's "How strong"
+NUMBERS = ("rate", "depth", "phase", "beats", "decay")
+FLAGS = ("sync", "idle", "enabled")
+
+
+def _num_ok(v) -> bool:
+    if isinstance(v, bool):
+        return False
+    try:
+        return math.isfinite(float(v))
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 def check(mods, where: str = "") -> None:
-    """A layer's (or extra's) "mod" specs: ValueError, in plain words, for a source this
-    version doesn't know (older saved scenes only use the original four)."""
+    """A layer's (or extra's) "mod" specs: ValueError, in plain words, for anything that
+    would fail while the lights play: a source this version doesn't know (older saved
+    scenes only use the original four), a shape that isn't one, a number that isn't a
+    number, a switch that isn't on or off. Checked once when a scene is read (and so when
+    it is saved), never per frame."""
     if not mods:
         return
     if not isinstance(mods, dict):
         raise ValueError(f"{where}moving settings must be an object")
     for name, spec in mods.items():
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"{where}a moving setting has no name")
+        if name.startswith("_") and name not in SPECIALS:
+            raise ValueError(f"{where}{name!r} isn't a setting that can move; use one of the effect's "
+                             f"settings or {', '.join(SPECIALS)}")
+        label = "How strong" if name == "_opacity" else repr(name)
         if not isinstance(spec, dict):
-            raise ValueError(f"{where}the moving setting for {name!r} must be an object")
+            raise ValueError(f"{where}the moving setting for {label} must be an object")
         src = spec.get("source", "lfo")
         if src not in SOURCES:
-            raise ValueError(f"{where}{name!r} follows {src!r}, which isn't something it can follow; "
+            raise ValueError(f"{where}{label} follows {src!r}, which isn't something it can follow; "
                              f"use one of: {', '.join(SOURCES)}")
+        shape = spec.get("shape", "sine")
+        if shape not in SHAPES:
+            raise ValueError(f"{where}{label} moves in a {shape!r} shape, which isn't one; "
+                             f"use one of: {', '.join(SHAPES)}")
+        for k in NUMBERS:
+            if k in spec and not _num_ok(spec[k]):
+                raise ValueError(f"{where}{label}: {k} must be a number (it is {spec[k]!r})")
+        for k in FLAGS:
+            if k in spec and not isinstance(spec[k], (bool, int)):
+                raise ValueError(f"{where}{label}: {k} must be true or false (it is {spec[k]!r})")
 
 
 def wave(shape: str, ph: float, seed: int = 0) -> float:

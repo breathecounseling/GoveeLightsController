@@ -23,6 +23,7 @@ BLURBS: dict[str, str] = {
     "solid": "One steady colour: warm white, gold, anything.",
     "chase": "Evenly spaced dots marching along the lights.",
     "comet": "Bright heads racing along with fading tails.",
+    "path": "A light runs through the parts you pick, in order.",
     "wipe": "Colours paint themselves along, one over another.",
     "wave": "Soft bands of light and dark rolling along.",
     "candy_cane": "Red and white stripes sliding slowly along.",

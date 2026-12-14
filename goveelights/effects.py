@@ -32,7 +32,7 @@ from . import bignum
 @dataclass
 class Param:
     name: str
-    kind: str                 # color | colors | number | int | bool | choice | text
+    kind: str                 # color | colors | number | int | bool | choice | text | route
     default: Any
     label: str = ""
     min: float | None = None
@@ -122,6 +122,10 @@ class Effect:
     # the blend a layer left on "normal" really uses, from its params (None: normal). For
     # effects that only make sense added or multiplied over the layers below (house_hit).
     normal_blend: Callable[[dict], str] | None = None
+    # seconds from the layer's start until it "arrives" (a Path reaching the end of its
+    # route), from its resolved params; another layer can start then (scene.Layer life
+    # "after"). None: the layer arrives when it has faded in.
+    arrival: Callable[[dict], float] | None = None
 
     def resolve(self, params: dict | None) -> dict:
         """Merge with defaults, coerce types, convert colours to floats."""
@@ -146,6 +150,9 @@ class Effect:
                     v = prm.default
                 elif prm.kind == "text":          # free text: always a plain, bounded string
                     v = ("" if v is None else str(v))[:200]
+                elif prm.kind == "route":         # parts of the house in order (names), bounded
+                    v = [str(x)[:80] for x in (v if isinstance(v, (list, tuple)) else [])
+                         if isinstance(x, str) and x][:ROUTE_MAX]
                 if isinstance(prm, Tone):
                     v = prm.exactly(v)
             except (TypeError, ValueError, AttributeError):   # AttributeError: a colour sent as null or numbers
@@ -164,6 +171,7 @@ class Effect:
 
 
 EFFECTS: dict[str, Effect] = {}
+ROUTE_MAX = 24                 # parts in a "route" param (effects_ext/path.py)
 
 
 def effect(name: str, label: str, params: list[Param], description: str = "", group: str = ""):
