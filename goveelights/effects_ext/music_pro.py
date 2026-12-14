@@ -359,8 +359,9 @@ def listen(a: dict, what: str, decay: float = 0.2) -> tuple[float, str | None]:
         return a["vocal"], None
     if what == "Strings & pads":
         return a["harmonic"], None
-    if what == "Hi-hats":
-        return min(1.0, max(0.5 * (b[6] + b[7]), env(a["hat_age"], decay * 0.5) * a["hat"])), "hat"
+    if what == "Hi-hats":                     # the treble counts as far as it is drums (a pad's shimmer isn't a hat)
+        hiss = 0.5 * (b[6] + b[7]) * min(1.0, 0.4 + a["percussive"])
+        return min(1.0, max(hiss, env(a["hat_age"], decay * 0.5) * a["hat"])), "hat"
     if what == "Snare":
         return min(1.0, max(0.6 * b[5], env(a["snare_age"], decay * 0.7) * a["snare"])), "snare"
     if what == "Brightness":
@@ -405,7 +406,7 @@ class _Part:
         elif mv == "pulse":
             if hit is not None:
                 e = env(a[hit + "_age"], cfg.get("decay", 0.22)) * min(1.0, a[hit])
-                v = max(e, 0.35 * lvl)
+                v = max(e, 0.2 * lvl)                # between hits a low glow with the level: the hits punch
             else:
                 sm = st.get(part + ":g", lvl)
                 sm += (lvl - sm) * _ease(dt, 0.03 if lvl > sm else 0.15)

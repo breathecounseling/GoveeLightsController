@@ -753,7 +753,7 @@ async function analyseSong(x, sr, opt){
 
   // --- sections (Foote novelty on 0.5 s blocks), drops, key
   const sections = sectionsOf(nf, bandV, chroma, energy);
-  const drops = [];
+  const drops = bassDrops(nf, bandsDb, hits.kick);
   const bassAt = (a, b) => { let s = 0, c = 0; for (let i = Math.max(0, a); i < Math.min(nf, b); i++){ s += 0.5 * (bandV[i * 8] + bandV[i * 8 + 1]); c++ } return c ? s / c : 0 };
   const enAt = (a, b) => { let s = 0, c = 0; for (let i = Math.max(0, a); i < Math.min(nf, b); i++){ s += energy[i]; c++ } return c ? s / c : 0 };
   for (let j = 1; j < sections.length; j++){
@@ -764,9 +764,13 @@ async function analyseSong(x, sr, opt){
       let at = sections[j].start, bk = 0;
       for (const [t, s] of hits.kick) if (Math.abs(t - sections[j].start) <= 1.0 && s > bk * 1.2 + 0.05 && (bk === 0 || t < at + 0.6)){ if (bk === 0 || s > bk){ bk = s; at = t } }
       if (!bk && downbeats.length){ const nd = downbeats.reduce((a, b) => Math.abs(b - at) < Math.abs(a - at) ? b : a); if (Math.abs(nd - at) < 1) at = nd }
-      drops.push(r3(at));
+      if (!drops.some(d => Math.abs(d - at) < 2)) drops.push(r3(at));
     }
   }
+  drops.sort((a, b) => a - b);
+  for (const d of drops) if (!sections.some(s => Math.abs(s.start - d) < 2)) sections.push({start: d, energy: 0});   // a drop starts a section
+  sections.sort((a, b) => a.start - b.start);
+  sections.forEach((s, j) => { s.energy = mean(energy, Math.round(s.start * FPS), j + 1 < sections.length ? Math.round(sections[j + 1].start * FPS) : nf) });
   const tot = new Float64Array(12);
   for (let i = 0; i < nf; i++){ const w = harmonic[i]; for (let k = 0; k < 12; k++) tot[k] += chroma[i * 12 + k] * w }
   const k = keyOf(tot);
@@ -777,6 +781,30 @@ async function analyseSong(x, sr, opt){
           beats: beats.map(r3), downbeats: downbeats.map(r3), bpm: bpm ? Math.round(bpm * 10) / 10 : null, hits,
           sections: sections.map(s => ({start: r3(s.start), energy: r3(s.energy)})), drops,
           key: k && k.r > 0.4 ? k.key : null};
+}
+/* Drops the way the Listener finds them live: the bass (20-150 Hz, smoothed over 0.3 s) at
+   least 12 dB under its recent best for 2 s or more, then a kick that brings it back to
+   within 6 dB of that best. bandsDb: 8 band levels (dB) per frame; kicks: [[t, strength]...].
+   Works anywhere in the song, also near its ends, where the section novelty can't look. */
+function bassDrops(nf, bandsDb, kicks){
+  const out = [], a = 1 - Math.exp(-1 / FPS / 0.4), raw = new Float64Array(nf);
+  for (let i = 0; i < nf; i++) raw[i] = Math.pow(10, bandsDb[i * 8] / 10) + Math.pow(10, bandsDb[i * 8 + 1] / 10);
+  let pw = raw[0], ref = -120, lowSince = null, lowEnd = -1e9, last = -1e9, kj = 0;
+  for (let i = 0; i < nf; i++){
+    const t = i / FPS;
+    pw += (raw[i] - pw) * a;                     // the power, smoothed (a level in dB would follow the gaps between kicks)
+    const bs = dB(pw);
+    ref = Math.max(bs, ref - 0.2 / FPS);
+    if (ref > SILENT_DB + 10 && bs < ref - 12){ if (lowSince == null) lowSince = t; lowEnd = t }
+    else if (lowSince != null && t - lowEnd > 0.5 && lowEnd - lowSince < 2) lowSince = null;
+    if (lowSince != null && t - lowEnd >= 10) lowSince = null;
+    while (kj < kicks.length && kicks[kj][0] < t - 0.5 / FPS) kj++;
+    if (kj < kicks.length && kicks[kj][0] <= t + 0.5 / FPS && lowSince != null && lowEnd - lowSince >= 2 && t - last > 16){
+      let back = 0; for (let j = i; j < Math.min(nf, i + 4); j++) back = Math.max(back, raw[j]);
+      if (dB(back) > ref - 6){ out.push(r3(kicks[kj][0])); last = t; lowSince = null }
+    }
+  }
+  return out;
 }
 /* An onset is centred in the analysis window when its frame's flux peaks: the hit itself is
    a little earlier (measured on synthetic kicks, hats and clicks). */

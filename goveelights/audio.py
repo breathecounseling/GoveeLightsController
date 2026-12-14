@@ -162,12 +162,37 @@ class _Source:
         # the newer fields: None until the phone sends them (then derived from level / bass)
         self.bands: tuple | None = None
         self.hits: dict = {}                  # "kick" -> (time of the hit, strength)
+        self.recent: dict = {}                # "kick" / "snare" -> the last few hit times (for the flywheel)
         self.lv: dict = {}                    # "vocal", "harmonic", ... -> 0..1
         self.chroma: tuple | None = None
         self.key: int | None = None
         self.section: int | None = None
         self.section_t: float | None = None
         self.drop_t: float | None = None
+
+
+FLYWHEEL = ("kick", "snare")           # hits that keep to the beat grid (see _flywheel)
+FLY_TOL = 0.07                         # s: a hit this close to a grid beat was on it
+FLY_KEEP = 8
+
+
+def _flywheel(recent: list | None, beat: float, per: float) -> float | None:
+    """The beat `beat` (a time on the locked beat grid) when the drum is due on it: it was
+    heard on the beat before and the one before that (a kick on every beat), or two and
+    four beats before (a kick on 1 and 3, a snare on 2 and 4). A heard hit only reaches us
+    about a tenth of a second after it sounds (half the analysis window, the update rate and
+    the network), so the lights would flash late; the grid, rendered ahead like the beat
+    itself, puts the flash on the beat. A drum that stops is only "due" once more."""
+    if not recent:
+        return None
+
+    def heard(t):
+        return any(abs(k - t) <= FLY_TOL for k in recent)
+    if heard(beat - per):
+        return beat if heard(beat - 2 * per) else None
+    if heard(beat - 2 * per) and heard(beat - 4 * per) and not heard(beat - 3 * per):
+        return beat                             # every other beat (an every-beat kick that stopped is not this)
+    return None
 
 
 def _derived_bands(level: float, bass: float) -> tuple:
@@ -187,7 +212,10 @@ SONG_MAX_S = 3600.0
 SONG_MAX_COUNT = 300                 # songs kept in user_songs/
 SONG_HOLD = 2.0                      # s after the browser's last word that a song stops driving the lights
 SONG_JUMP = 0.25                     # a position error bigger than this is a seek: jump to it
-SONG_SLEW = 0.02                     # smaller errors are taken up by running up to 2 % fast or slow
+SONG_SLEW = 0.1                      # smaller errors are taken up by running up to 10 % fast or slow
+                                     # (a 40 ms start-up lag of the audio in 0.4 s: not seen, nor a jump)
+SONG_SETTLE = 1.0                    # s after a start or a seek while errors over SONG_SETTLE_ERR are
+SONG_SETTLE_ERR = 0.015              # taken at once: the player's clock is unsure while it starts up
 FRAME_KEYS = ("bands", "vocal", "harmonic", "percussive", "bright", "energy", "chroma")
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 
@@ -369,6 +397,15 @@ class SongMap:
         return out
 
 
+# what effects see while a song is paused: music is "there" (presence 1) but silent, so the
+# looks hold a quiet glow instead of dancing to the made-up song on the tempo
+HUSH = {"level": 0.0, "bass": 0.0, "beat_age": NO_BEAT, "phase": None, "bpm": None, "presence": 1.0,
+        "bands": (0.0,) * 8, "kick_age": NO_BEAT, "kick": 0.0, "snare_age": NO_BEAT, "snare": 0.0,
+        "hat_age": NO_BEAT, "hat": 0.0, "vocal": 0.0, "harmonic": 0.0, "percussive": 0.0, "bright": 0.0,
+        "energy": 0.0, "chroma": ZERO12, "key": None, "section_age": NO_BEAT, "drop_age": NO_BEAT,
+        "drop_next": NO_BEAT, "source": "song"}
+
+
 def _slug(name: str) -> str:
     s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return (s[:40].strip("-") or "song")
@@ -487,6 +524,7 @@ class _SongClock:
         self.ref_t = 0.0
         self.pending = 0.0                    # ... plus an error still being slewed away
         self.last = 0.0                       # when the browser last said where it is
+        self.since = 0.0                      # when it last started or jumped (a seek)
 
     def pos(self, now: float) -> float:
         if not self.playing:
@@ -627,7 +665,12 @@ class AudioState:
             s.bands = x["bands"]
         for h in HITS:
             if x.get(h, 0.0) > 0.0:
-                s.hits[h] = (at - x[h + "_ago"], x[h])
+                t = at - x[h + "_ago"]
+                s.hits[h] = (t, x[h])
+                if h in FLYWHEEL:
+                    r = s.recent.setdefault(h, [])
+                    r.append(t)
+                    del r[:-FLY_KEEP]
         for k in LEVELS:
             if k in x:
                 s.lv[k] = x[k]
@@ -648,7 +691,10 @@ class AudioState:
         """The browser playing a song map's song says where it is: pos (s) at the moment it
         sent this (lag: the network delay, s), playing, rate (playback speed). Small errors
         against our own running of the song's clock are slewed away (at most SONG_SLEW
-        faster or slower), bigger ones (a seek) and pauses are taken at once."""
+        faster or slower), bigger ones (a seek) and pauses are taken at once. For SONG_SETTLE
+        after a start or a seek, an error over SONG_SETTLE_ERR is taken at once too: a
+        browser's audio clock reads a few tens of ms off while the player starts up (Chrome
+        right after a seek), and the next update says where it really is."""
         pos = _num(pos, "pos", -5.0, SONG_MAX_S + 60.0)
         rate = _num(rate, "rate", 0.25, 4.0)
         if not isinstance(playing, bool):
@@ -659,13 +705,19 @@ class AudioState:
             if c is None or c.song is not song and c.song.id != song.id:
                 c = self.song = _SongClock(song)
             pos += lag * rate if playing else 0.0
-            if playing and c.playing and rate == c.rate and now - c.last < SONG_HOLD:
+            going = playing and c.playing and rate == c.rate and now - c.last < SONG_HOLD
+            if going:
                 err = pos - c.pos(now)
-                if abs(err) <= SONG_JUMP:            # drift: slew, don't jump
-                    c.ref_pos, c.ref_t, c.pending = c.pos(now), now, err
+                if abs(err) <= SONG_JUMP:
                     c.last = now
+                    if now - c.since < SONG_SETTLE and abs(err) > SONG_SETTLE_ERR:
+                        c.ref_pos, c.ref_t, c.pending = pos, now, 0.0     # still starting up: take it
+                    else:                                                  # drift: slew, don't jump
+                        c.ref_pos, c.ref_t, c.pending = c.pos(now), now, err
                     return
             c.ref_pos, c.ref_t, c.pending = pos, now, 0.0
+            if playing:
+                c.since = now                   # a start or a seek
             c.playing, c.rate, c.last = playing, rate, now
 
     def song_stop(self):
@@ -683,9 +735,13 @@ class AudioState:
                     "duration": c.song.duration, "driving": c.playing}
 
     def _song_now(self, now: float) -> dict | None:
+        """The song map's music at the lights' position, HUSH while the song is paused (the
+        house holds still for it), None when no song is driving."""
         c = self.song
-        if c is None or not c.playing or not -5 < now - c.last <= SONG_HOLD:
+        if c is None or not -5 < now - c.last <= SONG_HOLD:
             return None
+        if not c.playing:
+            return dict(HUSH, bpm=c.song.bpm)
         pos = c.pos(now) + self.offsets["song"]
         if pos > c.song.duration + 0.5:
             return None                         # the song has ended
@@ -744,11 +800,11 @@ class AudioState:
         now = self.clock() if now is None else now
         with self.lock:
             sg = self._song_now(now)
-            if sg is not None:
-                return sg
+            if sg is not None and self.song.playing:
+                return sg                       # a playing song wins over the listening phones
             k = self._live(now)
             if k is None:
-                return None
+                return sg                       # a paused song holds the house still (else None)
             s = self.sources[k]
             age = now - s.last
             presence = 1.0 if age <= HOLD else max(0.0, 1.0 - (age - HOLD) / FADE)
@@ -769,9 +825,15 @@ class AudioState:
             bands = s.bands if s.bands is not None else _derived_bands(s.level, s.bass)
             out["bands"] = tuple(v * p for v in bands)
             if s.hits or s.bands is not None:
+                grid = ahead - beat_age if phase is not None else None    # the beat the grid is on
                 for h in HITS:
                     hit = s.hits.get(h)
-                    out[h + "_age"] = _age(ahead, hit[0] if hit else None)
+                    t = hit[0] if hit else None
+                    if grid is not None and h in FLYWHEEL:
+                        b = _flywheel(s.recent.get(h), grid, 60.0 / s.bpm)
+                        if b is not None and (t is None or t < b + FLY_TOL):
+                            t = b                       # due now on the grid: don't wait to hear it
+                    out[h + "_age"] = _age(ahead, t)
                     out[h] = hit[1] * p if hit else 0.0
             else:                                   # an older phone: its beats are the kicks
                 out["kick_age"], out["kick"] = beat_age, s.bass * p

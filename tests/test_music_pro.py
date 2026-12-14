@@ -155,6 +155,39 @@ class Updates(unittest.TestCase):
         self.assertAlmostEqual(a["vocal"], 0.35)
         self.assertAlmostEqual(a["bands"][0], 0.45)
 
+    def test_kicks_on_the_grid_flash_on_the_beat_not_when_heard(self):
+        """A kick reaches the lights ~0.1 s after it sounds; once kicks keep to the locked beat
+        grid, the next one is shown on the grid's beat (rendered ahead like the beat), and a
+        kick that stops is shown only once more."""
+        s = A.AudioState()
+        s.offsets["mic"] = 0.0
+        base = {"level": 0.6, "bass": 0.7, "bpm": 120.0, "bands": [0.8] * 8, "source": "mic"}
+        for k in range(6):                                   # kicks at 0, 0.5 ... 2.5, each heard 100 ms late
+            t = k * 0.5 + 0.1
+            s.update({**base, "phase": 0.2, "kick": 0.9, "kick_ago": 100}, now=t)
+        a = s.snapshot(3.02)                                 # just after the grid's beat at 3.0: not heard yet
+        self.assertAlmostEqual(a["kick_age"], 0.02, places=3)
+        self.assertAlmostEqual(a["kick"], 0.9)
+        s.update({**base, "phase": 0.2, "kick": 0.9, "kick_ago": 100}, now=3.1)    # heard: the same kick
+        self.assertAlmostEqual(s.snapshot(3.12)["kick_age"], 0.12, places=3)
+        s.update({**base, "phase": 0.6}, now=3.3)            # the drums stop: 3.5 is still due ...
+        self.assertAlmostEqual(s.snapshot(3.52)["kick_age"], 0.02, places=3)
+        s.update({**base, "phase": 0.2}, now=4.1)
+        self.assertAlmostEqual(s.snapshot(4.02)["kick_age"], 1.02, places=3)   # ... 4.0 is not (the last heard: 3.0)
+        # a kick on 1 and 3 (every other beat) is due two beats on
+        s = A.AudioState()
+        s.offsets["mic"] = 0.0
+        for k in range(4):
+            s.update({**base, "phase": 0.2, "kick": 0.9, "kick_ago": 100}, now=k * 1.0 + 0.1)
+        self.assertAlmostEqual(s.snapshot(4.02)["kick_age"], 0.02, places=3)
+        self.assertAlmostEqual(s.snapshot(3.52)["kick_age"], 0.52, places=3)   # not on the beat between
+        # without a tempo, hits are shown when heard
+        s = A.AudioState()
+        s.offsets["mic"] = 0.0
+        for k in range(4):
+            s.update({"level": 0.6, "bass": 0.7, "bands": [0.8] * 8, "kick": 0.9, "kick_ago": 100}, now=k * 0.5 + 0.1)
+        self.assertAlmostEqual(s.snapshot(2.02)["kick_age"], 0.52, places=3)   # the 2.0 kick only once heard
+
     def test_offsets_per_source(self):
         s = A.AudioState(clock=lambda: 10.0)
         s.offsets.update(mic=0.0, pc=0.2, song=0.0)
@@ -310,12 +343,25 @@ class SongClock(unittest.TestCase):
         s = self.s
         s.song_play(self.sm, 1.0, True, now=100.0)
         self.assertAlmostEqual(self.pos(100.5), 1.5)
-        # the browser says 1.6 at 100.5: 0.1 s ahead of our clock, taken up at 2 % at most
-        s.song_play(self.sm, 1.6, True, now=100.5)
-        self.assertAlmostEqual(self.pos(100.5), 1.5)              # not a jump
-        self.assertAlmostEqual(self.pos(101.5), 2.5 + 0.02, places=6)
-        self.assertAlmostEqual(self.pos(106.0), 7.1, places=6)     # all of it taken up after 5 s
-        self.assertAlmostEqual(s.snapshot(101.5)["energy"], 2.52 * 50 / 500, places=3)
+        s.song_play(self.sm, 2.0, True, now=101.0)
+        # the browser says 2.6 at 101.5: 0.1 s ahead of our clock, taken up at 10 % at most
+        s.song_play(self.sm, 2.6, True, now=101.5)
+        self.assertAlmostEqual(self.pos(101.5), 2.5)              # not a jump
+        self.assertAlmostEqual(self.pos(101.75), 2.75 + 0.025, places=6)
+        self.assertAlmostEqual(self.pos(102.5), 3.6, places=6)     # all of it taken up after 1 s
+        self.assertAlmostEqual(self.pos(107.0), 8.1, places=6)
+        self.assertAlmostEqual(s.snapshot(101.75)["energy"], 2.775 * 50 / 500, places=3)
+
+    def test_settles_quickly_after_a_start(self):
+        s = self.s
+        s.song_play(self.sm, 19.0, True, now=100.0)               # a seek: the browser's clock reads 19.0 ...
+        s.song_play(self.sm, 19.18, True, now=100.25)              # ... but stood still for 70 ms: taken at once
+        self.assertAlmostEqual(self.pos(100.25), 19.18)
+        s.song_play(self.sm, 19.42, True, now=100.5)               # within 15 ms: slewed as usual
+        self.assertAlmostEqual(self.pos(100.5), 19.43)
+        s.song_play(self.sm, 20.4, True, now=101.5)                # settled: 20 ms is slewed now
+        self.assertAlmostEqual(self.pos(101.5), 20.42, places=6)
+        self.assertAlmostEqual(self.pos(101.9), 20.42 + 0.4 - 0.02, places=6)
 
     def test_jumps_on_a_seek_and_holds_on_pause(self):
         s = self.s
@@ -324,9 +370,16 @@ class SongClock(unittest.TestCase):
         self.assertAlmostEqual(self.pos(100.25), 5.0)
         s.song_play(self.sm, 5.5, False, now=100.75)               # paused
         self.assertAlmostEqual(self.pos(103.0), 5.5)
-        self.assertIsNone(s.snapshot(100.8))                       # a paused song doesn't drive the lights
-        s.song_play(self.sm, 5.5, True, rate=2.0, now=101.0)
-        self.assertAlmostEqual(self.pos(101.5), 6.5)
+        a = s.snapshot(100.8)                                      # a paused song holds the house still
+        self.assertEqual((a["presence"], a["level"], a["kick"], a["vocal"], a["source"]), (1.0, 0.0, 0.0, 0.0, "song"))
+        self.assertEqual(a["kick_age"], A.NO_BEAT)
+        self.assertEqual(set(a), set(A.HUSH))
+        self.assertIsNone(s.snapshot(102.8))                       # and lets go 2 s after the browser's last word
+        s.song_play(self.sm, 5.5, False, now=103.0)                 # the paused page keeps saying so (once a second)
+        s.update({"level": 0.3, "bass": 0.2}, now=103.1, client="phone")
+        self.assertEqual(s.snapshot(103.2)["source"], "mic")       # a listening phone wins over a paused song
+        s.song_play(self.sm, 5.5, True, rate=2.0, now=103.5)
+        self.assertAlmostEqual(self.pos(104.0), 6.5)
 
     def test_song_wins_over_the_microphone_then_hands_back(self):
         s = self.s
