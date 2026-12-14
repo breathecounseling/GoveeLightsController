@@ -1,6 +1,8 @@
 """Creator app server: python -m goveelights (or start.bat)."""
 from __future__ import annotations
 
+import gzip
+import hashlib
 import hmac
 import json
 import logging
@@ -55,6 +57,48 @@ STATIC = {
     "/favicon.ico": ("icons/icon-192.png", "image/png", 604800),        # browsers ask without a link
 }
 REMOTE_GUIDE = Path(__file__).resolve().parent.parent / "REMOTE.md"
+
+# The app's pages and its larger, unchanging-between-visits replies (the effect list, the
+# layout, presets, preview tiles) go out gzipped and with an ETag, marked "private,
+# no-cache": the phone keeps a copy but asks every time, and the answer is a tiny "not
+# modified" when nothing changed. So a repeat open is a few kB instead of most of a MB, and
+# the page is never stale (an app.html edit changes its ETag: mtime and size).
+STREAM_FPS = 20.0                        # the phone's live preview: at most this many frames a second
+REVALIDATE = "private, no-cache"
+GZIP_MIN = 1024                         # smaller replies aren't worth compressing
+_TEXT = ("text/", "application/json", "application/manifest+json", "image/svg+xml")
+_PAGES: dict = {}                        # path -> ((mtime_ns, size), (body, gzipped, etag))
+
+
+_HEX: dict = {}                          # one hex string per engine frame, shared by every open stream
+
+
+def _frame_hex(ctl_engine) -> str:
+    """The engine's preview colours as hex, worked out once per frame however many phones watch."""
+    e = ctl_engine
+    seq = getattr(e, "frame_seq", None)
+    hit = _HEX.get("v")
+    if hit is not None and seq is not None and hit[0] is e and hit[1] == seq:
+        return hit[2]
+    h = "".join(f"{int(c[0] * 255 + .5):02x}{int(c[1] * 255 + .5):02x}{int(c[2] * 255 + .5):02x}"
+                for c in getattr(e, "preview_colors", None) or e.last_colors)
+    if seq is not None:
+        _HEX["v"] = (e, seq, h)
+    return h
+
+
+def _page(p: Path):
+    """(body, gzipped body, ETag) for a file of the app, re-read only when it changes."""
+    st = p.stat()
+    stamp = (st.st_mtime_ns, st.st_size)
+    hit = _PAGES.get(p)
+    if hit is not None and hit[0] == stamp:
+        return hit[1]
+    body = p.read_bytes()
+    tag = hashlib.sha1(f"{p.name}:{st.st_mtime_ns}:{st.st_size}".encode()).hexdigest()[:20]
+    val = (body, gzip.compress(body, 9, mtime=0), f'W/"{tag}"')     # once per change: squeeze it
+    _PAGES[p] = (stamp, val)
+    return val
 
 
 def _check_hm(v, what: str):
@@ -294,11 +338,52 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", CSP)
 
-        def _send(self, code, body: bytes, ctype="application/json", headers=None, cache="no-store"):
+        def _gzip_ok(self) -> bool:
+            for part in (self.headers.get("Accept-Encoding") or "").lower().split(","):
+                name, *prm = part.split(";")
+                if name.strip() != "gzip":
+                    continue
+                for x in prm:
+                    k, _, v = x.strip().partition("=")
+                    if k == "q":
+                        try:
+                            return float(v) > 0
+                        except ValueError:
+                            return False
+                return True
+            return False
+
+        def _send(self, code, body: bytes, ctype="application/json", headers=None, cache="no-store",
+                  etag: str | None = None, gz: bytes | None = None):
+            """etag: answer If-None-Match with 304 (use with cache=REVALIDATE). gz: the body
+            already gzipped. Text over GZIP_MIN goes gzipped to a browser that takes it."""
+            text = ctype.startswith(_TEXT) or "javascript" in ctype
+            if etag and code == 200:
+                inm = self.headers.get("If-None-Match") or ""
+                if inm.strip() == "*" or etag in [t.strip() for t in inm.split(",")]:
+                    self.send_response(304)
+                    self.send_header("ETag", etag)
+                    self.send_header("Cache-Control", cache)
+                    self.send_header("Vary", "Accept-Encoding")
+                    self._sec_headers()
+                    try:
+                        self.end_headers()
+                    except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+                        self.close_connection = True
+                    return
+            enc = None
+            if text and len(body) >= GZIP_MIN and self._gzip_ok():
+                body, enc = (gz if gz is not None else gzip.compress(body, 5, mtime=0)), "gzip"
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Cache-Control", cache)
             self.send_header("Content-Length", str(len(body)))
+            if text:
+                self.send_header("Vary", "Accept-Encoding")
+            if enc:
+                self.send_header("Content-Encoding", enc)
+            if etag:
+                self.send_header("ETag", etag)
             self._sec_headers()
             for k, v in (headers or {}).items():
                 self.send_header(k, v)
@@ -330,7 +415,7 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
 
         def _visitor_get(self, action: str, q: dict):
             if action == "page":
-                return self._send(200, (WEB / "visit.html").read_bytes(), "text/html; charset=utf-8")
+                return self._file("visit.html", "text/html; charset=utf-8")
             if action == "state":
                 return self._json(ctl.visitor_state(auth.rate_key(auth.client_ip(self))))
             if action == "icon":                      # home-screen picture for the visitor page
@@ -346,7 +431,7 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 if pid not in ctl.vcfg.get("presets", []):
                     return self._json({"error": "not found"}, 404)
                 meta = next((p for p in ctl.presets.list() if p["id"] == pid), None)
-                return self._json(ctl.thumbnail(ctl.presets.get(pid), (pid, meta["mtime"] if meta else 0)))
+                return self._json(ctl.thumbnail(ctl.presets.get(pid), (pid, meta["mtime"] if meta else 0)), revalidate=True)
             return self._json({"error": "not found"}, 404)
 
         def _guard(self, path: str) -> bool:
@@ -405,9 +490,9 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             if path == "/guide/remote":               # REMOTE.md, readable on the phone (More -> Security)
                 return self._send(200, self._guide_page(), "text/html; charset=utf-8")
             if path == "/static/qrcode.js":
-                return self._send(200, (WEB / "vendor" / "qrcode.js").read_bytes(), "text/javascript")
+                return self._file("vendor/qrcode.js", "text/javascript")
             if path == "/login":
-                return self._send(200, (WEB / "login.html").read_bytes(), "text/html; charset=utf-8")
+                return self._file("login.html", "text/html; charset=utf-8")
             if path == "/api/auth":
                 return self._json(auth.status(self))
             if path in ("/", "/index.html"):
@@ -416,16 +501,16 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                         ctl.note_remote(self.headers.get("Host", ""))   # for the Listen hint on http
                     except Exception:                                  # noqa: BLE001 - never block the page
                         log.exception("could not note the remote address")
-                return self._send(200, (WEB / "app.html").read_bytes(), "text/html; charset=utf-8")
+                return self._file("app.html", "text/html; charset=utf-8")
             if path in ("/diag", "/diag/"):
-                return self._send(200, (WEB / "diag.html").read_bytes(), "text/html; charset=utf-8")
+                return self._file("diag.html", "text/html; charset=utf-8")
             if path == "/api/stream":
                 return self._stream()
             try:
                 if path == "/api/status":
                     return self._json(ctl.status())
                 if path == "/api/layout":
-                    return self._json(ctl.layout_info())
+                    return self._json(ctl.layout_info(), revalidate=True)
                 if path == "/api/fourth":             # More -> Fourth run (never the API key itself)
                     return self._json(ctl.fourth_state())
                 if path == "/api/colours":            # Match the runs -> Colours look wrong?
@@ -440,33 +525,33 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                     return self._json({"effects": [e.to_dict() for e in EFFECTS.values()],
                                        "fx": [f.to_dict() for f in FX.values()], "blends": BLENDS,
                                        "blend_info": BLEND_INFO, "group_order": GROUP_ORDER,
-                                       "shapes": SHAPES, "mod_sources": SOURCES})
+                                       "shapes": SHAPES, "mod_sources": SOURCES}, revalidate=True)
                 if path == "/api/palettes":
                     return self._json({"palettes": all_palettes(ctl.user_palettes), "builtin": list(BUILTIN),
-                                       "user": list(ctl.user_palettes), "categories": categories(ctl.user_palettes)})
+                                       "user": list(ctl.user_palettes), "categories": categories(ctl.user_palettes)}, revalidate=True)
                 if path == "/api/thumb":
                     pid = q.get("id", [""])[0]
                     meta = next((p for p in ctl.presets.list() if p["id"] == pid), None)
                     if not meta:
                         raise KeyError(pid)
-                    return self._json(ctl.thumbnail(ctl.presets.get(pid), (pid, meta["mtime"])))
+                    return self._json(ctl.thumbnail(ctl.presets.get(pid), (pid, meta["mtime"])), revalidate=True)
                 if path == "/api/presets":
-                    return self._json(ctl.presets.list())
+                    return self._json(ctl.presets.list(), revalidate=True)
                 if path == "/api/preset":
-                    return self._json(ctl.presets.get(q.get("id", [""])[0]))
+                    return self._json(ctl.presets.get(q.get("id", [""])[0]), revalidate=True)
                 if path == "/api/preset/colours":     # Play -> Colours: the look, and whether it has an original
                     pid = q.get("id", [""])[0]
                     st = ctl.presets
                     return self._json({"id": pid, "scene": st.get(pid), "builtin": st.builtin(pid),
                                        "own_copy": st.own_copy(pid)})
                 if path == "/api/scene":
-                    return self._json({"scene": ctl.scene_dict, "playing": ctl.playing})
+                    return self._json({"scene": ctl.scene_dict, "playing": ctl.playing, **ctl.scene_cost()})
                 if path == "/api/playlists":
-                    return self._json(ctl.cfg.data.get("playlists", {}))
+                    return self._json(ctl.cfg.data.get("playlists", {}), revalidate=True)
                 if path == "/api/shows":           # built-in and user shows, for pickers
                     return self._json(ctl.shows_list())
                 if path == "/api/schedule":
-                    return self._json(ctl.cfg.data.get("schedule", {}))
+                    return self._json(ctl.cfg.data.get("schedule", {}), revalidate=True)
                 if path == "/api/tonight":         # the plan + checklist (cached state only, no network)
                     return self._json(ctl.tonight(password_set=auth.password_set))
                 if path == "/api/calendar":        # preview of the one-tap holiday calendar
@@ -554,7 +639,9 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 self.close_connection = True
 
         def _stream(self):
-            """Server-sent events: the engine's current colours, ~12 times a second."""
+            """Server-sent events: the engine's current colours, every frame the engine draws
+            (it signals Engine.frame_cond), at most STREAM_FPS a second; a frame that didn't
+            change isn't sent again."""
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store, no-transform")
@@ -564,14 +651,24 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             self.end_headers()
             self.close_connection = True
             try:
-                last = None
+                last, seen, sent = None, -1, 0.0
                 while True:
-                    h = ctl.frame_hex()
+                    e = ctl.engine
+                    cond = getattr(e, "frame_cond", None)
+                    if cond is not None:
+                        with cond:            # until the engine's next frame (a rebuilt engine: 0.5 s at most)
+                            cond.wait_for(lambda: e.frame_seq != seen or ctl.engine is not e, timeout=0.5)
+                        seen = e.frame_seq
+                    else:
+                        time.sleep(1 / STREAM_FPS)
+                    wait = sent + 1 / STREAM_FPS - time.perf_counter()
+                    if wait > 0:
+                        time.sleep(wait)
+                    h = _frame_hex(e)
                     if h != last:
                         self.wfile.write(f"data: {h}\n\n".encode())
                         self.wfile.flush()
-                        last = h
-                    time.sleep(1 / 12)
+                        last, sent = h, time.perf_counter()
             except (OSError, ValueError):
                 return
 
@@ -669,8 +766,18 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 log.exception("POST %s failed", path)
                 return self._json({"ok": False, "error": f"bad request ({type(e).__name__})"}, 400)
 
-        def _json(self, obj, code=200, headers=None):
-            self._send(code, json.dumps(obj).encode(), headers=headers)
+        def _json(self, obj, code=200, headers=None, revalidate=False):
+            """revalidate: a reply the phone may keep and ask about again (ETag, 304)."""
+            body = json.dumps(obj).encode()
+            if revalidate and code == 200:
+                tag = 'W/"' + hashlib.sha1(body).hexdigest()[:20] + '"'
+                return self._send(code, body, headers=headers, cache=REVALIDATE, etag=tag)
+            self._send(code, body, headers=headers)
+
+        def _file(self, name: str, ctype: str):
+            """One of the app's own files (app.html, login, qrcode.js...): gzipped, ETag."""
+            body, gz, tag = _page(WEB / name)
+            return self._send(200, body, ctype, cache=REVALIDATE, etag=tag, gz=gz)
 
         def _login(self, b: dict):
             ip = auth.client_ip(self)
@@ -704,7 +811,7 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
             if a == "scene":                       # editor: replace the playing scene instantly
                 ctl.play_scene(b["scene"], {"kind": "scene", "name": b["scene"].get("name", "untitled"),
                                             "id": b.get("id")}, fade=0, continuous=True)
-                return {"ok": True}
+                return {"ok": True, **ctl.scene_cost()}     # cost_ms, budget_ms: how heavy the draft is
             if a == "fourth/check":                 # "Is it answering now?"
                 return {"ok": True, **ctl.answer_check(str(b["mac"]))}
             if a == "fourth/answer":                # did the test turn the run green?
@@ -839,7 +946,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 import hashlib
                 frames = max(4, min(32, int(b.get("frames", 16))))
                 key = ("adhoc", hashlib.sha1(json.dumps(b["scene"], sort_keys=True).encode()).hexdigest(), frames)
-                return ctl.thumbnail(b["scene"], key=key, frames=frames, fps=float(b.get("fps", 8)))
+                return ctl.thumbnail(b["scene"], key=key, frames=frames, fps=max(1.0, min(30.0, float(b.get("fps", 8)))),
+                                     warm=b.get("warm", True) is not False)
             if a == "live":
                 ctl.set_live(bool(b.get("on")))
                 return {"ok": True}

@@ -2,6 +2,7 @@
 schedule, and the Phase 1 diagnostics (which share the UDP socket)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import logging
@@ -13,7 +14,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import addrun, calendar_builtin, calibrate, colororder, outhealth
+from . import addrun, calendar_builtin, calibrate, colororder, outhealth, thumbs
 from . import evolve as evo
 from . import live, livedata, shows, streetmap, tonight
 from . import shows_builtin
@@ -52,6 +53,19 @@ RESERVED = {"con", "prn", "aux", "nul", *(f"{d}{i}" for d in ("com", "lpt") for 
 def slug(name: str) -> str:
     s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:64] or "preset"
     return s + "-preset" if s in RESERVED else s
+
+
+
+def _layout_sig(layout) -> str:
+    """A fingerprint of everything about the house layout a preview tile depends on."""
+    from .layout import Pixel
+    h = hashlib.sha1()
+    for p in layout.pixels:
+        h.update(repr(tuple(getattr(p, a, None) for a in Pixel.__slots__)).encode())
+    h.update(json.dumps([getattr(layout, "zone_specs", None), getattr(layout, "aliases", None),
+                         sorted(getattr(layout, "dark", ()) or ())], sort_keys=True, default=str).encode())
+    return h.hexdigest()[:16]
+
 
 
 class PresetStore:
@@ -368,6 +382,13 @@ class Controller:
         self.presets = presets or PresetStore()
         self.lock = threading.RLock()
         self.engine: Engine | None = None
+        # preview tiles: drawn on one low-priority thread between the house's frames, and
+        # kept per house layout and colours (thumbs.py)
+        self._tiles = thumbs.Cache(400)
+        self._tile_worker = thumbs.Tiles(lambda: self.engine, process=self.TILE_PROCESS)
+        self._layout_sig = ""
+        self._costs = thumbs.Cache(200)            # how heavy each look is (scene_cost)
+        self._last_cost: float | None = None
         self.scene_dict: dict | None = None        # what is playing (for the editor)
         self.playing: dict | None = None           # {"kind": preset|scene|playlist, "name", "id"}
         # The look on the lights, for its own speed: {"key": "preset:<id>" | "draft" | "other",
@@ -465,7 +486,7 @@ class Controller:
                 e.audio = old.audio                # a listening phone keeps its beat across a rebuild
                 e.dim, e.blackout = old.dim, old.blackout   # late-night dim and Blackout stay as they were
             e.audio.offset = float(self.ecfg.get("audio_offset_ms", OFFSET_MS)) / 1000.0
-            self._thumbs = {}
+            self._layout_sig = _layout_sig(layout)   # tiles drawn for another layout never match
             if old and old.scene:
                 e.set_scene(old.scene)
             if old and old.takeover is not None:   # a bulb check keeps running across a rebuild
@@ -642,35 +663,72 @@ class Controller:
     def user_palettes(self) -> dict:
         return self.cfg.data.setdefault("palettes", {})
 
-    def thumbnail(self, scene_dict: dict, key=None, frames: int = 24, fps: float = 8.0) -> dict:
-        """A short loop rendered by the real engine, for animated preset cards."""
+    def thumbnail(self, scene_dict: dict, key=None, frames: int = 24, fps: float = 8.0, warm: bool = True) -> dict:
+        """A short loop rendered by the real engine, for animated preset cards and picker tiles.
+
+        It is drawn in the tile helper process (thumbs.py; without one, on a thread between the
+        house's frames), so a picker full of tiles never makes the lights stutter. With a key, the
+        result is kept (per house layout, user palettes and the master palette and hue) and
+        the same tile asked for again, or by two phones at once, is drawn once. warm=False
+        skips the few seconds of run-up that effects with memory (snow piling up, a tree
+        lighting) get, for tiles that only need to show a look's colours (the Mix tab)."""
         m = self.engine.master
         look = {"palette": m.get("palette", ""), "hue": m.get("hue", 0.0)}     # previews match what plays
         if key is not None:
-            key = (key, look["palette"], round(look["hue"], 3))
-            if key in self._thumbs:
-                return self._thumbs[key]
-        sc = Scene.from_dict(scene_dict, self.user_palettes)
-        L = self.engine.layout
-        out = []
-        start = 2.0
-        if any(layer.gen.frame for layer in sc.layers):
-            # effects with memory (tree lighting up, snow piling, fireworks) start empty:
-            # let them run a few seconds first so the preview shows them in full swing
-            start = 6.0
-            for k in range(40):
-                sc.render(k * 0.15, L, look)
-        for k in range(frames):
-            cols = sc.render(start + k / fps, L, look)
-            out.append("".join(f"{int(c[0] * 255 + .5):02x}{int(c[1] * 255 + .5):02x}{int(c[2] * 255 + .5):02x}"
-                               for c in cols))
-        res = {"fps": fps, "frames": out}
+            key = (self._layout_sig, self._palettes_sig(), key, look["palette"], round(look["hue"], 3),
+                   int(frames), float(fps), bool(warm))
+            hit = self._tiles.get(key)
+            if hit is not None:
+                return hit
+        pals = self.user_palettes
+        Scene.from_dict(scene_dict, pals)          # a bad scene is refused here, with its own error
+        spec = {"scene": scene_dict, "look": look, "frames": int(frames), "fps": float(fps), "warm": bool(warm)}
+        res = self._tile_worker.run("tile", spec, self.engine.layout, self._layout_sig, pals, key=key)
         if key is not None:
-            if len(self._thumbs) > 300:          # simple bound: drop the oldest entries
-                for k in list(self._thumbs)[:100]:
-                    self._thumbs.pop(k, None)
-            self._thumbs[key] = res
+            self._tiles.put(key, res)
         return res
+
+    def _palettes_sig(self) -> str:
+        pals = self.user_palettes
+        if not pals:
+            return ""
+        return hashlib.sha1(json.dumps(pals, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+    COST_FRAMES = 10
+    TILE_PROCESS = True        # draw preview tiles in a helper process (thumbs.py); False: in this one
+
+    def scene_cost(self, scene_dict: dict | None = None, measure: bool = True) -> dict:
+        """How heavy a look is to draw: cost_ms is the CPU time one frame of it takes (the
+        average of COST_FRAMES frames, timed in the tile helper so it never delays the house),
+        budget_ms the time a frame has at the frame rate setting. Defaults to what is playing.
+        A look not timed yet is timed in the background; until then cost_ms is the last look
+        timed (None before any), so a meter in the editor doesn't flicker while you drag.
+        measure=False only reads what is known (the 2-second status poll: it never starts
+        a timing; the editor's /api/scene calls do)."""
+        e = self.engine
+        budget = round(1000.0 / max(1.0, float(e.fps)), 1) if e is not None else 50.0
+        d = self.scene_dict if scene_dict is None else scene_dict
+        if not d or e is None:
+            return {"cost_ms": self._last_cost, "budget_ms": budget}
+        try:
+            k = (self._layout_sig, self._palettes_sig(),
+                 hashlib.sha1(json.dumps(d, sort_keys=True, default=str).encode()).hexdigest())
+        except (TypeError, ValueError):
+            return {"cost_ms": self._last_cost, "budget_ms": budget}
+        got = self._costs.get(k)
+        if got is None and not measure:
+            return {"cost_ms": self._last_cost, "budget_ms": budget}
+        if got is None:
+            spec = {"scene": d, "n": self.COST_FRAMES,
+                    "look": {"palette": e.master.get("palette", ""), "hue": e.master.get("hue", 0.0)}}
+
+            def timed(ms):
+                self._costs.put(k, ms)
+                self._last_cost = ms
+            self._tile_worker.submit("cost", spec, e.layout, self._layout_sig, self.user_palettes,
+                                     key=("cost",) + k, then=timed, slot="cost")
+            got = self._last_cost
+        return {"cost_ms": got, "budget_ms": budget}
 
     # -------------------------------------------------------- playback
     def _manual(self):
@@ -2814,6 +2872,7 @@ class Controller:
     # ---------------------------------------------------------- status
     def status(self) -> dict:
         e = self.engine
+        cost = self.scene_cost(measure=False)
         sch = self.cfg.data.get("schedule", {})
         it, evs, health, di = self.interrupt, self.evolve, dict(self.health), self.dusk_intro
         pl = None
@@ -2825,6 +2884,7 @@ class Controller:
             "playing": self.playing, "playlist": pl, "diag_active": self.diag_active,
             "fps": e.fps, "gamma": e.gamma, "brightness": e.brightness, "stats": e.stats,
             "governor": e.governor.state(e.fps),
+            "scene_cost": cost,                    # how heavy the look playing is (scene_cost)
             "audio_offset_ms": round(e.audio.offset * 1000),
             "master": e.master, "blackout": e.blackout, "dither": e.dither,
             "look": self.look_view(),
@@ -2958,6 +3018,7 @@ class Controller:
 
     def shutdown(self):
         self._stop.set()
+        self._tile_worker.close()                 # the preview-tile helper process goes too
         try:
             self.engine.stop(release=True)
         finally:
