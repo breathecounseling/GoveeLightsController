@@ -24,7 +24,7 @@ from .fx import FX
 from .modulation import SHAPES, SOURCES
 from .palettes import BUILTIN, all_palettes, categories
 from .scene import BLEND_INFO, BLENDS
-from . import addrun, calendar_builtin, colororder
+from . import addrun, calendar_builtin, colororder, effect_blurbs
 from .cloud import CloudError
 from . import firstrun
 from . import tonight
@@ -437,7 +437,11 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                     return self._json({"runs": ctl.bulbcheck.runs(), "check": ctl.bulbcheck.view(),
                                        "idle_s": ctl.bulbcheck.IDLE_S})
                 if path == "/api/effects":
-                    return self._json({"effects": [e.to_dict() for e in EFFECTS.values()],
+                    return self._json({"effects": [{**e.to_dict(), "blurb": effect_blurbs.blurb(e.name, e.description),
+                                                    "about": effect_blurbs.about(e.description),
+                                                    "whole_house": e.name in effect_blurbs.WHOLE_HOUSE,
+                                                    "start": effect_blurbs.start_rank(e.name)}
+                                                   for e in EFFECTS.values()],
                                        "fx": [f.to_dict() for f in FX.values()], "blends": BLENDS,
                                        "blend_info": BLEND_INFO, "group_order": GROUP_ORDER,
                                        "shapes": SHAPES, "mod_sources": SOURCES})
