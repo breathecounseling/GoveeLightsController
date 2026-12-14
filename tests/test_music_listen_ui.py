@@ -172,6 +172,13 @@ class MusicInTheBrowser(unittest.TestCase):
         self.assertTrue(any(not p["playing"] for p in posts))           # pause is sent
         self.assertTrue(any(not p["playing"] and abs(p["pos"] - 12) < 0.1 for p in posts))   # and a seek
         self.assertEqual(out["paused"]["btn"], "▶ Play")
+        self.assertIn("Paused: the house holds still", out["paused"]["note"])
+        lapsed = out["lapsed"]                                          # paused and left for a minute
+        self.assertFalse(lapsed["posting"], lapsed)
+        self.assertEqual(lapsed["posts"][-1], {"stop": True}, lapsed)   # the lights let go at once
+        self.assertLessEqual(len(lapsed["posts"]), 2, lapsed)           # (after the last heartbeat at most)
+        self.assertEqual(lapsed["after"], 0, lapsed)
+        self.assertIn("went back to its look", lapsed["note"])
 
         # --- tap along: taps 0.1 s after the beats -> the lights for songs go 100 ms later
         self.assertEqual(len(out["calibrations"]), 1, out["calibrations"])

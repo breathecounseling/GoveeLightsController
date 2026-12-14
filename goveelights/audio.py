@@ -224,6 +224,7 @@ SONG_MAX_BYTES = 8_000_000           # one song map, as kept (about the size the
                                      # page checks its JSON against the same number before sending
 SONG_MAX_S = 3600.0
 SONG_MAX_COUNT = 300                 # songs kept in user_songs/
+SONG_PAUSE_HOLD = 60.0               # s a paused song holds the house still before the look plays again
 SONG_HOLD = 2.0                      # s after the browser's last word that a song stops driving the lights
 SONG_JUMP = 0.25                     # a position error bigger than this is a seek: jump to it
 SONG_SLEW = 0.1                      # smaller errors are taken up by running up to 10 % fast or slow
@@ -546,6 +547,7 @@ class _SongClock:
         self.pending = 0.0                    # ... plus an error still being slewed away
         self.last = 0.0                       # when the browser last said where it is
         self.since = 0.0                      # when it last started or jumped (a seek)
+        self.paused_t = None                  # when it was paused (None while it plays)
 
     def pos(self, now: float) -> float:
         if not self.playing:
@@ -741,6 +743,9 @@ class AudioState:
             c.ref_pos, c.ref_t, c.pending = pos, now, 0.0
             if playing:
                 c.since = now                   # a start or a seek
+                c.paused_t = None
+            elif c.playing or c.paused_t is None:
+                c.paused_t = now                # (a seek while paused keeps the pause's start)
             c.playing, c.rate, c.last = playing, rate, now
 
     def song_stop(self):
@@ -755,16 +760,22 @@ class AudioState:
             if c is None or now - c.last > SONG_HOLD:
                 return None
             return {"id": c.song.id, "name": c.song.name, "pos": round(c.pos(now), 3), "playing": c.playing,
-                    "duration": c.song.duration, "driving": c.playing}
+                    "duration": c.song.duration, "driving": c.playing, "holding": self._holding(c, now)}
+
+    @staticmethod
+    def _holding(c: _SongClock, now: float) -> bool:
+        """A paused song holds the house still, for SONG_PAUSE_HOLD at most: a song paused
+        and forgotten (the phone left on the Lights page) lets the look play again."""
+        return not c.playing and c.paused_t is not None and now - c.paused_t <= SONG_PAUSE_HOLD
 
     def _song_now(self, now: float) -> dict | None:
         """The song map's music at the lights' position, HUSH while the song is paused (the
-        house holds still for it), None when no song is driving."""
+        house holds still for it, for SONG_PAUSE_HOLD at most), None when no song is driving."""
         c = self.song
         if c is None or not -5 < now - c.last <= SONG_HOLD:
             return None
         if not c.playing:
-            return dict(HUSH, bpm=c.song.bpm)
+            return dict(HUSH, bpm=c.song.bpm) if self._holding(c, now) else None
         pos = c.pos(now) + self.offsets["song"]
         if pos > c.song.duration + 0.5:
             return None                         # the song has ended

@@ -471,6 +471,34 @@ class SongClock(unittest.TestCase):
         s.song_play(self.sm, 5.5, True, rate=2.0, now=103.5)
         self.assertAlmostEqual(self.pos(104.0), 6.5)
 
+    def test_a_forgotten_pause_lets_the_look_play_again(self):
+        """A song paused and left (the phone still on the Lights page, saying so once a
+        second) holds the house still for a minute, then the look plays again."""
+        s = self.s
+        s.song_play(self.sm, 1.0, True, now=100.0)
+        s.song_play(self.sm, 5.5, False, now=101.0)                # paused
+        for t in range(102, 200):                                  # the paused page keeps saying so
+            s.song_play(self.sm, 5.5, False, now=float(t))
+            s.song_play(self.sm, 7.0 if t == 140 else 5.5, False, now=t + 0.5)   # a seek while paused
+            a = s.snapshot(t + 0.6)
+            st = s.song_state(t + 0.6)
+            if t + 0.6 - 101.0 <= A.SONG_PAUSE_HOLD:
+                self.assertEqual(a["source"], "song", t)
+                self.assertTrue(st["holding"])
+            else:
+                self.assertIsNone(a, t)                            # the look plays as it would
+                self.assertFalse(st["holding"])
+                self.assertEqual(st["id"], "song-a")               # (the song is still there to play)
+        s.song_play(self.sm, 5.5, True, now=200.0)                 # Play again: it follows the song at once
+        self.assertEqual(s.snapshot(200.1)["source"], "song")
+        s.song_play(self.sm, 5.6, False, now=200.1)                # and a new pause holds again
+        self.assertEqual(s.snapshot(200.2)["source"], "song")
+        self.assertTrue(s.song_state(200.2)["holding"])
+
+    def test_the_page_lets_go_of_a_pause_at_the_same_time(self):
+        page = (ROOT / "goveelights" / "web" / "app.html").read_text(encoding="utf-8")
+        self.assertIn(f"SONG_PAUSE_HOLD = {int(A.SONG_PAUSE_HOLD)}", page)
+
     def test_song_wins_over_the_microphone_then_hands_back(self):
         s = self.s
         s.update({"level": 0.3, "bass": 0.2, "bpm": 100, "phase": 0.0}, now=100.0, client="phone")

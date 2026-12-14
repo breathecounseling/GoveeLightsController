@@ -107,9 +107,19 @@ const { chromium } = require('playwright');
     await page.waitForTimeout(200);
     await page.click('#songPlay');                                   // pause
     await page.waitForTimeout(400);
-    out.paused = await page.evaluate(() => ({ btn: $('songPlay').textContent }));
+    out.paused = await page.evaluate(() => ({ btn: $('songPlay').textContent, note: $('songNote').textContent }));
+    if (shots) await page.locator('#musCard').screenshot({ path: `${shots}/7b-paused.png` }).catch(e => out.errors.push('shot: ' + e.message));
     await page.evaluate(() => { const a = $('songAudio'); a.currentTime = 12 });
     await page.waitForTimeout(500);
+    // paused and left for a minute: the page lets go (the look plays again) and says so
+    const pl = out.plays.length;
+    await page.evaluate(() => { SONG.pausedAt -= SONG_PAUSE_HOLD * 1000 + 500 });
+    await page.waitForTimeout(1300);
+    out.lapsed = await page.evaluate(() => ({ note: $('songNote').textContent, posting: !!SONG.timer }));
+    out.lapsed.posts = out.plays.slice(pl).map(p => p.body);
+    await page.evaluate(() => { const a = $('songAudio'); a.currentTime = 13 });   // a seek after: still let go
+    await page.waitForTimeout(400);
+    out.lapsed.after = out.plays.length - pl - out.lapsed.posts.length;
     out.playPosts = out.plays.slice(p0).map(p => p.body);
     out.steps.push('played');
     await page.evaluate(() => { $('songSaved').open = true });

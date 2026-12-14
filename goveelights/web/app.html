@@ -1805,7 +1805,7 @@ async function songForget(s){
 function songProg(p, text){ const b = $('songProg'); b.hidden = p == null; if (p != null){ b.querySelector('i').style.width = Math.round(p * 100) + '%'; $('songProgT').textContent = text || '' } }
 /* A song's study (its map) is about 6-8 kB a second of music; the lights keep maps up to
    8 MB (audio.SONG_MAX_BYTES), so songs up to 17 minutes always fit. */
-const SONG_MAX_MIN = 17, SONG_MAX_BYTES = 8000000;
+const SONG_MAX_MIN = 17, SONG_MAX_BYTES = 8000000, SONG_PAUSE_HOLD = 60;   // (s: the lights' own limits, audio.py)
 async function songPick(file){
   if (!file || SONG.busy) return;
   const a = $('songAudio');
@@ -1846,6 +1846,7 @@ async function songPick(file){
 function songReady(){
   $('songPlayer').hidden = false; $('songName').textContent = SONG.name;
   const s = SONG.studied; SONG.studied = null;
+  SONG.note = null;
   songNote((s ? `Studied in ${s.secs < 1 ? 'under a second' : s.secs.toFixed(0) + ' s'}${s.bpm ? ` · ${Math.round(s.bpm)} BPM` : ''} · ${s.sections} part${s.sections === 1 ? '' : 's'}${s.drops ? ` · ${s.drops} drop${s.drops === 1 ? '' : 's'}` : ''}. ` : '')
     + 'Keep this screen on while it plays: if the phone locks, the lights stop following. For long shows, play songs from the PC.');
   songTimeUI();
@@ -1858,8 +1859,8 @@ function songTimeUI(){
   $('songPlay').textContent = a.paused || a.ended ? '▶ Play' : '⏸ Pause';
 }
 /* Where the song is, for the lights: {id, pos (s), playing, rate}, 4 times a second while it
-   plays, once a second while it is paused (the house stays quiet, holding for the song) and
-   at once on play, pause and seek. The lights let go 2 s after the last, or at once on
+   plays, once a second while it is paused (the house stays quiet, holding for the song, for a
+   minute at most: then the look plays again) and at once on play, pause and seek. The lights let go 2 s after the last, or at once on
    {stop: true} (the song ended, another was picked, or it was forgotten). */
 function songPost(stop){
   const a = $('songAudio'); if (!SONG.id) return;
@@ -1880,18 +1881,32 @@ function songPostMoving(){
     else setTimeout(go, 5) };
   go();
 }
-function songEvery(ms){ clearInterval(SONG.timer); SONG.timer = setInterval(() => { songPost(); songTimeUI() }, ms) }
+function songEvery(ms){ clearInterval(SONG.timer); SONG.timer = setInterval(() => { songPost(); songTimeUI(); songPauseCheck() }, ms) }
+/* A paused song holds the house still for a minute; after that the look plays again (the
+   lights let go by themselves too) and the note says so. Play picks the song up again. */
+function songPaused(){
+  SONG.pausedAt = performance.now();
+  if (SONG.note == null) SONG.note = $('songNote').innerHTML;
+  songNote('⏸ Paused: the house holds still, waiting for the song. Press Play to go on; after a minute the look plays again.');
+}
+function songPauseCheck(){
+  const a = $('songAudio');
+  if (!a.paused || a.ended || !SONG.pausedAt || performance.now() - SONG.pausedAt < SONG_PAUSE_HOLD * 1000) return;
+  SONG.pausedAt = 0; songStopPosting();
+  songNote('⏸ Paused for a minute, so the house went back to its look. Press Play and the lights follow the song again.');
+}
+function songResumed(){ SONG.pausedAt = 0; if (SONG.note != null){ songNote(SONG.note); SONG.note = null } }
 function songStopPosting(){ const was = !!SONG.timer; clearInterval(SONG.timer); SONG.timer = null; SONG.playing = false; if (was) songPost(true); songWakeOff() }
 function songWakeOff(){ if (SONG.wake){ SONG.wake.release().catch(() => {}); SONG.wake = null } }
 function songWire(){
   const a = $('songAudio'), sk = $('songSeek');
   $('songFile').addEventListener('change', e => songPick(e.target.files && e.target.files[0]));
   // 'playing', not 'play': the sound really starts then (the audio clock stands still until it does)
-  a.addEventListener('playing', async () => { SONG.playing = true; songPostMoving(); songEvery(250); songTimeUI();
+  a.addEventListener('playing', async () => { SONG.playing = true; songResumed(); songPostMoving(); songEvery(250); songTimeUI();
     if (navigator.wakeLock && navigator.wakeLock.request) try { SONG.wake = await navigator.wakeLock.request('screen') } catch (e) {} });
-  a.addEventListener('pause', () => { if (a.ended) return; SONG.playing = false; songPost(); songEvery(1000); songWakeOff(); songTimeUI() });
-  a.addEventListener('ended', () => { songStopPosting(); songTimeUI() });
-  a.addEventListener('seeked', () => { if (a.paused) songPost(); else songPostMoving(); songTimeUI() });
+  a.addEventListener('pause', () => { if (a.ended) return; SONG.playing = false; songPost(); songEvery(1000); songPaused(); songWakeOff(); songTimeUI() });
+  a.addEventListener('ended', () => { songStopPosting(); songResumed(); songTimeUI() });
+  a.addEventListener('seeked', () => { if (a.paused){ if (SONG.timer) songPost() } else songPostMoving(); songTimeUI() });
   a.addEventListener('ratechange', songPost);
   a.addEventListener('loadedmetadata', songTimeUI);
   sk.addEventListener('pointerdown', () => sk._drag = true);
@@ -5447,6 +5462,7 @@ function mmSets(v){
 }
 function mmHearing(L){
   if (L && L.song && L.song.playing) return `Following the song <b>${esc(L.song.name)}</b>: the lights read its map, exactly on time.`;
+  if (L && L.song && L.song.holding) return `The song <b>${esc(L.song.name)}</b> is paused, so the house holds still for it. Press Play on the phone playing it; after a minute paused the look plays again.`;
   if (L && L.presence > 0.05 && L.basic) return 'Hearing a phone whose Lights page is out of date: it only sends how loud the music is and the bass, so Vocals and Strings & pads stay dark. On that phone, close the Lights page and open it again for the full music map.';
   if (L && L.presence > 0.05 && MM_SOURCE[L.source]) return `Hearing ${MM_SOURCE[L.source]}. The bars by each part show what it hears.`;
   return 'No music coming in: the parts dance to a made-up song on the tempo. Start 🎤 Listen or play a song and the bars by each part show what it hears.';
