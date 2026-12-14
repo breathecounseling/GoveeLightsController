@@ -2,6 +2,7 @@
 the whole roofline."""
 from __future__ import annotations
 
+import collections
 import logging
 import math
 import threading
@@ -90,6 +91,22 @@ def _px(frame, k: int):
         return (0.0, 0.0, 0.0)
     c = frame[k]
     return (c[0] / 255.0, c[1] / 255.0, c[2] / 255.0)
+
+
+def _thread_cpu() -> float:
+    return time.thread_time()
+
+
+def _cpu_time() -> float:
+    """CPU seconds used by this thread (time.thread_time), or perf_counter where a platform
+    can't tell (then the governor sees wall time, as it always did)."""
+    global _cpu_time
+    try:
+        _thread_cpu()
+        _cpu_time = _thread_cpu
+    except (AttributeError, OSError):
+        _cpu_time = time.perf_counter
+    return _cpu_time()
 
 
 class _Still:
@@ -237,6 +254,14 @@ class Engine:
         self.governor = FrameGovernor()          # slows to 15/12 fps only if frames can't keep up
         self.health = None                       # outhealth.OutputHealth: when each frame went out
         self._peak = 0.0                         # the recent slowest frame (s): how early to start drawing
+        # For the preview-tile worker (thumbs.py) and the phone's live stream: whether a frame
+        # is being drawn or sent right now, when the next one starts (perf_counter), and a
+        # condition signalled after every frame (frame_seq counts them).
+        self.busy = False
+        self.next_wake = 0.0
+        self.frame_seq = 0
+        self.frame_cond = threading.Condition()
+        self._late_at: collections.deque[float] = collections.deque(maxlen=3)   # when the last late frames were
         self._run = False
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -510,19 +535,34 @@ class Engine:
         nxt = time.perf_counter() + self._lead(1.0 / fps)
         while self._run:
             wake = nxt - self._lead(1.0 / max(1.0, fps))
+            self.next_wake = wake
             delay = wake - time.perf_counter()
             if delay > 0:
                 time.sleep(delay)
+            self.busy = True
+            c0 = _cpu_time()
             try:
                 self.tick(at=nxt)
             except Exception:  # noqa: BLE001
                 log.exception("render failed")
+            cpu = _cpu_time() - c0
             # drawing and sending, not the wait for the frame's moment
             cost = (self.stats.get("render_ms", 0.0) + self.stats.get("send_ms", 0.0)) / 1000.0
             self._peak = max(cost, self._peak * 0.98)
+            self.stats["cpu_ms"] = round(cpu * 1000, 2)
             t1 = time.perf_counter()
             try:
-                fps = self.governor.update(cost, t1, self.fps)   # fps can change while running
+                # The governor is fed this thread's own CPU time for the frame, not the wall
+                # time: waiting for Python's lock while the web server draws a preview tile
+                # (or answers the phone) is not the look being too heavy for this computer,
+                # and stepping the house down to 15 fps would not help it. (On Windows the
+                # thread clock ticks in 15.6 ms steps; the governor's running average evens
+                # that out.) But frames that keep going out late (3 in 3 s) mean the computer
+                # itself can't keep up (another program has the CPU, a one-core Pi): then the
+                # governor sees the wall time, as it always did, and can step down.
+                late = self._late_at
+                busy_box = len(late) == late.maxlen and t1 - late[0] <= 3.0
+                fps = self.governor.update(max(cpu, cost) if busy_box else cpu, t1, self.fps)   # fps can change while running
             except Exception:  # noqa: BLE001 - pacing must never stop the lights
                 if not getattr(self, "_gov_failed", False):
                     self._gov_failed = True
@@ -531,4 +571,10 @@ class Engine:
             nxt += 1.0 / max(1.0, fps)
             if nxt - self._lead(1.0 / max(1.0, fps)) < time.perf_counter():
                 self.stats["late"] += 1          # fell behind: a full frame after the late one, no burst to catch up
+                self._late_at.append(t1)
                 nxt = time.perf_counter() + 1.0 / max(1.0, fps)
+            self.next_wake = nxt - self._lead(1.0 / max(1.0, fps))
+            self.busy = False
+            with self.frame_cond:
+                self.frame_seq += 1
+                self.frame_cond.notify_all()

@@ -271,12 +271,16 @@ class GovernorTests(_Quiet, unittest.TestCase):
 
 
 class _SlowScene:
-    """A scene whose drawing takes `cost` seconds (changeable while it runs)."""
+    """A scene whose drawing takes `cost` seconds of CPU (changeable while it runs). It
+    spins rather than sleeps: the governor counts the render thread's CPU time, so a frame
+    that only waits is not a heavy one."""
     def __init__(self, cost):
         self.cost = cost
 
     def render(self, t, layout, master=None, audio=None):
-        time.sleep(self.cost)
+        end = time.perf_counter() + self.cost
+        while time.perf_counter() < end:
+            pass
         return [(0.1, 0.2, 0.3)] * layout.n
 
     def adopt_state(self, *a, **k):

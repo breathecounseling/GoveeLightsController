@@ -215,6 +215,34 @@ Stuck? **Surprise me…** with *Colours* kept gives new looks in your colours. T
 (**Load: light / OK / heavy**) says how hard the look works the computer; heavy looks can
 stutter.
 
+## Building your own looks without the house stuttering (Dec 2026)
+
+From the effect creator audit: opening Create's effect list (80 moving previews) or the
+Mix tab made the house drop to 14-17 frames a second with pauses up to 185 ms, because the
+previews were drawn by the same program that drives the lights. Now:
+
+* **The house keeps its pace.** The previews are drawn by a helper program on another core
+  of the computer. Measured with a six-layer look (three FX each) on the house, on a phone
+  slowed four times: 20 fps with no pause over about 60 ms while the list and the Mix tab load
+  (before: 14-17 fps, pauses up to 185 ms).
+* **Only what you can see is drawn**, the top of the list first; scroll and the next ones
+  come in. Closing the list stops the rest of its previews (before, about 50 more kept
+  coming for a minute); previews on the page behind it still finish.
+  A second open is instant (the phone keeps up to 150 previews).
+* **The app opens faster.** First open: about 180 kB instead of 860 kB; opening it again:
+  about 15 kB (the phone keeps the page and asks "anything new?"). On slow mobile data
+  Create is ready in about 1 s instead of 4 s, already knowing what is playing. The QR-code maker for the visitor sign
+  loads only when it is needed.
+* **The live picture at the top** follows the lights at 20 frames a second (was 12).
+* **The automatic frame-rate step-down** (20 → 15 → 12 fps on a slow computer) now counts
+  only drawing time, so waiting while the app answers your phone no longer counts against
+  the look. If frames keep going out late anyway (the whole computer is busy), it still
+  steps down.
+* **How heavy is my look?** The editor is told how long one frame of your look takes to
+  draw, in milliseconds, next to the 50 ms it has (shown in Create once the editing screen
+  uses it; while a change is still being timed it is marked as the last look's number). `tools/bench.py --scene user_presets/<your look>.json` times a saved look,
+  `--effects` every effect and FX.
+
 ## Project diary
 
 * Phase 1: diagnostics (`python -m goveelights diag`): discovery, bulb counts, walker and

@@ -453,6 +453,7 @@ details.okl summary{font-size:12.5px;color:var(--dim);padding:10px 4px;cursor:po
 .edsave{flex:none;min-width:62px;font-weight:700}
 .cost{flex:none;border-radius:99px;font-size:12px;font-weight:600;padding:4px 12px;background:var(--p2)}
 .cost.ok{color:var(--acc);border-color:#2f6f4a}.cost.mid{color:var(--warn);border-color:#6b5313}.cost.hi{color:var(--bad);border-color:#7f2a2a}
+.cost.stale{opacity:.55}
 #s-create button,#s-create summary,#s-create .chip{min-height:44px}
 #s-create button{min-width:44px}
 #s-create input[type=range]{height:44px}
@@ -1032,7 +1033,6 @@ body.hvon{overflow:hidden}
 <div class="sheet" id="sheet"><div class="grab"></div><h3><span id="sheetTitle"></span><button class="sm ghost" onclick="sheetDone()">Done</button></h3><div id="sheetBody"></div></div>
 <div id="toast"></div>
 
-<script src="/static/qrcode.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -1045,7 +1045,14 @@ const hist = {u: [], r: [], last: null};
 
 function toast(m, ms){ const t=$('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),ms||2000) }
 function authFail(r){ if (r.status === 401) { location.href = '/login'; return true } return false }
-async function get(p){ const r = await fetch('/api/'+p); if (authFail(r)) throw new Error('login'); if(!r.ok) throw new Error(r.status); return r.json() }
+async function get(p){ const pf = PREFETCH.get(p); if (pf){ PREFETCH.delete(p); return pf }      // boot() asked already
+  const r = await fetch('/api/'+p); if (authFail(r)) throw new Error('login'); if(!r.ok) throw new Error(r.status); return r.json() }
+const PREFETCH = new Map();
+/* qrcode.js (57 kB) loads the first time a QR code is drawn, not with the page. */
+let qrLoading = null;
+function needQR(){ if (window.qrcode) return Promise.resolve();
+  return qrLoading ||= new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/static/qrcode.js';
+    sc.onload = ok; sc.onerror = () => { qrLoading = null; no(new Error('qrcode')) }; document.head.appendChild(sc) }) }
 async function post(p, body={}){
   const r = await fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'lights'},body:JSON.stringify(body)});
   if (authFail(r)) return null;
@@ -1068,7 +1075,7 @@ function tabTo(t, fromEditor){
 }
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => tabTo(b.dataset.t));
 function openSheet(title, body){ $('sheetTitle').textContent = title; const sb=$('sheetBody'); sb.innerHTML=''; if (typeof body === 'string') sb.innerHTML = body; else sb.appendChild(body); $('sheet').scrollTop=0; $('sheet').classList.add('on'); $('scrim').classList.add('on') }
-function closeSheet(){ $('sheet').classList.remove('on'); $('scrim').classList.remove('on') }
+function closeSheet(){ $('sheet').classList.remove('on'); $('scrim').classList.remove('on'); if (typeof mini === 'object') mini.clear() }
 // the sheet's own Done: on the bulb check it means "give the house back", not just "hide this"
 let sheetDoneHook = null;   // set while "Choose an effect" shows a preview: Done then keeps it
 function sheetDone(){ if (sheetDoneHook && document.querySelector('#sheetBody .efp')) sheetDoneHook(); else if (document.getElementById('smWalk') && SM.walk) smStop(); else if (document.getElementById('bcWalk') && BC) bcStop(); else if (document.getElementById('ctWiz') && CT && CT.test) ctStop(); else closeSheet() }
@@ -1134,15 +1141,35 @@ function drawThumb(c, hex){
   ctx.setTransform(g.dpr,0,0,g.dpr,0,0); ctx.clearRect(0,0,g.w,g.H);
   for (let i=0;i<g.pts.length;i++){ const col = hex.substr(i*6,6); ctx.fillStyle = (!col || col==='000000') ? '#161b22' : '#'+col; ctx.fillRect(g.pts[i][0]-g.r, g.pts[i][1]-g.r, g.r*2, g.r*2) }
 }
-/* Animated previews of arbitrary scenes, rendered by the server's real engine (queued, cached). */
+/* Animated previews of arbitrary scenes, rendered by the server's real engine (queued, cached).
+   A tile is asked for only once its canvas comes into sight (IntersectionObserver), the
+   newest in sight first; tiles that scrolled away, left the page or sit in a closed sheet
+   are dropped from the queue (closeSheet drops the sheet's own), one entry per canvas, and at most MAX tiles are kept (the
+   least recently used go first). Blend tiles (the Mix tab, .blendc) are 6 frames with no
+   run-up: they show a whole look, which costs the server the most to draw. */
 const mini = {
-  els: new Map(), data: {}, queue: [], busy: 0, frame: 0,
-  add(canvas, scene){ const key = JSON.stringify(scene); this.els.set(canvas, key);
-    if (!this.data[key]){ this.data[key] = 'loading'; this.queue.push([key, scene]); this.pump() } },
-  pump(){ while (this.busy < 2 && this.queue.length){ const [key, scene] = this.queue.shift(); this.busy++;
-    post('thumb', {scene, frames: 12, fps: 6}).then(r => { if (r) this.data[key] = r; else delete this.data[key] }).finally(() => { this.busy--; this.pump() }) } },
+  els: new Map(), data: {}, queue: [], busy: 0, frame: 0, io: null, MAX: 150,
+  add(canvas, scene){ const key = JSON.stringify(scene); this.els.set(canvas, key); canvas._scene = scene;
+    if (this.data[key] && this.data[key] !== 'loading'){ const d = this.data[key]; delete this.data[key]; this.data[key] = d; return }   // recently used
+    if (!this.io) this.io = new IntersectionObserver(es => { es.filter(e => e.isIntersecting).reverse().forEach(e => this.want(e.target, true)); this.pump() }, {rootMargin: '120px'});
+    if (!canvas._seen){ canvas._seen = 1; this.io.observe(canvas) } else if (!this.gone(canvas)) this.want(canvas) },   // same canvas, new scene
+  want(c, later){ const key = this.els.get(c); if (!key || this.data[key]) return;
+    this.queue = this.queue.filter(q => q[0] !== key && q[1] !== c); this.queue.unshift([key, c]); if (!later) this.pump() },   // one entry per canvas: its newest scene
+  gone(c){ if (!c.isConnected) return true; const sh = c.closest('#sheet'); if (sh && !sh.classList.contains('on')) return true;
+    const r = c.getBoundingClientRect(); return !r.width || r.bottom < -400 || r.top > innerHeight + 400 },
+  pump(){ while (this.busy < 2 && this.queue.length){ const [key, c] = this.queue.shift();
+    if (this.data[key] || this.gone(c)) continue;                       // drawn meanwhile, or out of sight now
+    const scene = c._scene, blend = !!c.closest('.blendc'); this.data[key] = 'loading'; this.busy++;
+    post('thumb', blend ? {scene, frames: 6, fps: 6, warm: false} : {scene, frames: 12, fps: 6})
+      .then(r => { delete this.data[key]; if (r) { this.data[key] = r; this.trim() } })
+      .catch(() => { delete this.data[key] })
+      .finally(() => { this.busy--; this.pump() }) } },
+  clear(){ this.queue = this.queue.filter(q => !this.gone(q[1])) },     // closeSheet: drop the closed sheet's tiles, keep the page's
+  trim(){ const ks = Object.keys(this.data); if (ks.length <= this.MAX) return;
+    const shown = new Set(); for (const [c, k] of this.els) if (c.isConnected) shown.add(k);
+    for (const k of ks){ if (Object.keys(this.data).length <= this.MAX) break; if (this.data[k] !== 'loading' && !shown.has(k)) delete this.data[k] } },
   tick(){ this.frame++;
-    for (const [c, key] of this.els){ if (!c.isConnected){ this.els.delete(c); continue }
+    for (const [c, key] of this.els){ if (!c.isConnected){ this.els.delete(c); if (this.io) this.io.unobserve(c); continue }
       const d = this.data[key]; const r = c.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) continue;
       if (!d || d === 'loading'){ if (!c._g) drawThumb(c, ''); continue }
       drawThumb(c, d.frames[this.frame % d.frames.length]) } }
@@ -1871,7 +1898,7 @@ function pumpPush(){
   const wait = PUSH_GAP - (performance.now() - pushAt);
   if (wait > 0){ pushTimer = setTimeout(() => { pushTimer = null; pumpPush() }, wait); return }
   pushWant = false; pushBusy = true; pushAt = performance.now();
-  post('scene', {scene: draft, id: draftId}).catch(() => {}).finally(() => { pushBusy = false; pumpPush() });
+  post('scene', {scene: draft, id: draftId}).then(r => { if (r && r.cost_ms != null) lastSceneCost = r }).catch(() => {}).finally(() => { pushBusy = false; pumpPush() });
 }
 function changed(rerender){ push(); commitSoon(); if (rerender) renderEditor(); else { renderLayers(); nameUI() } }
 
@@ -2549,17 +2576,18 @@ async function showOn(house, sure){
    frame. The draft's own cost comes first: lastSceneCost is the {cost_ms, budget_ms} that
    /api/scene answers with (push() keeps it); then what /api/state says the engine plays. */
 let lastSceneCost = null;
-function costNow(){ const g = ST.governor || {}, c = lastSceneCost || {};
-  return {ms: c.cost_ms ?? ST.cost_ms ?? (ST.scene && ST.scene.cost_ms) ?? g.cost_ms, budget: c.budget_ms ?? ST.budget_ms ?? g.budget_ms ?? 50} }
+function costNow(){ const g = ST.governor || {}, sc = ST.scene_cost || {}, c = lastSceneCost || sc;
+  return {ms: c.cost_ms ?? ST.cost_ms ?? (ST.scene && ST.scene.cost_ms) ?? g.cost_ms, budget: c.budget_ms ?? ST.budget_ms ?? g.budget_ms ?? 50,
+          fresh: c.cost_fresh !== false} }
 function costUI(){
-  const b = $('costChip'), {ms, budget} = costNow();
+  const b = $('costChip'), {ms, budget, fresh} = costNow();
   if (ms == null || !draft){ b.hidden = true; return }
   const f = ms / Math.max(1, budget), [w, c] = f < .35 ? ['light', 'ok'] : f < .75 ? ['OK', 'mid'] : ['heavy', 'hi'], t = 'Load: ' + w;
-  b.hidden = false; if (b.textContent !== t) b.textContent = t; b.className = 'cost ' + c;
+  b.hidden = false; if (b.textContent !== t) b.textContent = t; b.className = 'cost ' + c + (fresh ? '' : ' stale');
   b.setAttribute('aria-label', `How hard this look works the computer: ${w}, ${Math.round(ms)} of the ${Math.round(budget)} ms each frame has`);
 }
-function costInfo(){ const {ms, budget} = costNow();
-  toast(ms == null ? 'Not measured yet' : `Each frame takes about ${Math.round(ms)} ms of the ${Math.round(budget)} ms it has. Heavy looks can make the lights stutter.`, 4000) }
+function costInfo(){ const {ms, budget, fresh} = costNow();
+  toast(ms == null ? 'Not measured yet' : `Each frame takes about ${Math.round(ms)} ms of the ${Math.round(budget)} ms it has.${fresh ? '' : ' (Still measuring this version; that was the last one.)'} Heavy looks can make the lights stutter.`, 4000) }
 function edTick(){ if (!$('s-create').classList.contains('on')) return; showOnUI(); costUI() }
 setInterval(edTick, 1000);
 
@@ -3700,17 +3728,18 @@ function drawVisitor(){
   if (oldPresets().length){ box.appendChild(h(`<div class="grp" style="flex-basis:100%">Old pictures</div>`)); oldPresets().forEach(chip) }
   const url = visitorUrl();
   $('vLink').innerHTML = url && v.enabled ? `Link: <a href="${esc(url)}" target="_blank" style="color:var(--blue);word-break:break-all">${esc(url)}</a>` + (/^http:\/\/(192\.168|10\.|172\.|127\.|localhost)/.test(url) ? '<br><span style="color:var(--warn)">This is a home-network address. Neighbours need your public link (Cloudflare tunnel, see REMOTE.md). Open this page through that link before printing the sign.</span>' : '') : (v.enabled ? 'Save to create the link.' : '');
-  $('qr').innerHTML = ''; if (url && v.enabled && window.qrcode){ const q = qrcode(0, 'M'); q.addData(url); q.make(); $('qr').innerHTML = q.createImgTag(6, 0) }
+  $('qr').innerHTML = ''; if (url && v.enabled) needQR().then(() => { if (visitorUrl() !== url) return; const q = qrcode(0, 'M'); q.addData(url); q.make(); $('qr').innerHTML = q.createImgTag(6, 0) }).catch(() => {})
 }
 async function saveVisitor(newLink){
   const v = EXTRAS.visitor; Object.assign(v, {enabled: $('vEn').checked, title: $('vTitle').value.trim(), message: $('vMsg').value.trim(), sparkle: $('vSp').checked, snow: $('vSnow').checked, colours: $('vCol').checked});
   if (newLink && !confirm('Make a new link? Printed signs with the old QR code will stop working.')) return;
   if (await post('visitor', {value: {...v, new_link: !!newLink}})) { EXTRAS.visitor = (await get('extras')).visitor; drawVisitor(); toast('Saved') }
 }
-function printSign(){
+async function printSign(){
   const url = visitorUrl(); if (!url || !EXTRAS.visitor.enabled) return toast('Turn the visitor page on and save first');
+  const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print');     // opened during the tap
+  try { await needQR() } catch (e) { w.close(); return toast('Could not load the QR code maker; try again') }
   const q = qrcode(0, 'M'); q.addData(url); q.make();
-  const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print');
   w.document.write(`<!doctype html><title>Light sign</title><body style="font-family:system-ui;text-align:center;padding:40px">
     <h1 style="font-size:54px;margin:0">${esc(EXTRAS.visitor.title || 'Pick the lights!')}</h1>
     <p style="font-size:24px">Scan with your phone camera and choose what the house does ✨</p>
@@ -4679,14 +4708,24 @@ function hoShowJob(j){
 
 // ------------------------------------------------------------- boot
 (async function boot(){
+  const t = store.get('tab', 'play');
+  // ask for everything the first screen needs at once (each is picked up by get() below, in order)
+  ['effects', 'layout', 'palettes', 'playlists', 'schedule', 'presets', 'extras', 'status', 'auth', 'setup', ...(t === 'create' ? ['scene'] : [])].forEach(p => {
+    const pr = (async () => { const r = await fetch('/api/'+p); if (authFail(r)) throw new Error('login'); if (!r.ok) throw new Error(r.status); return r.json() })();
+    pr.catch(() => {}); PREFETCH.set(p, pr) });
   const e = await get('effects'); e.effects.forEach(x => EFX[x.name] = x); e.fx.forEach(x => FXD[x.name] = x); BLENDS = e.blends; SHAPES = e.shapes; BLEND_INFO = e.blend_info || {}; GROUP_ORDER = e.group_order || [];
   LAYOUT = await get('layout'); layoutPreview(); openStream();
-  await loadPalettes(); PL = await get('playlists'); SCH = await get('schedule');
+  await loadPalettes();
+  if (t === 'create'){                  // the editor needs only the effects, the layout and the palettes: show it now,
+    ST = await (PREFETCH.get('status') || get('status')).catch(() => null) || ST;   // with what is playing known (refresh() below reuses this reply)
+    tabTo(t) }
+  PL = await get('playlists'); SCH = await get('schedule');
   drawPad(); txtInit(); await loadPresets(); plSelect(); schedForm(); await loadExtras(); await refresh(); setInterval(refresh, 2000); security();
   const noMic = listenSupport(); if (noMic){ listenExplain(noMic); $('listenBtn').setAttribute('aria-disabled', 'true'); $('listenBtn').style.opacity = .55 }
-  const t = store.get('tab', 'play'); if (t !== 'play') tabTo(t);
+  if (t !== 'play' && t !== 'create') tabTo(t);
   const su = await get('setup').catch(() => null);           // first run: no boxes or no location yet
   if (su && su.needed && store.get('setupSkip', '') !== '1') openSetup(su);
+  PREFETCH.clear();                                          // nothing asked at boot is reused later
 })();
 </script>
 <script>

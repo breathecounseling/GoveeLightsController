@@ -279,8 +279,8 @@ Notes for the curious:
   add `manifest.webmanifest` and `icons` as two more paths in the visitor *Bypass*
   application (step A7); they hold nothing private.
 * There is **no "service worker"** (offline cache). The app is only useful while it can
-  reach the box, and a cache could show you an old screen or old light settings. Every page
-  and every reply is loaded fresh each time.
+  reach the box, and a cache could show you an old screen or old light settings. The phone
+  may keep a copy of a page, but it asks the box every time, so you never see an old screen.
 * The **visitor page** is not an installable app on purpose: its link changes whenever you
   press "New link", and neighbours only need it for a minute. It still gets the house icon
   if someone bookmarks it.

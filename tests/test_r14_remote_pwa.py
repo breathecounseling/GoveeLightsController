@@ -132,7 +132,9 @@ class Served(unittest.TestCase):
         hdr = {**TUNNEL, "Cookie": f"{COOKIE}={tok}"}
         s, h, b = self.req("/", hdr)
         self.assertEqual(s, 200)
-        self.assertEqual(h["cache-control"], "no-store")                  # the UI is never cached
+        # the UI is never used stale: the phone may keep it but asks every time (ETag)
+        self.assertEqual(h["cache-control"], "private, no-cache")
+        self.assertTrue(h["etag"].startswith('W/"'))
         self.assertIn("frame-ancestors 'none'", h["content-security-policy"])
         self.assertIn(b'<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">', b)
         self.assertEqual(self.noted, ["lights.example.com"])
@@ -146,7 +148,7 @@ class Served(unittest.TestCase):
 
     def test_home_wifi(self):
         s, h, b = self.req("/", {"Host": "127.0.0.1:8080"})
-        self.assertEqual((s, h["cache-control"]), (200, "no-store"))
+        self.assertEqual((s, h["cache-control"]), (200, "private, no-cache"))
         a = json.loads(self.req("/api/auth", {"Host": "127.0.0.1:8080"})[2])
         self.assertEqual((a["access"], a["trusted"]), ("this_pc", True))
 
