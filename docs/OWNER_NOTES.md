@@ -141,12 +141,12 @@ previews were drawn by the same program that drives the lights. Now:
 
 * **The house keeps its pace.** The previews are drawn by a helper program on another core
   of the computer. Measured with a six-layer look (three FX each) on the house, on a phone
-  slowed four times: 20 fps with no pause over 58 ms while the list and the Mix tab load
+  slowed four times: 20 fps with no pause over about 60 ms while the list and the Mix tab load
   (before: 14-17 fps, pauses up to 185 ms).
 * **Only what you can see is drawn**, the top of the list first; scroll and the next ones
   come in. Closing the list stops the rest (before, about 50 more kept coming for a minute).
   A second open is instant (the phone keeps up to 150 previews).
-* **The app opens faster.** First open: about 170 kB instead of 860 kB; opening it again:
+* **The app opens faster.** First open: about 180 kB instead of 860 kB; opening it again:
   about 15 kB (the phone keeps the page and asks "anything new?"). On slow mobile data
   Create is ready in about 1 s instead of 4 s. The QR-code maker for the visitor sign
   loads only when it is needed.
