@@ -174,7 +174,8 @@ Everything is on **Play → Music**, in three steps.
 * **🎵 Play a song** (best, exactly in time). On the PC or the phone, pick an MP3, M4A or
   WAV. The app studies it once (a bar fills up: a few seconds on the PC, 10-20 seconds on the
   phone): the beats, kicks, snares and hi-hats, where someone sings, the chords, the quiet
-  parts and the drops. Only that study goes to the lights computer, never the song. Press
+  parts and the drops. That study goes to the lights computer (and, for the radio station, the
+  song's sound, kept on the PC only). Press
   **▶ Play**: the song plays from that device and the house knows every beat before it
   comes. Pause holds the house still for up to a minute; after that the look plays again
   (press Play and the lights follow the song again). Seeking jumps the lights with it.
@@ -230,6 +231,35 @@ Good to know:
 * Your songs' studies are kept in `user_songs` next to the app (never uploaded anywhere); one
   is only deleted when you tap Forget.
 * The microphone needs the secure (https) address from REMOTE.md on a phone.
+
+## Your own radio station (Dec 2026)
+
+Your words: "a real self hosted radio station with a preset playlist and a sign in the yard
+with the channel". The PC plays the songs out of its headphone socket into a small FM
+transmitter; cars in the street tune to your channel and the house moves exactly with
+the music (the lights follow the PC's own sound card, sample by sample). The set-up,
+what to buy and the curb test are in `docs/FM_STATION.md` (also on the phone from the
+Radio station card).
+
+What the PC does on its own:
+
+* **Its songs.** Each song you add in Play → Music is studied as before, and now its sound
+  is kept on the PC as well (in `user_songs`, never uploaded anywhere else): the PC can't
+  play a song it doesn't have. A song added before this shows **Add the audio**: pick the
+  same file again.
+* **On air** from sunset (or between two times you choose), on the days you tick. When it
+  starts, the house switches to the station's look (Concert: whole band unless you pick
+  another) and the playlist starts. At the end time the song playing finishes, then the
+  house goes back to what your normal schedule says (warm white till 11, say). If the PC
+  was asleep through the end time, it fades the music out within 10 seconds instead.
+* **Stop** keeps the station off for the rest of that evening; **Play** starts it again.
+* A song whose sound is missing is skipped (the card says which one). If the sound stops
+  (another program grabbed the sound card, a cable pulled), it tries once more from the same
+  place, then pauses and says why: tap Play to carry on.
+* No sound output on the PC: the card says "No sound output found on this computer"; the
+  lights still follow the playlist, silently.
+* Windows: turn off the system sounds (Settings → System → Sound → More sound settings →
+  Sounds: *No Sounds*) so a ding never goes out on the radio.
 
 ## Make your own look in 5 steps
 
