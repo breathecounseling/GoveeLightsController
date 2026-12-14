@@ -72,6 +72,7 @@ import time as _time
 from .. import geometry as geo
 from ..color import BLACK, hash01, lerp
 from ..effects import Param, frame_effect
+from ..effects import Tone
 from . import dusk_depth, hexcanvas as hx, night_sky, showpieces
 
 GROUP = "Across the house (2D)"
@@ -387,6 +388,8 @@ def ma_schedule(D_north: float, D_south: float, far: float, P) -> dict:
     Param("start_at", "number", 40, "Start at (s)", 0, 600, 1,
           help="where in the cycle a fresh start begins (40 s shows waves already overlapping)"),
     Param("seed", "int", 7, "Seed", 0, 9999, 1),
+    Tone("burst_color", "#ffffff", "Apex burst colour",
+         "the burst as the pulses collide and the sparkles in the shockwave's wake"),
 ], "Pairs of pulses leave the two far ends of the house together, race in along the rooflines, "
    "climb both sides of the gable and collide at the apex: a white burst, then a shockwave runs "
    "back down to both ends with a sparkling wake. The longer route launches first so both always "
@@ -409,8 +412,9 @@ def meet_at_apex(t, ctx, P, st):
     tau = (ctx.clock + P["start_at"]) % cyc
     cn, cs = P["color_north"], P["color_south"]
     coll = P["collision_color"]
+    burst = P.get("burst_color", WHITE)
     if max(coll) <= 0.0:
-        coll = lerp(lerp(cn, cs, 0.5), WHITE, 0.35)
+        coll = lerp(lerp(cn, cs, 0.5), burst, 0.35)
         m = max(coll) or 1.0
         coll = _sc(coll, 1.0 / m)
     lit = tau < S["dark_from"]
@@ -451,13 +455,13 @@ def meet_at_apex(t, ctx, P, st):
             w = math.exp(-(x / 0.7) ** 2) if x > 0 else math.exp(x / 6.0)
             if w > 0.01:
                 if x < 0 and hash01(i, k, int(age * 12), seed) > 0.85:
-                    frame[i] = _mx(frame[i], WHITE, w)
+                    frame[i] = _mx(frame[i], burst, w)
                 else:
                     frame[i] = _mx(frame[i], coll, w)
         # the collision: a white burst at the apex, then the shockwave back out
         if age < MA_BURST:
             for i in crown:
-                frame[i] = WHITE
+                frame[i] = burst
         r = vs * age - 1.0
         sdl, sh = plan["shock_d"], plan["shock"]
         lo = bisect.bisect_left(sdl, r - 9.0)
@@ -473,7 +477,7 @@ def meet_at_apex(t, ctx, P, st):
                 if hash01(i, k, slot, seed) > 0.78:
                     w = max(w, 0.9 * math.exp(x / 8.0))
                     if w > 0.05:
-                        frame[i] = _mx(frame[i], WHITE, w)
+                        frame[i] = _mx(frame[i], burst, w)
                         continue
             if w > 0.01:
                 frame[i] = _mx(frame[i], coll, w)
@@ -573,6 +577,9 @@ def sv_schedule(P, span: float, cycle_no: int) -> dict:
           help="time the finale's white-out to land on the local time below (e.g. midnight)"),
     Param("finale_at", "text", "00:00", "Finale at (HH:MM)"),
     Param("seed", "int", 3, "Seed", 0, 9999, 1),
+    Tone("flash_color", "#ffffff", "Flash colour", "the hot core of every salvo and the finale's white-out"),
+    Tone("gold_color", "#ff9e29", "Finale gold", "the finale's glitter cools from the flash colour to this",
+         exact=(1.0, 0.62, 0.16)),
 ], "A choreographed pyro front across the whole house: each salvo flashes the zigzag outward "
    "from the apex in rings, fires the gable outline down and chases the top roofline out to both "
    "ends, while the lowest roofline fires inward from both ends to its peak, which flashes last. "
@@ -613,7 +620,8 @@ def salvo(t, ctx, P, st):
                 sched.clear()
             sched[c] = sv_schedule(P, plan["span"], c)
     S, S_prev = sched[cn], sched[cn - 1]
-    cols = P["colors"] or [WHITE]
+    white = P.get("flash_color", WHITE)
+    cols = P["colors"] or [white]
     K = len(cols)
     gain = P["intensity"]
     part, arr = plan["part"], plan["arr"]
@@ -621,17 +629,17 @@ def salvo(t, ctx, P, st):
     if tau >= S["white"]:
         if tau < S["glitter"]:
             for i in idx:
-                frame[i] = _sc(WHITE, gain)
+                frame[i] = _sc(white, gain)
             return frame
         if tau < S["dark"]:
             # glitter cooling from white to gold: a held glow that fades, and full-brightness
             # glints, each bulb on its own phase (no more than one per bulb per SV_GLINT)
             age = tau - S["glitter"]
             cool = age / 2.0
-            gold = (1.0, 0.62, 0.16)
-            basec = lerp(WHITE, gold, min(1.0, cool * 1.6))
+            gold = P.get("gold_color", (1.0, 0.62, 0.16))
+            basec = lerp(white, gold, min(1.0, cool * 1.6))
             fade = 0.7 if age < SV_HOLD else 0.7 * math.exp(-(age - SV_HOLD) / 0.5)
-            glint = lerp(WHITE, gold, min(1.0, cool * 1.3))
+            glint = lerp(white, gold, min(1.0, cool * 1.3))
             pg = 0.25 - 0.13 * cool
             seed = P["seed"]
             gl = age - SV_HOLD
@@ -665,7 +673,7 @@ def salvo(t, ctx, P, st):
                 w = math.exp(-age / SV_DECAY)
                 c = ca[pi]
                 if age < SV_CORE:
-                    c = lerp(WHITE, c, age / SV_CORE)
+                    c = lerp(white, c, age / SV_CORE)
                 frame[i] = _addc(frame[i], c, w * gain)
     return _finish(frame, idx)
 
@@ -839,6 +847,8 @@ def _pc_zone_level(z_t: float, rng_list, relight_t: float | None, tau: float) ->
     Param("start_at", "number", 18, "Start at (s)", 0, 300, 0.5,
           help="where in the cycle a fresh start begins (18 s: just before the power fails)"),
     Param("seed", "int", 13, "Seed", 0, 9999, 1),
+    Tone("inrush_color", "#ffd99e", "Inrush flash colour", "the warm flash as each zone's power comes back",
+         exact=(1.0, 0.85, 0.62)),
 ], "Halloween colours (acid green roofline, deep violet below, embers on the gable, a red top) "
    "while something unseen wanders the house: bulbs go dead where it is and brown out at its "
    "edges. Then the power fails zone by zone from the bottom of the house up, every bulb goes "
@@ -954,7 +964,7 @@ def power_cut(t, ctx, P, st):
         z_t = fail0 + zi * step
         rel_t = rel0 + (nz - 1 - zi) * rstep
         zl[zi] = _pc_zone_level(z_t, fl[zi], rel_t if tau >= beat0 else None, tau)
-    inrush = (1.0, 0.85, 0.62)
+    inrush = P.get("inrush_color", (1.0, 0.85, 0.62))
     for i in idx:
         rl = role[i]
         if rl == 0:
@@ -1098,6 +1108,8 @@ def _td_level(C, P, y_lo, y_hi, tt: float) -> tuple[float, float]:
     Param("start_at", "number", -1, "Start at (s)", -1, 3600, 1,
           help="where in the cycle a fresh start begins; -1 = as the surface reaches the long flat eaves"),
     Param("seed", "int", 5, "Seed", 0, 9999, 1),
+    Tone("spray_color", "#ffffff", "Spray colour",
+         "the churn as each pour lands, the sparkle in the foam and the flash as the apex goes under"),
 ], "The whole house is one tank of liquid. The level rises over about three minutes in pours "
    "(each one sloshes the surface and churns the lowest roofline white) until the apex goes "
    "under with a flash, holds shimmering, drains, and rises again in the next colours. Below "
@@ -1152,6 +1164,7 @@ def tide(t, ctx, P, st):
     B = _sc(P["color_above"], P["sky"])
     ax = H["ax"]
     seed = P["seed"]
+    spray = P.get("spray_color", WHITE)
     slot = int(T / 0.12)
     churn = 0.0
     for (tk, _, _) in C["pours"]:
@@ -1174,22 +1187,22 @@ def tide(t, ctx, P, st):
             depth = -(dy + TD_FOAM)
             c = _sc(A, gain * (1.0 - (1.0 - floor) * min(1.0, depth / TD_SHADE)))
             if churn > 0 and i in low and hash01(i, slot, seed, 3) < 0.45 * churn:
-                c = _mx(c, WHITE, churn)
+                c = _mx(c, spray, churn)
             elif shimmer and y_top - y < TD_SHADE and hash01(i, slot, seed, 21) > 0.9:
                 c = F
         elif dy <= TD_FOAM:
             c = F
             if hash01(i, slot, seed, 9) > 0.86:
-                c = WHITE
+                c = spray
         else:
             c = B
         frame[i] = c
     if flash:
         # the apex goes under: the whole house foams white for a moment
         w = 1.0 - (tt - cov) / TD_FLASH
-        fc = lerp(F, WHITE, 0.6)
+        fc = lerp(F, spray, 0.6)
         for i in idx:
-            frame[i] = lerp(fc, WHITE, w)
+            frame[i] = lerp(fc, spray, w)
     return frame
 
 
@@ -1296,6 +1309,10 @@ def ll_state(steps_n: int, P) -> dict:
     Param("first_lap", "bool", False, "Start in the dark",
           help="start with every bulb out (off: start part way round, the house already 60% lit)"),
     Param("seed", "int", 11, "Seed", 0, 9999, 1),
+    Tone("flicker_color", "#ff6b0f", "Flicker colour", "the deeper orange each flame flickers towards",
+         exact=(1.0, 0.42, 0.06)),
+    Tone("catch_color", "#ffe6a8", "Catch colour",
+         "the white-gold flare as each bulb takes, and the lantern's glow on the next bulb", exact=(1.0, 0.9, 0.66)),
 ], "An unhurried lamplighter walks the house lighting each bulb to bright candlelight, with a "
    "white-gold catch as it takes: along the lower roofline, up both sides of the gable, round "
    "the top roofline, then the zigzag row by row and the apex last, and round again. Every bulb "
@@ -1327,8 +1344,8 @@ def lamplighter(t, ctx, P, st):
     T = ctx.clock + S["offset"]
     seed = P["seed"]
     c1, c2 = P["color"], P["accent_color"]
-    deep = (1.0, 0.42, 0.06)
-    flare = (1.0, 0.9, 0.66)
+    deep = P.get("flicker_color", (1.0, 0.42, 0.06))
+    flare = P.get("catch_color", (1.0, 0.9, 0.66))
     step_of, ordn, fl = st["step_of"], st["ordn"], st["fl"]
     head = ((T % lap) / pace) if T >= 0 else -1.0
     head_lap = math.floor(T / lap)

@@ -20,6 +20,7 @@ from .. import geometry as geo
 from .. import livedata
 from ..color import BLACK, Color, clamp, hash01, hex_to_rgb, lerp, palette
 from ..effects import Param, effect, travel
+from ..effects import Tone
 from ..fx import fx
 from ..schedule import sun_times
 
@@ -209,6 +210,10 @@ AURORA = [H("#00ff60"), H("#10ff90"), H("#00e0c0"), H("#9020ff")]
           help="0 with longitude 0 = the house's location from the schedule settings"),
     Param("lon", "number", 0, "Longitude (east +)", -180, 180, 0.0001,
           help="0 with latitude 0 = the house's location from the schedule settings"),
+    Tone("glow_color", "#ffa818", "Sunset glow colour", "the afterglow low on the side where the sun went down"),
+    Tone("star_color", "#e8eeff", "Star colour", "the twinkling stars once it's dark"),
+    Tone("aurora_colors", ["#00ff60", "#10ff90", "#00e0c0", "#9020ff"], "Aurora colours",
+         "the night aurora's curtains, low to high (with Night aurora above 0)", "colors"),
 ], "The house glows like the sky behind it right now: gold and orange low on the porch, rose and "
    "violet across the eaves and deep blue at the apex as the sun sets, deepening through twilight "
    "into a calm night palette with a few twinkling stars. Soft cloud-like patches drift across.",
@@ -225,7 +230,7 @@ def dusk(t, p, P):
         dx = far / 0.45
         w = g * math.exp(-dx * dx) * (1 - h)
         if w > 0.004:
-            c = lerp(c, GLOW, min(1.0, w))
+            c = lerp(c, P.get("glow_color", GLOW), min(1.0, w))
     cl = P["clouds"]
     if cl > 0:
         x = p.x * 0.16 - travel(t, P) * 0.16
@@ -244,7 +249,7 @@ def dusk(t, p, P):
             v = _vnoise(p.x * 0.1 + t * 0.14, t * 0.06, 23)
             v = clamp((v - 0.25) * 2.5)
             if v > 0:
-                col = palette(AURORA, _vnoise(p.x * 0.035 - t * 0.04, 0.5, 29), cyclic=False)
+                col = palette(P.get("aurora_colors", AURORA), _vnoise(p.x * 0.035 - t * 0.04, 0.5, 29), cyclic=False)
                 c = lerp(c, col, au * wn * hh * v)
     st = P["stars"]
     if wn > 0 and st > 0 and h > P["star_height"]:
@@ -260,7 +265,7 @@ def dusk(t, p, P):
                 tw = 0.5 + 0.5 * math.sin(t * (0.6 + 1.4 * r) * 2 * math.pi + r * 40)
                 s += w * tw ** 6
         if s > 0.002:
-            c = lerp(c, STAR, wn * min(1.0, s))
+            c = lerp(c, P.get("star_color", STAR), wn * min(1.0, s))
     return (clamp(c[0]), clamp(c[1]), clamp(c[2]))
 
 

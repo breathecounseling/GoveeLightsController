@@ -72,6 +72,7 @@ import random
 from ..audio import pulse
 from ..color import BLACK, hash01, lerp, palette
 from ..effects import Param, frame_effect
+from ..effects import Tone
 from . import hexcanvas as hx
 from .music import _new_beat
 from .showpieces import _roof_chains
@@ -384,6 +385,8 @@ def _pw_line_keys(H: House) -> tuple[dict, dict]:
     Param("start_at", "number", 8, "Start (s into the cycle)", 0, 120, 0.5,
           help="where in the cycle the scene opens; 0 opens on the aligned column"),
     Param("seed", "int", 1, "Seed", 0, 9999, 1, help="turns which row gets which colour"),
+    Tone("flash_color", "#ffffff", "Flash colour",
+         "the apex and the flash along the eaves as the column comes back, and the bobs' bright turns"),
 ], "A kinetic-sculpture pendulum wave on the front gable: each honeycomb row swings a bob of "
    "light, each a little faster than the row below, so the rows go from one column to a snake, "
    "braids and apparent chaos and back into a column. The rooflines brighten as the column "
@@ -391,12 +394,13 @@ def _pw_line_keys(H: House) -> tuple[dict, dict]:
    "the porch line to the garage peak. The gable outline ticks where the bobs turn; the eaves and porch line pulse in "
    "mirror-image bands around the gable. Target the whole house.", group="Physics")
 def pendulum_wave(t, ctx, P, st):
+    hot = P.get("flash_color", WHITE)
     H = house(ctx)
     n = len(H.px)
     frame = [BLACK] * n
     if not H.idx:
         return frame
-    cols = P["colors"] or [WHITE]
+    cols = P["colors"] or [hot]
     nc = len(cols)
     off = (P["seed"] - 1) % nc
     cols = cols[off:] + cols[:off]
@@ -428,7 +432,7 @@ def pendulum_wave(t, ctx, P, st):
                 if v > w:
                     w = v
             if w > 0.01:
-                cc = lerp(col, WHITE, 0.3 * (w - 0.85) / 0.15) if w > 0.85 else col
+                cc = lerp(col, hot, 0.3 * (w - 0.85) / 0.15) if w > 0.85 else col
                 frame[c.i] = _scale(cc, w)
     # the gable outline: a tick where each row's bob turns round
     if H.outline and rows:
@@ -441,7 +445,7 @@ def pendulum_wave(t, ctx, P, st):
             if not side:
                 continue
             b = min(side, key=lambda i: abs(px[i].y - y))
-            _put(frame, b, lerp(cols[k % nc], WHITE, 0.4), (abs(s) - 0.97) / 0.03)
+            _put(frame, b, lerp(cols[k % nc], hot, 0.4), (abs(s) - 0.97) / 0.03)
     # the long lines: a pendulum per bulb, keyed by distance from the centre line; they
     # brighten over the last quarter of the cycle, building up to the realignment
     a = max(0.0, 1.0 - (Tm - tau) / (PW_BUILD * Tm))
@@ -476,7 +480,7 @@ def pendulum_wave(t, ctx, P, st):
         if rem < 0.3:
             a = max(a, 1.0 - rem / 0.3)
         for i in H.apex:
-            _put(frame, i, WHITE, a)
+            _put(frame, i, hot, a)
     # the release: white running out from the gable along the roofline, and down the lowest
     # line from end to end, each bulb fading over half a second
     if tau < PW_LOW_START + PW_LOW_RUN + PW_RELEASE:
@@ -485,10 +489,10 @@ def pendulum_wave(t, ctx, P, st):
         for i, d in st["delay"].items():
             u = tau - d
             if 0 <= u < PW_RELEASE:
-                _put(frame, i, WHITE, 1.0 - u / PW_RELEASE)
+                _put(frame, i, hot, 1.0 - u / PW_RELEASE)
         if not rows and tau < PW_RELEASE:
             for i in H.apex:
-                _put(frame, i, WHITE, 1.0 - tau / PW_RELEASE)
+                _put(frame, i, hot, 1.0 - tau / PW_RELEASE)
     return frame
 
 
@@ -613,6 +617,7 @@ def strings_u(s, f: float) -> list[float]:
     Param("coupling", "number", 0.1, "How much the porch line answers", 0, 1, 0.05,
           help="how strongly a vibration hands itself from one line to the other and back"),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
+    Tone("flash_color", "#ffffff", "Apex flash colour", "the apex flashes this colour on a hard pluck"),
 ], "The top roofline and the porch line are two coupled strings: plucks run along them as "
    "packets of light, reflect inverted off the ends (amber comes back teal) and hand their energy "
    "from one line to the other and back. The front gable is the soundboard: it fills with the "
@@ -719,7 +724,7 @@ def strings(t, ctx, P, st):
     age = clock - st["flash"]
     if 0 <= age < 0.6:
         for i in H.apex:
-            _put(frame, i, WHITE, 1.0 - age / 0.6)
+            _put(frame, i, P.get("flash_color", WHITE), 1.0 - age / 0.6)
     return frame
 
 
@@ -804,6 +809,7 @@ class Kuramoto:
     Param("start_at", "number", 30, "Start (s into the cycle)", 0, 240, 1,
           help="where in the cycle the scene opens; 0 opens with every firefly on its own"),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
+    Tone("flash_color", "#ffffff", "Flash colour", "the bright cores once they flash as one, and the apex marking each beat"),
 ], "Every bulb is a firefly flashing at its own rhythm, listening only to its neighbours along the "
    "lines and on the gable's honeycomb. As the pull to agree rises, waves of agreement travel along "
    "the eaves until the whole house flashes as one, with white cores and the apex marking each beat; "
@@ -835,6 +841,7 @@ def in_step(t, ctx, P, st):
     base = [lerp(pale[0], ca, sat[0]), lerp(pale[1], cb, sat[1])]
     core = [min(1.0, max(0.0, (km.R[p] - 0.95) / 0.03)) for p in (0, 1)]
     cos = math.cos
+    flash = P.get("flash_color", WHITE)
     nodes, phi, pop = km.G.nodes, km.phi, km.pop
     for k, i in enumerate(nodes):
         c = cos(phi[k])
@@ -844,12 +851,12 @@ def in_step(t, ctx, P, st):
         p = pop[k]
         col = base[p]
         if core[p] > 0 and b > 0.5:
-            col = lerp(col, WHITE, 0.75 * core[p] * (b - 0.5) / 0.5)
+            col = lerp(col, flash, 0.75 * core[p] * (b - 0.5) / 0.5)
         frame[i] = _scale(col, b)
     if km.R[0] > 0.95 and H.apex:
         f = (km.R[0] - 0.95) / 0.05 * max(0.0, cos(km.psi[0])) ** 12
         for i in H.apex:
-            _put(frame, i, WHITE, f)
+            _put(frame, i, flash, f)
     return frame
 
 
@@ -965,6 +972,8 @@ def sf_beats(t0: float, t1: float, phase: float, period: float, squeeze) -> tupl
           help="random single-bulb flickers and the odd stray front (spooky)"),
     Param("glow", "number", 0.0, "Resting glow", 0, 0.45, 0.01, help="the front colour, faintly, everywhere at rest"),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
+    Tone("edge_color", "#ffffff", "Leading edge colour",
+         "the white-hot leading edge of every front, the sparks and the whole-house flash"),
 ], "An excitable medium on the whole house: a lit bulb lights its resting neighbours a moment "
    "later and then must rest, so fronts of light run along the lines and climb the gable's "
    "honeycomb as chevrons. The apex and the far end of the house beat at slightly different "
@@ -974,6 +983,7 @@ def sf_beats(t0: float, t1: float, phase: float, period: float, squeeze) -> tupl
    "house flashes and it starts again slowly. Target the "
    "whole house.", group="Physics")
 def signal_fire(t, ctx, P, st):
+    hot = P.get("edge_color", WHITE)
     H = house(ctx)
     n = len(H.px)
     frame = [BLACK] * n
@@ -1050,12 +1060,12 @@ def signal_fire(t, ctx, P, st):
     exp = math.exp
     ra = clock - st["rel"]
     if 0 <= ra < 1.5:                                 # after a release: white, then the front colour fading
-        rc = lerp(WHITE, col, ra / 0.2) if ra < 0.2 else _scale(col, exp(-(ra - 0.2) / 0.3))
+        rc = lerp(hot, col, ra / 0.2) if ra < 0.2 else _scale(col, exp(-(ra - 0.2) / 0.3))
         base = rc if base is None else (max(rc[0], base[0]), max(rc[1], base[1]), max(rc[2], base[2]))
     for k, i in enumerate(G.nodes):
         age = clock - ex.fired[k]
         if 0 <= age < EXCITED:
-            c = lerp(WHITE, col, age / EXCITED)
+            c = lerp(hot, col, age / EXCITED)
         elif EXCITED <= age < RECOVER:
             c = _scale(tail, exp(-(age - EXCITED) / 0.25))
             if base is not None:
@@ -1063,7 +1073,7 @@ def signal_fire(t, ctx, P, st):
         else:
             c = base
         if mis > 0 and hash01(k, slot, seed) < mis * 0.012:
-            c2 = _scale(lerp(col, WHITE, 0.3), 0.45 + 0.5 * hash01(k, slot, seed + 1))
+            c2 = _scale(lerp(col, hot, 0.3), 0.45 + 0.5 * hash01(k, slot, seed + 1))
             c = c2 if c is None else (max(c[0], c2[0]), max(c[1], c2[1]), max(c[2], c2[2]))
         if c is not None:
             frame[i] = c
@@ -1287,6 +1297,8 @@ def _outline_halves(H: House) -> list[list[int]]:
     Param("prefill", "number", 0.4, "Bins already filled at the start", 0, 0.95, 0.05,
           help="so the bell curve is there from the first moment"),
     Param("seed", "int", 1, "Seed", 0, 9999, 1),
+    Tone("highlight", "#ffffff", "Highlight colour",
+         "each peg's flash, the balls' bright cores, and the flash when the bins are full"),
 ], "The front gable's honeycomb as a real Galton board: balls of light drop from the apex and "
    "bounce left or right at every row (each peg flashes), roll out along the eaves and pile up in "
    "bins all the way to both ends of the house, so the bell curve shows as brightness peaking at "
@@ -1294,13 +1306,14 @@ def _outline_halves(H: House) -> list[list[int]]:
    "the pour runs down the gable outline and the bins empty along the porch line as comets, and "
    "it starts again. Target the whole house.", group="Physics")
 def galton(t, ctx, P, st):
+    hot = P.get("highlight", WHITE)
     H = house(ctx)
     n = len(H.px)
     frame = [BLACK] * n
     if not H.idx:
         return frame
     clock = ctx.clock
-    cols = list(P["colors"] or []) + [(1.0, 0.85, 0.55), (1.0, 0.63, 0.0), WHITE][len(P["colors"] or []):]
+    cols = list(P["colors"] or []) + [(1.0, 0.85, 0.55), (1.0, 0.63, 0.0), hot][len(P["colors"] or []):]
     cball, clo, chi = cols[0], cols[1], cols[2]
     bias = P["bias"]
     rate = max(0.1, P["drop_rate"])
@@ -1363,8 +1376,8 @@ def galton(t, ctx, P, st):
             f = tau / GALTON_ROW_T - k
             f = f * f                                     # falling: faster towards the next peg
             a, b = B.cell[d["path"][k]], B.cell[d["path"][k + 1]]
-            _put(frame, a.i, WHITE, 1.0 - f)
-            _put(frame, b.i, WHITE, f)
+            _put(frame, a.i, hot, 1.0 - f)
+            _put(frame, b.i, hot, f)
             for m in range(k + 1):                        # each peg it struck: a tick
                 age = tau - m * GALTON_ROW_T
                 if age < 0.12:
@@ -1380,7 +1393,7 @@ def galton(t, ctx, P, st):
             s = D * (1 - (1 - u) * (1 - u))
             k = min(D, int(s))
             f = s - k
-            col = lerp(cball, WHITE, 0.35)
+            col = lerp(cball, hot, 0.35)
             _put(frame, roll[k], col, 1.0 - f if k < D else 1.0)
             if k < D:
                 _put(frame, roll[k + 1], col, f)
@@ -1410,7 +1423,7 @@ def galton(t, ctx, P, st):
         bulbs = B.bin_bulbs(s, j)
         if phase == "flash":
             for i in bulbs:
-                _put(frame, i, WHITE, 1.0)
+                _put(frame, i, hot, 1.0)
             continue
         if v <= 0:
             continue
@@ -1423,7 +1436,7 @@ def galton(t, ctx, P, st):
             if 0 <= la < 0.35:
                 b = max(b, 1.0 - la / 0.35 * (1.0 - lvl))
                 if q == 1:
-                    _put(frame, i, WHITE, 1.0 - la / 0.35)
+                    _put(frame, i, hot, 1.0 - la / 0.35)
             _put(frame, i, col, b)
     # the lowest line glows brighter as the fullest bin nears the top (it knows the pour is
     # coming); the garage peak above it a little brighter still
@@ -1453,10 +1466,10 @@ def galton(t, ctx, P, st):
                 for m in range(6):
                     pos = int(head) - m
                     if 0 <= pos < len(half):
-                        _put(frame, half[pos], WHITE if m == 0 else chi, 1.0 - m / 6)
+                        _put(frame, half[pos], hot if m == 0 else chi, 1.0 - m / 6)
             if tt0 < 0.25:
                 for i in H.apex:
-                    _put(frame, i, WHITE, 1.0)
+                    _put(frame, i, hot, 1.0)
         if low is not None:
             order = low.order
             kmid = min(range(len(order)), key=lambda k: abs(low.x[k] - H.ax))
@@ -1485,7 +1498,7 @@ def galton(t, ctx, P, st):
                     pos = head - m
                     if 0 <= pos <= span:
                         i = order[kmid + step * int(pos)]
-                        c = WHITE if m == 0 else lerp(clo, chi, fr)
+                        c = hot if m == 0 else lerp(clo, chi, fr)
                         _put(frame, i, c, (0.4 + 0.6 * fr) * (1 - m / 7))
         if not alive:
             st["phase"], st["pt"] = "fill", clock
@@ -1495,5 +1508,5 @@ def galton(t, ctx, P, st):
         tau = clock - d["t0"]
         if 0 <= tau < 0.12:
             for i in H.apex:
-                _put(frame, i, lerp(cball, WHITE, 0.6), 1.0 - tau / 0.12)
+                _put(frame, i, lerp(cball, hot, 0.6), 1.0 - tau / 0.12)
     return frame

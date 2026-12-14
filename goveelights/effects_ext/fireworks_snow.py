@@ -23,6 +23,7 @@ import random
 
 from ..color import BLACK, fbm2, hash01, lerp, noise2
 from ..effects import Param, frame_effect
+from ..effects import Tone
 from ..geometry import near, splat
 from ..sparkle import glint
 
@@ -59,6 +60,7 @@ STYLES = ["Mixed", "Peony", "Ring", "Willow", "Two-tone", "Crackle"]
 SHELL, SPARK, EMBER, FLASH = 0, 1, 2, 3
 GOLD = (1.0, 0.62, 0.18)
 HOT = (1.0, 0.93, 0.8)
+CRACKLE = (1.0, 0.95, 0.8)
 
 
 def _fw_setup(ctx, P, st):
@@ -135,7 +137,8 @@ def _launch(st, P, rng, big=False):
     by = max(by, y0 + 3.0)
     if big:
         by += 0.6
-    cols = P["colors"] or [GOLD]
+    gold = P.get("gold_color", GOLD)
+    cols = P["colors"] or [gold]
     col = cols[rng.randrange(len(cols))]
     col2 = cols[rng.randrange(len(cols))] if len(cols) > 1 else lerp(col, (1, 1, 1), 0.6)
     style = P["style"]
@@ -149,7 +152,7 @@ def _launch(st, P, rng, big=False):
     # [kind, x, y, vx, vy, age, life, colour, style, colour2, seed, x0, y0, bx, by, big]
     st["parts"].append([SHELL, x0, y0, 0.0, 0.0, 0.0, rise, col, style, col2, rng.randrange(1 << 30),
                         x0, y0, bx, by, big])
-    st["parts"].append([FLASH, x0, y0 + 0.3, 0.0, 0.0, 0.0, 0.22, GOLD, "launch", None, 0, 0, 0, 0, 0, False])
+    st["parts"].append([FLASH, x0, y0 + 0.3, 0.0, 0.0, 0.0, 0.22, gold, "launch", None, 0, 0, 0, 0, 0, False])
 
 
 def _burst(st, P, rng, s):
@@ -157,8 +160,9 @@ def _burst(st, P, rng, s):
     n = int(P["burst_size"] * (0.85 + 0.3 * rng.random()) * (1.35 if big else 1.0))
     v0 = P["burst_speed"] * (0.9 + 0.2 * rng.random()) * (1.15 if big else 1.0)
     parts = st["parts"]
+    gold = P.get("gold_color", GOLD)
     if style == "Willow":
-        col = col2 = lerp(GOLD, col, 0.15)
+        col = col2 = lerp(gold, col, 0.15)
     rot = rng.random() * math.tau
     for k in range(n):
         if style == "Ring":
@@ -176,7 +180,7 @@ def _burst(st, P, rng, s):
         ang = rng.random() * math.tau
         sp = v0 * 0.45 * rng.random()
         parts.append([EMBER, x, y, math.cos(ang) * sp, math.sin(ang) * sp, -0.25 * rng.random(),
-                      2.6 + 2.2 * rng.random(), lerp(col, GOLD, 0.6), style, col2, rng.randrange(1 << 30),
+                      2.6 + 2.2 * rng.random(), lerp(col, gold, 0.6), style, col2, rng.randrange(1 << 30),
                       0, 0, 0, 0, False])
     # the glow on the roof keeps the shell's own colour (a whitened red reads pink from the street)
     parts.append([FLASH, x, y, 0, 0, 0.0, 0.3, col, "burst", None, 0, 0, 0, 0, 0, big])
@@ -300,6 +304,12 @@ def _fw_step(st, P, rng, dt, g):
     Param("launch_zone", "choice", "Porch", "Launch from", options=LAUNCH_ZONES,
           help="bulbs the shells launch from (falls back to the bottom of the target)"),
     Param("seed", "int", 7, "Seed", 0, 9999, 1),
+    Tone("shell_color", "#ffb859", "Rising shell colour", "the spark that climbs before each burst", exact=(1.0, 0.72, 0.35)),
+    Tone("flash_color", "#ffedcc", "Burst flash colour", "sparks are born this colour (white-hot) and cool into the shell's colour",
+         exact=HOT),
+    Tone("gold_color", "#ff9e2e", "Gold (willows, embers, launch)",
+         "the gold of willow shells, the embers drifting down and the puff on the porch at each launch", exact=GOLD),
+    Tone("crackle_color", "#fff2cc", "Crackle colour", "the bright pops of crackling shells", exact=CRACKLE),
 ], "Fireworks launched from the porch: a bright spark climbs into the front gable, slows and "
    "bursts at apex height into coloured sparks that spread, droop under gravity, glitter and "
    "fade, with gold willows, rings, crackling shells and embers drifting down onto the roofline.",
@@ -368,6 +378,7 @@ def fireworks(t, ctx, P, st):
 
     # ---------------------------------------------------------- render
     crackle = P["crackle"]
+    shell, hot, crk = P.get("shell_color", (1.0, 0.72, 0.35)), P.get("flash_color", HOT), P.get("crackle_color", CRACKLE)
     fresh = list(frame)
     allowed = st["allowed"]
     flashes = []
@@ -375,7 +386,7 @@ def fireworks(t, ctx, P, st):
         kind, age, life = s[0], s[5], s[6]
         if kind == SHELL:
             fl = 0.75 + 0.25 * hash01(s[10], int(clock * 30))
-            splat(fresh, L, s[1], s[2], (fl, fl * 0.72, fl * 0.35), 1.1, allowed)
+            splat(fresh, L, s[1], s[2], (fl * shell[0], fl * shell[1], fl * shell[2]), 1.1, allowed)
             continue
         if kind == FLASH:
             flashes.append(s)
@@ -386,13 +397,13 @@ def fireworks(t, ctx, P, st):
         if kind == SPARK:
             col = s[9] if s[8] == "Two-tone" and u > 0.45 else s[7]
             if u < 0.12:                           # white-hot at the moment of the burst
-                col = lerp(HOT, col, u / 0.12)
+                col = lerp(hot, col, u / 0.12)
             bright = (1 - u) ** 1.1
             if s[8] == "Willow":
                 bright = (1 - u) ** 0.9 * 0.85
             if s[8] == "Crackle" and u > 0.4:
                 on = hash01(s[10], int(clock * 18)) < 0.45
-                col, bright = ((1.0, 0.95, 0.8), 0.95) if on else (col, bright * 0.15)
+                col, bright = (crk, 0.95) if on else (col, bright * 0.15)
             elif crackle > 0 and u > 0.5:
                 bright *= 1 - crackle * 0.8 * hash01(s[10], int(clock * 14))
             c = (col[0] * bright, col[1] * bright, col[2] * bright)

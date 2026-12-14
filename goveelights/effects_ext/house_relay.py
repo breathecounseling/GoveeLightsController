@@ -48,6 +48,7 @@ import datetime as _dt
 from .. import geometry as geo
 from ..color import BLACK, hash01
 from ..effects import Param, frame_effect, travel
+from ..effects import Tone
 from . import dusk_depth
 from . import hexcanvas as hx
 from . import showpieces
@@ -455,15 +456,15 @@ def _fuse_cycle(plan, P, n: int) -> dict:
             "handoffs": handoffs, "t_hop": handoffs[0][1] if handoffs else 0.0}
 
 
-def _ember_lut(fuse_col, resid):
+def _ember_lut(fuse_col, resid, core=CORE, orange=ORANGE):
     out = []
     for k in range(LUT_LEN):
         a = k * LUT_STEP
         if a < 0.06:
-            col = _lerp(CORE, fuse_col, a / 0.06)
+            col = _lerp(core, fuse_col, a / 0.06)
         else:
             h = min(1.0, (a - 0.06) / 1.0)
-            col = _lerp(fuse_col, ORANGE, h / 0.35) if h < 0.35 else _lerp(ORANGE, DEEP_RED, (h - 0.35) / 0.65)
+            col = _lerp(fuse_col, orange, h / 0.35) if h < 0.35 else _lerp(orange, DEEP_RED, (h - 0.35) / 0.65)
         out.append(_lerp(resid, col, math.exp(-a / 0.8)))
     return out
 
@@ -516,6 +517,14 @@ def _parse_hhmm(s: str) -> tuple[int, int]:
           help="time the fuses so a finale flash lands exactly at the time below (local time)"),
     Param("finale_at", "text", "00:00", "Finale at (HH:MM)"),
     Param("seed", "int", 7, "Seed", 0, 9999, 1),
+    Tone("core_color", "#fff0b8", "Spark colour",
+         "the white-hot core of the burning head, its sputter sparks and the apex in the beat before the flash",
+         exact=CORE),
+    Tone("ember_color", "#ff5c08", "Ember colour", "the orange fringe ahead of the head and the trail as it cools",
+         exact=ORANGE),
+    Tone("flash_color", "#ffffff", "Finale flash colour", "the whole-house flash before the colour falls"),
+    Tone("gold_color", "#ffad29", "Glitter gold", "a double fuse's release glitters from the flash colour to this",
+         exact=GOLD),
 ], "A fuse burns along the whole house: along the porch and garage, up to the eaves, splits "
    "up both slopes of the gable, fills the zigzag row by row to the apex. A beat of darkness, "
    "a white flash, and the colour falls from the roof to the porch. Target the whole house.",
@@ -570,19 +579,21 @@ def fuse(t, ctx, P, st):
         n = math.floor(x / period)
         u = x - n * period
     cyc = cycle(n)
-    cols = P["colors"] or [WHITE]
+    core, orange = P.get("core_color", CORE), P.get("ember_color", ORANGE)
+    white = P.get("flash_color", WHITE)
+    cols = P["colors"] or [white]
     C = cols[n % len(cols)]
     Cp = cols[(n - 1) % len(cols)]
     ember = P["ember"]
     resid, bgp = _sc(C, ember), _sc(Cp, ember)
     T, ta = cyc["T"], cyc["t_apex"]
     if u < ta:
-        lk = ("lut", tuple(C), ember, tuple(P["fuse_color"]))
+        lk = ("lut", tuple(C), ember, tuple(P["fuse_color"]), core, orange)
         lut = st.get(lk)
         if lut is None:
             for k in [k for k in st if isinstance(k, tuple) and k and k[0] == "lut"]:
                 del st[k]
-            lut = st[lk] = _ember_lut(P["fuse_color"], resid)
+            lut = st[lk] = _ember_lut(P["fuse_color"], resid, core, orange)
         for i in idx:
             a = u - T.get(i, ta)
             if a < 0:
@@ -595,10 +606,10 @@ def fuse(t, ctx, P, st):
         # (w rounded: the finale's frames fall the same way however travel was summed)
         v = 0.75 + 0.25 * w / SUSPENSE
         for i in plan["apex_cells"] or [max(idx, key=lambda i: px[i].y)]:
-            frame[i] = _sc(CORE, v)
+            frame[i] = _sc(core, v)
     elif w < SUSPENSE + FLASH:
         for i in idx:
-            frame[i] = WHITE
+            frame[i] = white
     elif w < SUSPENSE + FLASH + GAP:
         pass
     else:
@@ -618,7 +629,7 @@ def fuse(t, ctx, P, st):
                     e = math.exp(-d / tau[i]) * fade
                     frame[i] = (resid[0] + d0[0] * e, resid[1] + d0[1] * e, resid[2] + d0[2] * e)
             if cyc["double"] and tr < 1.5:          # the double fuse's release glitters white to gold
-                g = _lerp(WHITE, GOLD, tr / 1.5)
+                g = _lerp(white, P.get("gold_color", GOLD), tr / 1.5)
                 tick = int(tr * 12)
                 fade = 1.0 - 0.5 * tr / 1.5
                 for i in idx:
@@ -637,6 +648,7 @@ def _fuse_heads(frame, L, idx, cyc, u, P, n):
     and the sputter sparks thrown up and falling back."""
     px = L.pixels
     seed = P["seed"]
+    core, orange = P.get("core_color", CORE), P.get("ember_color", ORANGE)
     stall = cyc["stall"]
     flare = bool(stall and stall[0] <= u <= stall[1])
     sel = None
@@ -646,13 +658,13 @@ def _fuse_heads(frame, L, idx, cyc, u, P, n):
             continue
         j, f = pos
         if kind == "line":
-            frame[b[j]] = _max(frame[b[j]], CORE)
+            frame[b[j]] = _max(frame[b[j]], core)
             if j + 1 < len(b):
-                frame[b[j + 1]] = _max(frame[b[j + 1]], _sc(CORE, f))
+                frame[b[j + 1]] = _max(frame[b[j + 1]], _sc(core, f))
             fr = 2 if flare and hk == 0 else 1
             for q in range(1, fr + 1):
                 if j + 1 + q < len(b):
-                    frame[b[j + 1 + q]] = _max(frame[b[j + 1 + q]], _sc(ORANGE, (0.45 + 0.45 * f) / q))
+                    frame[b[j + 1 + q]] = _max(frame[b[j + 1 + q]], _sc(orange, (0.45 + 0.45 * f) / q))
         # sputter sparks, spawned along the head's past positions (closed form in u)
         rate = SPARK_RATE * (2 if flare and hk == 0 else 1)
         k0 = math.floor((u - SPARK_LIFE) * rate) + 1
@@ -682,11 +694,12 @@ def _fuse_heads(frame, L, idx, cyc, u, P, n):
             if i not in sel:
                 continue
             w = 1.0 - a / life
-            frame[i] = _max(frame[i], _sc(_lerp(CORE, ORANGE, a / life), w))
+            frame[i] = _max(frame[i], _sc(_lerp(core, orange, a / life), w))
+    white = P.get("flash_color", WHITE)
     for i, th in cyc["handoffs"]:                      # the receiving bulb sparks once
         a = u - th
         if 0 <= a < 0.25:
-            frame[i] = _max(frame[i], _sc(WHITE, 1.0 - a / 0.25))
+            frame[i] = _max(frame[i], _sc(white, 1.0 - a / 0.25))
 
 
 # ====================================================================== 2. the peal
@@ -852,14 +865,14 @@ def _row_start(r: int, nb: int) -> int:
     return r * nb + r // 2                           # an open handstroke gap every second row
 
 
-def _strike(col, dt: float, tau: float):
+def _strike(col, dt: float, tau: float, white=WHITE):
     """A bell's colour dt seconds after its strike: white, then easing into the colour over
     SETTLE (long enough that a frame shows white at any frame rate down to 12 fps), decaying
     with time constant tau."""
     e = math.exp(-dt / tau)
     if dt < ATTACK:
-        return WHITE
-    return _sc(_lerp(WHITE, col, min(1.0, (dt - ATTACK) / SETTLE)), e)
+        return white
+    return _sc(_lerp(white, col, min(1.0, (dt - ATTACK) / SETTLE)), e)
 
 
 SHIMMER, SHIMMER_STEP = 0.5, 0.09             # the lead-end shimmer: per bell, and bell to bell
@@ -876,6 +889,10 @@ SHIMMER, SHIMMER_STEP = 0.5, 0.09             # the lead-end shimmer: per bell, 
           help="Short: about 5 minutes on 6 bells, 9 on 8. Long: about 30 minutes on 6 bells "
                "(every possible order, 720 changes), 75 on 8"),
     Param("seed", "int", 3, "Seed", 0, 9999, 1),
+    Tone("strike_color", "#ffffff", "Strike colour", "each bell flashes this colour as it is struck, then eases into its own"),
+    Tone("gold_color", "#ffad29", "Sparkle gold",
+         "the sparkles in a struck section and the shimmer down the house at each lead end (mixed with the strike colour)",
+         exact=GOLD),
 ], "Change ringing on the house: six sections from the top of the gable to the porch are bells, "
    "struck in the order of Plain Bob, a real ringing method. Rounds, the method, rounds, then all "
    "together three times. Target the whole house.", group=GROUP)
@@ -904,7 +921,8 @@ def peal(t, ctx, P, st):
     x = _travel(t, P)
     u = x % cycle
     k = math.floor(x / cycle)
-    cols = P["colors"] or [WHITE]
+    white, sgold = P.get("strike_color", WHITE), P.get("gold_color", GOLD)
+    cols = P["colors"] or [white]
     seed = P["seed"]
     gold = cols[min(1, len(cols) - 1)]
     if u >= fire0:                                   # firing: every bell together, three times
@@ -913,7 +931,7 @@ def peal(t, ctx, P, st):
             return frame                             # three seconds of darkness
         s = min(2, int(f / 0.6))
         a = f - s * 0.6
-        c = _strike(gold, a, 0.35)
+        c = _strike(gold, a, 0.35, white)
         for i in idx:
             frame[i] = c
         return _clamp01(frame, idx)
@@ -942,7 +960,7 @@ def peal(t, ctx, P, st):
         if bell in last:
             ts, sid = last[bell]
             dt = max(0.0, u - ts)
-            c = _sc(_strike(col, dt, tau), 1 + 0.08 * math.sin(2 * math.pi * hum * u))
+            c = _sc(_strike(col, dt, tau, white), 1 + 0.08 * math.sin(2 * math.pi * hum * u))
             c = _max(base, c)
         else:
             c = base
@@ -954,7 +972,7 @@ def peal(t, ctx, P, st):
             w = 1.0 - dt / 0.3
             for q in range(m):
                 i = g[int(hash01(seed, k, sid, q + 1) * len(g)) % len(g)]
-                frame[i] = _max(frame[i], _sc(_lerp(WHITE, GOLD, 0.4), w))
+                frame[i] = _max(frame[i], _sc(_lerp(white, sgold, 0.4), w))
     # the lead end: a gold-white shimmer runs down the house from the treble to the tenor
     for le in plan["lead_ends"]:
         a = u - _row_start(le, nb) * h
@@ -971,7 +989,7 @@ def peal(t, ctx, P, st):
             for i in groups[b]:
                 hsh = hash01(i, tick, seed, le)
                 if hsh > 0.6:
-                    frame[i] = _max(frame[i], _sc(_lerp(WHITE, GOLD, 0.3), w * (0.5 + 1.25 * (hsh - 0.6))))
+                    frame[i] = _max(frame[i], _sc(_lerp(white, sgold, 0.3), w * (0.5 + 1.25 * (hsh - 0.6))))
     return _clamp01(frame, idx)
 
 
@@ -1153,6 +1171,7 @@ def pour_bands(plan, P, t) -> tuple:
     Param("start_at", "choice", POUR_START[1], "Start at", options=POUR_START,
           help="part filled: two colours are already in the house when the look starts"),
     Param("seed", "int", 5, "Seed", 0, 9999, 1),
+    Tone("glint_color", "#ffffff", "Glint colour", "the flash on the moving front edge of each pour"),
 ], "Colour poured into the apex flows down through the house: across the zigzag rows, down the "
    "gable, out along the eaves, dripping onto the porch roof and rising up the garage peak. Each "
    "pour pushes the older colours down, so they stack as bands by height; then a black pour "
@@ -1171,6 +1190,7 @@ def pour(t, ctx, P, st):
     u, bands, edges, newest = pour_bands(plan, P, t)
     gl = P["glint"]
     seed = P["seed"]
+    glc = P.get("glint_color", WHITE)
     wob = 1.7 * u
     nb = len(bands)
     for i in idx:
@@ -1189,7 +1209,7 @@ def pour(t, ctx, P, st):
                 c = _sc(col, v)
             if gl > 0 and mv > 0.05 and gap < 0.12 and (k == nb - 1 or col is not None):
                 w = gl * min(1.0, mv / 0.6) * (1 - gap / 0.12)
-                c = _lerp(c, WHITE, w if col is not None else 0.3 * w)
+                c = _lerp(c, glc, w if col is not None else 0.3 * w)
             frame[i] = c
             break
     return _clamp01(frame, idx)
