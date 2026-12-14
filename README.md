@@ -315,9 +315,20 @@ If a pull stops with "Your local changes ... would be overwritten" in `presets/`
 phone; the app is designed phone-first.
 
 * **Play:** animated preset cards rendered by the real engine, favourites (★) and tag
-  filters. Quick knobs for brightness, **master speed**, **hue** and **tap tempo**, plus
-  one-tap **palette restyle** of whatever is playing. Long-press a card to edit it.
-* **Create:** a rack per layer: **Source** (20 generators, including 2D ones that use the
+  filters, and a **Mine** filter for the looks you saved (newest first). Quick knobs for
+  brightness, **master speed**, **hue** and **tap tempo**, plus one-tap **palette restyle**
+  of whatever is playing. **✎** on a card (or a long press) opens it in Create;
+  **+ Playlist** next to *Now playing* adds the look to a playlist, or to a new one you
+  name right there.
+* **Create** with nothing playing opens on **Make your own look**: *Surprise me*, *Blank*,
+  or start from any look (search box, chips for *Mine*, ★ and each occasion). **Open…**
+  shows the same cards. **Change ›** on a layer opens **Choose an effect**: a search box
+  (it reads the names, then a one-line description, so "warm" finds Candlelight),
+  **Start here** (Solid colour, Candlelight, Gradient drift, Twinkle, Glitter, Chase,
+  Fire, Starry night), **Recently used** on this phone, then every group, calm looks first
+  and the big house scenes last. Tapping an effect tries it on the layer (on the house only
+  when it is live); **Use this** keeps it, closing the sheet puts the old one back.
+* **Create:** a rack per layer: **Source** (about 80 effects, including 2D ones that use the
   house shape: ripple, sweep, plasma, aurora, bursts; they treat the eaves, the gable, the
   Tip and the porch as one picture in the house's true proportions, so rings are round,
   and a run added "at the porch", or one whose name says porch, garage or accent, sits a

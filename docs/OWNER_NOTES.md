@@ -107,6 +107,40 @@ itself after 4 minutes without a tap, and always before a scheduled show (so a c
 plays. Nothing is marked until you mark it. Marking a bulb shifts the later bulbs one step,
 so tonight's show would look very slightly different: mark bulbs after Thanksgiving night.
 
+## Make your own look in 5 steps
+
+Everything here is on your phone, in **Create**. Tap **Go live** (top right) first if you want
+to watch it on the house from the street; until then only the drawing on the phone changes.
+
+1. **Start.** Open **Create**. With nothing playing it opens on **Make your own look**: tap a
+   look that's close to what you want (the search box finds "Broncos", "snow", "warm"…), or
+   **🎲 Surprise me**, or **Blank**. When something is already playing, Create opens on it;
+   **Open…** shows the same cards (your own under **Mine**, newest first).
+2. **Pick the effect.** On the layer, tap **Change ›**. **Start here** holds the plain ones
+   (Solid colour, Candlelight, Gradient drift, Twinkle, Glitter…), or type in the search box.
+   A tap *tries* an effect; tap **Use this** to keep it. Closing the sheet with **Done** or
+   **Keep …** puts back what you had.
+3. **Colours.** Under **Palette** tap a set (Warm white, Gold, …) or **Own colours** and set
+   each colour yourself.
+4. **Add a second layer** with **+ Layer** for something on top, then **Change ›** to pick it.
+   On **Mix**, **Where** puts it on one part of the house (Peak, Eaves, Accent…).
+5. **Save.** Tap the name at the top (or **Save**), name it, **Save as new**. It is now on
+   Play under **Mine**. **Add to playlist…** in the same sheet (or **+ Playlist** on Play
+   while it plays) puts it in a playlist, or a new one you name there.
+
+Three looks to try:
+
+* **Warm white with gold glints:** Blank → **Solid colour** → palette **Warm white**. **+ Layer**
+  → **Glitter** → palette **Gold** → on **Mix** set the blend to **Add** so the glints sit on top.
+* **Broncos colours with a different Peak:** start from **Broncos game day** (search "broncos"),
+  or Blank → **Gradient drift** with orange and navy as Own colours. **+ Layer** → **Twinkle** in
+  orange → on **Mix**, **Where: Peak** and blend **Normal** so the Peak shows only that layer.
+* **Tweak a built-in:** ✎ on any card on Play (or a long press) opens it here. Change what you
+  like and **Save as new**, so the original stays as it was.
+
+The effect list says "whole house: crops on one part" on the big scenes (fireworks, the sleigh
+tour…) when the layer plays on one part only: they still run, but you see just that slice.
+
 ## Project diary
 
 * Phase 1: diagnostics (`python -m goveelights diag`): discovery, bulb counts, walker and
