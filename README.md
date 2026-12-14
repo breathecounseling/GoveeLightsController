@@ -677,7 +677,8 @@ microphone hears the music and the house keeps time with it:
   speed up with the loudness and pulse on the beat when music is heard (unchanged
   otherwise).
 * **Make anything dance:** in Create → How it looks → Advanced → **Moves by itself**, any
-  setting can follow the music's **loudness**, **bass** or **beat**, and the **Beat & loudness (music)** FX makes any layer's
+  setting can follow the music's **loudness**, **bass** or **beat** (and, below, the kick,
+  snare, hi-hats, singing, strings and more), and the **Beat & loudness (music)** FX makes any layer's
   brightness pulse on the beat or follow the loudness (with an optional white flash).
 * **The microphone needs a secure page.** Phones only allow it on `https://` (your
   Cloudflare tunnel address from [REMOTE.md](REMOTE.md)) or on `http://localhost`, not on
@@ -686,6 +687,83 @@ microphone hears the music and the house keeps time with it:
   microphone, allow it for the site in the browser's settings.
 * `python3 tools/preview.py music-pulse --audio 120` previews a preset with a made-up
   120 BPM song.
+
+**Concert sync: each part of the house plays its own instrument** (`goveelights/audio.py`,
+`goveelights/effects_ext/music_pro.py`). The way stadium and xLights shows are built: the
+low end goes to the floor, the voice to a soft wash out front, sustained strings and pads to
+slow fills, hi-hats to small sparkles, snares to short white snaps, and drops are staged.
+* **What the PC gets.** A `/api/beat` update may also carry (all optional, older phones keep
+  working): `source` (`mic` | `pc` | `song`), `bands` (8 envelopes 0..1, auto-ranged: sub
+  20-60 Hz, bass 60-150, low-mid 150-400, mid 400-1000, high-mid 1000-2500, presence
+  2500-5000, brilliance 5000-10000, air 10000-16000), `kick` / `snare` / `hat` onset strengths
+  with `kick_ago` / `snare_ago` / `hat_ago` (ms before sending), `vocal` (pitched, formant-shaped
+  energy at 200-4000 Hz), `harmonic` and `percussive` (the two halves of a harmonic /
+  percussive separation), `chroma` (12 pitch-class energies, max 1) and `key` (0..11 or null),
+  `bright` (spectral centroid), `energy` (loudness over ~8 s), `section` (a counter) and `drop`.
+  Every field is checked (finite, in range, right length; levels are clamped) and a bad update
+  is refused whole, with a plain message. `ctx.audio` then always has `bands`, `kick_age` /
+  `snare_age` / `hat_age` (rendered ahead by the offset, like `beat_age`), `kick` / `snare` /
+  `hat`, `vocal`, `harmonic`, `percussive`, `bright`, `energy`, `chroma`, `key`,
+  `section_age`, `drop_age`, `drop_next` (seconds to a known drop: song maps) and `source`;
+  levels scale with presence. From an update with only `level` and `bass` they are worked
+  out from those (its beats are the kicks). `audio.synthetic()` makes up the same keys (kick
+  on the beat, snare on 2 and 4, hats on the eighths, a singer with vibrato in four-bar
+  phrases, a swelling pad, C-G-Am-F chords, a drop every 64 beats) without changing its
+  older keys, so previews and tiles look right and no recorded frame moved.
+* **Song maps (the pro way, like xLights timing tracks).** The browser decodes a song file,
+  analyses all of it ahead of time at 50 frames a second and uploads the map
+  (`POST /api/song`, at most 8 MB: frames of bands / vocal / harmonic / percussive / bright /
+  energy / chroma, beats, downbeats, tempo, kick / snare / hat hits, sections, drops, key).
+  It is checked (every column has duration x fps entries within 1 %, numbers finite) and kept
+  in `user_songs/<name-slug>-<hash>.json` next to the config (atomic writes, ignored by git, at
+  most 300 songs). `GET /api/songs` lists them; `DELETE /api/song?id=` forgets one (only on
+  your tap). While the browser plays the song it posts `POST /api/song/play {id, pos, playing,
+  rate}` every quarter second and on play / pause / seek; the PC runs the song's clock itself
+  between updates (errors up to 0.25 s are slewed away at no more than 2 % faster or slower,
+  bigger ones are a seek and jump) and every frame reads the map at the position the lights
+  show (frame lookups are one index; hits, beats, sections and drops are found from a
+  per-frame index), so the lights are on time with no microphone in the way. A playing song
+  wins over the listening phones and hands back to them 2 s after its last update; its tempo
+  becomes the master tempo.
+* **Lights early / late** (Play → ⏱): one offset per kind of music (`mic`, `pc`, `song`;
+  -400..400 ms, default 70 ms early; the microphone's is the older *Sync offset*, engine
+  `audio_offset_ms`; the others `music.offset_ms` in the config), set with sliders or with
+  **Tap along**: 8 taps on the beat you hear are compared with the beat grid (the listening
+  phone's, or the song map's beats at the song's position then; the median of the wrapped
+  errors, refused if the taps spread more than 60 ms) and the offset becomes 70 ms minus how
+  late the beat is heard. Running it again gives the same answer. `GET/POST
+  /api/music/settings`, `POST /api/music/calibrate {source, taps (ms before sending), rtt}`.
+* **Music map** (Play → 🎛, and from the *Music map* effect in Create): the effect
+  `music_map` gives each part of the house (the Eaves, the Peak, the Tip, the Accent; found
+  by name, else the zigzag, the run that continues it and a porch / accent run; other runs
+  play the Eaves' part) what it **listens to** (Bass & kick, Vocals, Strings & pads, Hi-hats,
+  Snare, Brightness, Loudness, Spectrum), how it **moves** (glow, pulse, fill up, sparkle,
+  chase, spectrum bars) and its **colours**, or **the colour of the key** (the chroma placed
+  round the circle of fifths and averaged, glided). Drops flash the whole house. Default:
+  Accent = bass & kick pulse, Eaves = vocals glowing in the key's colour, Peak = strings &
+  pads filling the zigzag's rows, Tip = hi-hat sparkles. The sheet tries changes on the house
+  at once (`"try": true`), **Save** keeps them in the config (`music.map`), closing without
+  saving puts the saved map back, **Reset to default** clears it; live meters per part come
+  from `GET /api/music/live`. A *Music map* layer set to *my music map* follows the saved map.
+* **More looks** (group Music): *Spectrum bars* (8 bands mirrored from the middle of each run,
+  columns on the zigzag, falling peak dots), *Kick bloom* (a floor flash blooming out on each
+  kick, sized by its strength, colour stepping every bar), *Vocal glow* (a ribbon that
+  breathes with the singing, in the key's colour, shimmering with a bright voice), *String
+  swell* (the zigzag's rows fill slowly with strings and pads), *Hi-hat sparkle* (more
+  sparkles when the hats come fast), *Snare snap* (a white snap of a whole run on each
+  snare, the runs taking turns; it adds its light), *Drop hit* (the build sweeps up the gable
+  to the apex, black, a white hit, then colour bursts out from the apex; with a song map it
+  knows when the drop is coming) and *Chord colour wash*. Each costs well under a
+  millisecond a frame on the house. Presets: *Concert: whole band*, *Concert: bass drop*,
+  *Concert: vocals out front*, *Concert: strings and sparkle*, *Spectrum on the eaves*, *Dance
+  party pro* (layers aimed at each run, settings following the new music sources).
+* **Moves by itself** can also follow the deep bass, kick drum, snare, hi-hats, singing,
+  strings & pads, drums, brightness, how big the song is, the middle and the treble
+  (`modulation.SOURCES`: `sub kick snare hat vocal harmonic percussive bright energy mid
+  high`; hits flash and fall like the beat). An unknown source is refused when a scene loads.
+* **What can't be done:** an iPhone can't share the sound it is playing with a web page, so
+  on an iPhone use 🎤 Listen (the microphone) or play the song from the app; the PC's own
+  sound needs the PC's browser.
 
 **Hologram fans** (More → Hologram fans): makes looping clips for spinning LED hologram
 fans on the porch rail (Santa's sleigh, jack-o'-lantern, fireworks, snow globe...) in the

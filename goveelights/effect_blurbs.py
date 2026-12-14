@@ -81,6 +81,15 @@ BLURBS: dict[str, str] = {
     # music
     "music_rows": "The zigzag as a bass meter, jumping on kicks.",
     "beat_chase": "Dots jump ahead on every beat of the music.",
+    "music_map": "The house as a band: each part, an instrument.",
+    "spectrum": "Equaliser bars mirrored out from the middle.",
+    "kick_bloom": "A floor flash blooms out on every kick drum.",
+    "vocal_glow": "A soft ribbon that breathes with the singing.",
+    "string_swell": "Rows fill slowly with the strings and pads.",
+    "hat_sparkle": "Sparkles on every hi-hat.",
+    "snare_snap": "A white snap of a whole run on every snare.",
+    "drop_hit": "The build climbs, black, then the drop hits white.",
+    "chroma_wash": "The house takes the colour of the chord.",
     "house_hit": "The whole house blacks out, then flashes.",
     "build_drop": "A dance-track build, a pause, then the drop.",
     "call_response": "The roof calls with light, the porch answers.",
@@ -122,12 +131,21 @@ WHOLE_HOUSE = {
     "starry_night", "falling_star", "sleigh_tour", "fireworks", "snowdrift", "pendulum_wave", "strings",
     "in_step", "signal_fire", "galton", "coaster", "embers", "fuse", "peal", "pour", "meet_at_apex",
     "salvo", "power_cut", "tide", "searchlights", "stadium_wave", "tug_of_war", "lamplighter", "gallery",
-    "chimes", "build_drop", "call_response", "music_rows", "peak_picture",
+    "chimes", "build_drop", "call_response", "music_rows", "peak_picture", "music_map", "drop_hit",
 }
 
 # Words people search for that an effect's name and one-liner don't say: occasions, teams,
 # moods. The picker searches these right after the one-liner.
 KEYWORDS = {
+    "music_map": "music concert dance party sound bass vocals singing strings drums",
+    "spectrum": "music equaliser equalizer eq frequency sound bars",
+    "kick_bloom": "music bass kick drum dance party",
+    "vocal_glow": "music singing singer voice vocals",
+    "string_swell": "music strings orchestra pad piano chords",
+    "hat_sparkle": "music drums cymbals hi hat",
+    "snare_snap": "music drums snare clap",
+    "drop_hit": "music dance party edm drop bass",
+    "chroma_wash": "music chords key colour color",
     "advent": "christmas december",
     "ball_drop": "new year nye midnight party",
     "bursts": "fireworks new year july 4th party",

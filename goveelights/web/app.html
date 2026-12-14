@@ -538,6 +538,24 @@ body.hvon{overflow:hidden}
   .hvtop{grid-column:1/-1}.hvstage{grid-column:1;grid-row:2;height:auto}.hvbar{grid-column:1;grid-row:3}
   .hvsheet{grid-column:2;grid-row:2/4;border-left:1px solid var(--line)}
 }
+/* Play -> Music map and Lights early / late (music_pro) */
+#musicRow{gap:8px;margin-top:6px}
+#musicRow button{min-height:44px}
+.mmw canvas{display:block;width:100%;background:#040608;border:1px solid var(--line);border-radius:12px;touch-action:manipulation}
+.mmw .seg button{min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.mmw .seg button.on{background:var(--p3);color:var(--text)}
+.mmw .seg .lvl{margin:0;width:70%}
+.mmw .tgt .chip{min-height:44px}
+.mmw .cols{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mmw .cols button{min-width:44px;min-height:44px}
+.mmw .acts{display:flex;gap:8px;margin-top:10px}.mmw .acts button{flex:1;min-height:44px}
+.mmw .wide{width:100%;min-height:44px;margin-top:8px}
+.mmw .now{background:var(--p2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;margin:8px 0}
+.tapw .tappad{display:block;width:100%;min-height:130px;font-size:20px;font-weight:700;border-radius:18px;background:#2e1065;border-color:#7c3aed;margin:8px 0}
+.tapw .tappad.hit{background:#7c3aed}
+.tapw .dots{display:flex;gap:6px;justify-content:center;margin:4px 0}.tapw .dots i{width:12px;height:12px;border-radius:50%;background:var(--p3)}.tapw .dots i.on{background:#a78bfa}
+.tapw .prm .top{display:flex;justify-content:space-between;gap:8px}
+.tapw .ends{display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim)}
 </style>
 <style id="coloursCss">
 /* Play -> Colours: every colour in one look (the colours sheet), and the late-night dimming sliders */
@@ -614,6 +632,7 @@ body.hvon{overflow:hidden}
       <div class="row" style="gap:10px;margin-top:2px"><button class="sm" id="listenBtn" onclick="listenToggle()" aria-pressed="false" title="Listen to the music with this phone's microphone and keep the lights on the beat">🎤 Listen</button><p id="listenNote" class="grow">Lights follow the music this phone hears</p></div>
       <div class="knob" id="syncRow" title="If the lights trail the music, move this right; if they run ahead, move it left"><label>Sync offset</label><input id="kSync" type="range" min="-100" max="300" step="10"><output id="oSync"></output></div>
     </div>
+    <div class="row" id="musicRow"><button class="sm grow" onclick="musicMapSheet()" title="Choose what each part of the house dances to">🎛 Music map</button><button class="sm grow" onclick="musicTimingSheet()" title="If the lights come before or after the beat">⏱ Lights early / late</button></div>
     <div class="huechip" id="hueChip" hidden><span>Colours shifted (hue <b id="hueDeg">0°</b>): reds can look pink</span><button class="sm" id="hueReset" onclick="hueReset()">Reset</button></div>
     <div class="grp" style="margin-top:8px">Restyle with a palette</div>
     <div id="palChips" class="chips"></div>
@@ -2021,7 +2040,10 @@ const BLEND_WORDS = {
 };
 const blendName = m => (BLEND_WORDS[m || 'normal'] || [m])[0];
 const SHAPE_WORDS = {sine: 'Gentle wave', triangle: 'Rise and fall', saw: 'Ramp', square: 'Pulse', random: 'Flicker', step: 'Steps'};
-const SOURCE_WORDS = {lfo: 'By itself', level: 'Music: loudness', bass: 'Music: bass', beat: 'Music: beat'};
+const SOURCE_WORDS = {lfo: 'By itself', level: 'Music: loudness', bass: 'Music: bass', beat: 'Music: beat',
+  sub: 'Music: deep bass', kick: 'Music: kick drum', snare: 'Music: snare', hat: 'Music: hi-hats', vocal: 'Music: singing',
+  harmonic: 'Music: strings & pads', percussive: 'Music: drums', bright: 'Music: brightness', energy: 'Music: how big the song is',
+  mid: 'Music: middle', high: 'Music: treble'};
 const AXIS_WORDS = {strip: 'along the lights', run: 'each run', x: 'left → right', y: 'bottom → top'};
 // looks made to go over another one (their dark parts are meant to show what's under them)
 const OVERLAYS = new Set(['glitter', 'twinkle', 'sparkle', 'comet', 'fizz', 'fireflies', 'sequins', 'snowfall', 'rain', 'lightning', 'shimmer', 'paint', 'scanner', 'bursts']);
@@ -2302,6 +2324,7 @@ function howPanel(L, card){
   const seed = ps.filter(p => p.name === 'seed'), rest = ps.filter(p => p.name !== 'seed');
   const rank = p => ({speed: 0, period: 0, density: 1, level: 2}[p.role] ?? 3);
   const main = [...rest].sort((a, b) => rank(a) - rank(b)).slice(0, 4), more = rest.filter(p => !main.includes(p));
+  if (L.effect === 'music_map'){ const b = h('<button class="wide" style="width:100%;min-height:44px;margin-bottom:8px">🎛 Open the music map (each part of the house)</button>'); b.onclick = () => musicMapSheet(); card.appendChild(b) }
   if (!ps.length) card.appendChild(h('<p class="help" style="margin-top:0">This look has no settings of its own. Its colours are under What it is.</p>'));
   rest.filter(p => main.includes(p)).forEach(p => card.appendChild(paramRow(L, p)));
   seed.forEach(p => card.appendChild(paramRow(L, p)));
@@ -5091,6 +5114,184 @@ function dimTryUI(){
 }
 addEventListener('pagehide', () => { if (!DT) return; DT = null;
   try { fetch('/api/dim/try', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'}, body: '{"level":null}'}) } catch (e) {} });
+</script>
+<script>
+'use strict';
+/* ------------------------------------------------------------- Music map + Lights early / late
+   Play -> 🎛 Music map: each part of the house (Eaves, Peak, Tip, Accent) listens to its own part of
+   the music and moves its own way (effects_ext/music_pro.py, the music_map effect). A change shows on
+   the house at once (tried, not saved); Save keeps it, Reset to default puts the default back, and
+   closing the sheet without saving puts back what was saved. Live meters show what each part hears.
+   Play -> ⏱ Lights early / late: an offset per kind of music (a song played from the app, the PC's
+   sound, the phone's microphone), and Tap along, which measures it from 8 taps on the beat. */
+const MM_MOVE_WORDS = {glow: 'Glow', pulse: 'Pulse', 'fill up': 'Fill up', sparkle: 'Sparkle', chase: 'Chase', 'spectrum bars': 'Spectrum bars'};
+const MM_PART_SAY = {Eaves: 'faces the street', Peak: 'the zigzag on the gable', Tip: 'the top of the gable', Accent: 'faces down'};
+const MM_SOURCE = {mic: 'the phone’s microphone', pc: 'the PC’s sound', song: 'the song playing'};
+let MM = null;
+const mmCopy = o => JSON.parse(JSON.stringify(o));
+function mmSets(v){
+  const sets = {};
+  Object.entries(v.parts || {}).forEach(([p, runs]) => { const s = new Set(); runs.forEach(n => ((LAYOUT.runs_idx || {})[n] || []).forEach(i => s.add(i))); sets[p] = s });
+  return sets;
+}
+function mmHearing(L){
+  if (L && L.song && L.song.playing) return `Following the song <b>${esc(L.song.name)}</b>: the lights read its map, exactly on time.`;
+  if (L && L.presence > 0.05 && MM_SOURCE[L.source]) return `Hearing ${MM_SOURCE[L.source]}. The bars by each part show what it hears.`;
+  return 'No music coming in: the parts dance to a made-up song on the tempo. Start 🎤 Listen or play a song and the bars by each part show what it hears.';
+}
+async function musicMapSheet(){
+  let v; try { v = await get('music/settings') } catch (e) { return toast('Couldn’t open the music map') }
+  const parts = Object.keys(v.parts || {}).length ? Object.keys(v.parts) : ['Eaves', 'Peak', 'Tip', 'Accent'];
+  const keep = MM && parts.includes(MM.sel) ? MM.sel : parts[0];
+  if (MM && MM.poll) clearInterval(MM.poll);
+  MM = {v, map: mmCopy(v.map), parts, sel: keep, sets: mmSets(v), dirty: false, poll: 0, busy: false, g: null, resetArm: 0};
+  const el = h(`<div class="mmw">
+    <p class="help" style="margin-top:0">Each part of the house plays its own part of the music, like the lights at a concert. Tap a part to choose what it listens to, how it moves and its colours. Changes show on the house straight away.</p>
+    <canvas id="mmHouse" aria-label="The house: tap a part to choose it"></canvas>
+    <div class="seg" id="mmParts" role="group" aria-label="Part of the house"></div>
+    <div id="mmNow" class="now" aria-live="polite"></div>
+    <div id="mmPlay" hidden><p class="help">The music map plays in the look “Concert: whole band” (and any look with the Music map effect). It isn’t on the lights now.</p><button class="pri wide" id="mmPlayBtn">▶ Play “Concert: whole band”</button></div>
+    <div id="mmPart"></div>
+    <label class="row hck"><span>Drops flash the whole house</span><input type="checkbox" id="mmDrops" aria-label="Drops flash the whole house"></label>
+    <div class="acts"><button class="pri" id="mmSave">Save</button><button id="mmReset">Reset to default</button></div>
+    <button class="wide" id="mmTiming">⏱ Lights early / late…</button></div>`);
+  const seg = el.querySelector('#mmParts');
+  parts.forEach(p => { const b = h(`<button data-p="${esc(p)}" aria-pressed="false"><span>${esc(p)}</span><span class="lvl" aria-hidden="true"><i></i></span></button>`);
+    b.onclick = () => { MM.sel = p; mmPart(el) }; seg.appendChild(b) });
+  const dr = el.querySelector('#mmDrops'); dr.checked = MM.map.drops !== false; dr.onchange = () => { MM.map.drops = dr.checked; mmTry() };
+  el.querySelector('#mmSave').onclick = async () => { const j = await post('music/settings', {map: MM.map}); if (!j) return;
+    MM.v = j; MM.dirty = false; toast('Music map saved') };
+  const rs = el.querySelector('#mmReset');
+  rs.onclick = async () => {
+    if (!MM.resetArm || Date.now() - MM.resetArm > 4000){ MM.resetArm = Date.now(); rs.textContent = 'Tap again to reset'; setTimeout(() => { if (rs.isConnected) rs.textContent = 'Reset to default' }, 4000); return }
+    MM.resetArm = 0; rs.textContent = 'Reset to default';
+    const j = await post('music/settings', {map: null}); if (!j) return;
+    MM.v = j; MM.map = mmCopy(j.default_map); MM.dirty = false; dr.checked = MM.map.drops !== false; mmPart(el); toast('Back to the default music map') };
+  el.querySelector('#mmTiming').onclick = () => { mmClose(); musicTimingSheet() };
+  el.querySelector('#mmPlayBtn').onclick = async () => { if (await post('play', {preset: 'concert-whole-band', fade: 1})){ MM.v.playing_map = true; el.querySelector('#mmPlay').hidden = true; if (typeof refresh === 'function') refresh() } };
+  el.querySelector('#mmPlay').hidden = !!v.playing_map;
+  const c = el.querySelector('#mmHouse');
+  c.addEventListener('click', e => { const i = nearBulb(MM.g, e, c); if (i < 0) return;
+    const p = MM.parts.find(q => MM.sets[q] && MM.sets[q].has(i)); if (p){ MM.sel = p; mmPart(el) } });
+  openSheet('Music map', el);
+  MM.g = fitHouse(c, 150);
+  mmPart(el); mmHear(el, null);
+  MM.poll = setInterval(() => mmTick(el), 250);
+}
+function mmClose(){
+  if (!MM) return;
+  clearInterval(MM.poll);
+  if (MM.dirty) post('music/settings', {});          // put back what was saved
+  MM = null;
+}
+function mmTry(){
+  if (!MM) return;
+  MM.dirty = true; clearTimeout(MM.t);
+  MM.t = setTimeout(() => { if (MM) post('music/settings', {map: MM.map, try: true}) }, 120);
+}
+async function mmTick(el){
+  if (!MM) return;
+  if (!el.isConnected || !$('sheet').classList.contains('on')) return mmClose();
+  mmDraw(el);
+  if (MM.busy) return;
+  MM.busy = true;
+  try { const L = await get('music/live'); if (MM && el.isConnected) mmHear(el, L) } catch (e) {} finally { if (MM) MM.busy = false }
+}
+function mmHear(el, L){
+  const n = el.querySelector('#mmNow'), t = mmHearing(L); if (n._h !== t) n.innerHTML = n._h = t;
+  el.querySelectorAll('#mmParts button').forEach(b => { const v = L && L.parts ? (L.parts[b.dataset.p] || 0) : 0; b.querySelector('.lvl i').style.width = Math.round(v * 100) + '%' });
+}
+function mmDraw(el){
+  const c = el.querySelector('#mmHouse'); if (!c || !MM || !MM.g) return;
+  if (MM.g.W !== (c.clientWidth || 300)) MM.g = fitHouse(c, 150);
+  paintHouse(c, MM.g, lastHex, MM.sets[MM.sel] || null);
+}
+function mmPart(el){
+  const p = MM.sel, cfg = MM.map[p], box = el.querySelector('#mmPart');
+  el.querySelectorAll('#mmParts button').forEach(b => { const on = b.dataset.p === p; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) });
+  box.innerHTML = '';
+  box.appendChild(h(`<div class="grp">${esc(p)} <span class="dim" style="font-weight:400">· ${esc(MM_PART_SAY[p] || '')}</span></div>`));
+  const chips = (label, items, isOn, pick) => {
+    box.appendChild(h(`<div class="help" style="margin:8px 0 4px">${esc(label)}</div>`));
+    const row = h(`<div class="tgt" role="group" aria-label="${esc(p)}: ${esc(label)}"></div>`);
+    items.forEach(([val, words]) => { const on = isOn(val), b = h(`<button class="chip ${on ? 'on' : ''}" aria-pressed="${on}">${esc(words)}</button>`);
+      b.onclick = () => { pick(val); row.querySelectorAll('.chip').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b) }); mmTry() };
+      row.appendChild(b) });
+    box.appendChild(row) };
+  chips('Listens to', (MM.v.listen || []).map(x => [x, x]), x => cfg.listen === x, x => cfg.listen = x);
+  chips('Moves', (MM.v.moves || []).map(x => [x, MM_MOVE_WORDS[x] || x]), x => cfg.move === x, x => cfg.move = x);
+  box.appendChild(h('<div class="help" style="margin:8px 0 4px">Colours</div>'));
+  const cols = h('<div class="cols"></div>'); box.appendChild(cols);
+  const drawCols = () => { cols.innerHTML = '';
+    cfg.colors.forEach((hex, k) => { const i = h(`<input type="color" value="${esc(hex)}" aria-label="${esc(p)} colour ${k + 1}">`);
+      i.oninput = () => { cfg.colors[k] = i.value; mmTry() }; cols.appendChild(i) });
+    if (cfg.colors.length < 6){ const a = h(`<button aria-label="Add a colour to the ${esc(p)}">+</button>`); a.onclick = () => { cfg.colors.push(cfg.colors[cfg.colors.length - 1]); drawCols(); mmTry() }; cols.appendChild(a) }
+    if (cfg.colors.length > 1){ const r = h(`<button aria-label="Take the last colour off the ${esc(p)}">−</button>`); r.onclick = () => { cfg.colors.pop(); drawCols(); mmTry() }; cols.appendChild(r) } };
+  drawCols();
+  const k = h(`<label class="row hck"><span>Colour follows the song’s key (changes with the chords)</span><input type="checkbox" aria-label="${esc(p)}: colour follows the song’s key"></label>`);
+  const kb = k.querySelector('input'); kb.checked = !!cfg.key; kb.onchange = () => { cfg.key = kb.checked; mmTry() };
+  box.appendChild(k);
+  mmDraw(el);
+}
+
+/* ------------------------------------------------------------- Lights early / late + Tap along */
+const TAP_N = 8;
+const offWords = v => v > 0 ? `${v} ms early` : v < 0 ? `${-v} ms late` : 'on time';
+async function musicTimingSheet(){
+  let v; try { v = await get('music/settings') } catch (e) { return toast('Couldn’t open the timing') }
+  const SRC = [['song', 'Songs played from the app', 'With Bluetooth speakers the sound arrives late: Tap along sets it.'],
+               ['pc', 'The PC’s sound', 'The PC listening to what it plays itself. (An iPhone can’t share the sound it plays: use 🎤 Listen on the phone instead.)'],
+               ['mic', 'The phone’s microphone', '🎤 Listen on the Play tab (the same as Sync offset).']];
+  const el = h(`<div class="tapw">
+    <p class="help" style="margin-top:0">If the lights flash after the beat you hear, slide right (the lights go earlier). If they flash before it, slide left. Easiest: play some music and use Tap along.</p>
+    <div class="grp" style="margin-top:0">Tap along</div>
+    <p class="help" id="tapNote">Play some music, then tap the big button exactly with the beat you hear, ${TAP_N} times in a row.</p>
+    <button class="tappad" id="tapPad">Tap with the beat</button>
+    <div class="dots" id="tapDots" aria-hidden="true">${'<i></i>'.repeat(TAP_N)}</div>
+    <p class="help" id="tapRes" aria-live="polite"></p>
+    <div class="grp">Lights early / late</div>
+    ${SRC.map(([k, label, say]) => `<div class="prm" data-k="${k}"><div class="top"><span class="lbl">${esc(label)}</span><output></output></div>
+      <input type="range" min="-400" max="400" step="5" aria-label="${esc(label)}: lights early or late">
+      <div class="ends"><span>← later</span><span>earlier →</span></div><p class="help">${esc(say)}</p></div>`).join('')}</div>`);
+  const T = {taps: [], src: null, busy: false};
+  const sliders = {};
+  el.querySelectorAll('.prm[data-k]').forEach(row => { const k = row.dataset.k, r = row.querySelector('input'), o = row.querySelector('output');
+    const set = val => { r.value = val; o.textContent = offWords(+val) };
+    set(v.offset_ms[k] ?? 70); sliders[k] = set;
+    const send = debounce(() => post('music/settings', {offset_ms: {[k]: +r.value}}), 250);
+    r.oninput = () => { o.textContent = offWords(+r.value); send() } });
+  const note = el.querySelector('#tapNote'), res = el.querySelector('#tapRes'), pad = el.querySelector('#tapPad');
+  const dots = () => el.querySelectorAll('#tapDots i').forEach((d, k) => d.classList.toggle('on', k < T.taps.length));
+  const which = async () => { try { const L = await get('music/live');
+      T.src = L.song && L.song.playing ? 'song' : (L.presence > 0.05 && (L.source === 'mic' || L.source === 'pc')) ? L.source : null } catch (e) { T.src = null }
+    note.textContent = T.src ? `Tapping along with ${MM_SOURCE[T.src]}: tap the big button exactly with the beat you hear, ${TAP_N} times in a row.`
+      : 'Nothing is playing yet: start 🎤 Listen or play a song, then tap the big button with the beat, ' + TAP_N + ' times in a row.' };
+  which();
+  pad.addEventListener('pointerdown', async e => {
+    e.preventDefault();
+    if (T.busy) return;
+    const now = performance.now();
+    if (T.taps.length && now - T.taps[T.taps.length - 1] > 2500) T.taps = [];     // a long pause starts again
+    T.taps.push(now); dots();
+    pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 90);
+    if (T.taps.length < TAP_N) return;
+    T.busy = true; pad.textContent = 'Working it out…';
+    try {
+      const t0 = performance.now(); await which(); const rtt = Math.round(performance.now() - t0);
+      if (!T.src){ res.textContent = 'Nothing is playing, so there was no beat to compare with.'; return }
+      const sent = performance.now(), taps = T.taps.map(t => Math.round(sent - t));
+      const r = await fetch('/api/music/calibrate', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'lights'},
+        body: JSON.stringify({source: T.src, taps, rtt})});
+      if (authFail(r)) return;
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.ok === false){ res.textContent = 'Not set: ' + (j.error || r.status) + '.'; return }
+      sliders[T.src](j.offset_ms);
+      res.textContent = `Set: the lights for ${MM_SOURCE[T.src]} are now ${offWords(j.offset_ms)}. Tap along again to check (it should come out the same).`;
+    } catch (er) { res.textContent = 'Couldn’t reach the lights. Try again.' }
+    finally { T.busy = false; T.taps = []; dots(); pad.textContent = 'Tap with the beat' }
+  });
+  openSheet('Lights early / late', el);
+}
 </script>
 </body>
 </html>
