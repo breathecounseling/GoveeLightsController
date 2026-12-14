@@ -1149,6 +1149,7 @@ function sheetDone(){ if (sheetDoneHook && document.querySelector('#sheetBody .e
 function segTo(v){
   document.querySelectorAll('#showSeg button').forEach(x => x.classList.toggle('on', x.dataset.v===v));
   ['lists','shows','sched','live'].forEach(k => $('v-'+k).style.display = v===k ? '' : 'none');
+  if (v === 'shows') shEditor();
 }
 document.querySelectorAll('#showSeg button').forEach(b => b.onclick = () => segTo(b.dataset.v));
 
@@ -1573,19 +1574,19 @@ async function pcCapture(){
   if (!s.getAudioTracks().length){ s.getTracks().forEach(t => t.stop()); const e = new Error('no audio'); e.name = 'NoAudio'; throw e }
   return s;
 }
-/* music.js (the listening and song study, ~20 kB gzipped) loads only when Listen or Play a
-   song is used, so opening the app stays light. One load, shared; a failed one can retry. */
-let MUSIC_JS = null;
-function musicJs(){
-  if (window.Music) return Promise.resolve(window.Music);
-  if (!MUSIC_JS) MUSIC_JS = new Promise((ok, no) => {
-    const s = document.createElement('script'); s.src = '/static/music.js';
-    s.onload = () => window.Music ? ok(window.Music) : no(new Error('music.js'));
-    s.onerror = () => { MUSIC_JS = null; s.remove(); no(new Error('music.js')) };
-    document.head.appendChild(s);
-  });
-  return MUSIC_JS;
-}
+/* A part of the app loaded when first needed (/static/<f>), so opening the app stays light:
+   one load, shared; a failed one can retry. got(): what it defines (falsy: it didn't load). */
+const JS1 = {};
+const jsOnce = (f, got) => got() ? Promise.resolve(got()) : JS1[f] ||= new Promise((ok, no) => {
+  const s = document.createElement('script'); s.src = '/static/' + f;
+  s.onload = () => got() ? ok(got()) : no(Error(f));
+  s.onerror = () => { delete JS1[f]; s.remove(); no(Error(f)) };
+  document.head.appendChild(s) });
+/* music.js: the listening and song study (~20 kB gzipped), when Listen or Play a song is used. */
+const musicJs = () => jsOnce('music.js', () => window.Music);
+/* timeline.js: Create's When (timeline, Path route, opacity that moves, music meter) and
+   Shows' "only on" and "from this cue". */
+const tl = f => jsOnce('timeline.js', () => window.TL).then(f).catch(() => {});
 /* Start (or stop) listening. src: 'pc' = the sound this computer plays, else this phone's
    microphone. The sound goes to the analysis in music.js (an AudioWorklet tap where the
    browser has one, else the analyser's last 2048 samples every ~21 ms); nothing is
@@ -1920,17 +1921,7 @@ async function songImport(file, ui){
 // ------------------------------------------------------------- a song's sound (station.js)
 /* station.js: the station's card, sheet and sending of songs' sound, loaded when needed: at
    once when the station is set up or on air, else once its card scrolls near (a light first open). */
-let STATION_JS = null;
-function stationJs(){
-  if (window.songSendSound) return Promise.resolve();
-  if (!STATION_JS) STATION_JS = new Promise((ok, no) => {
-    const sc = document.createElement('script'); sc.src = '/static/station.js';
-    sc.onload = () => window.songSendSound ? ok() : no(new Error('station.js'));
-    sc.onerror = () => { STATION_JS = null; sc.remove(); no(new Error('station.js')) };
-    document.head.appendChild(sc);
-  });
-  return STATION_JS;
-}
+const stationJs = () => jsOnce('station.js', () => window.songSendSound);
 async function songSound(id, file, prog, expect){
   try { await stationJs() } catch (e) { return 'The radio station part of the app didn’t load (no connection?), so the sound wasn’t sent. Open 📻 Radio station and tap “Add the audio” on the song to try again.' }
   return window.songSendSound(id, file, prog, expect);
@@ -2555,7 +2546,7 @@ const edOpen = {};
 function renderPanel(){
   const box = $('layerPanel'); box.innerHTML = '';
   const L = draft.layers[sel]; if (!L) return;
-  [['what', 'What it is', whatPanel], ['where', 'Where on the house', wherePanel], ['how', 'How it looks', howPanel]].forEach(([k, t, fn]) => {
+  [['what', 'What it is', whatPanel], ['where', 'Where on the house', wherePanel], ['how', 'How it looks', howPanel], ['when', 'When it plays', (L, c) => tl(T => T.when(L, c))]].forEach(([k, t, fn]) => {
     const card = h(`<div class="card edsec" id="ed-${k}" role="region" aria-labelledby="edh-${k}"><h2 id="edh-${k}"><span class="sp">${t}</span><span class="dim" style="font-size:12px;font-weight:400">${esc(fxName(L))}${draft.layers.length > 1 ? ' · layer ' + (sel+1) : ''}</span></h2></div>`);
     box.appendChild(card); fn(L, card);
   });
@@ -2767,7 +2758,7 @@ function howPanel(L, card){
   const g = EFX[L.effect];
   let skip = new Set();
   if (L.effect === 'peak_text'){ const md = (L.params && L.params.mode) || 'single'; skip = new Set(['mode', ...(md === 'marquee' ? ['hold', 'gap', 'word_gap', 'transition'] : ['speed', 'dwell'])]) }
-  const ps = g.params.filter(p => !skip.has(p.name) && !isColour(p) && p.kind !== 'text' && p.kind !== 'pixels');
+  const ps = g.params.filter(p => !skip.has(p.name) && !isColour(p) && !['text', 'pixels', 'route'].includes(p.kind));
   const seed = ps.filter(p => p.name === 'seed'), rest = ps.filter(p => p.name !== 'seed');
   const rank = p => ({speed: 0, period: 0, density: 1, level: 2}[p.role] ?? 3);
   const main = [...rest].sort((a, b) => rank(a) - rank(b)).slice(0, 4), more = rest.filter(p => !main.includes(p));
@@ -4107,6 +4098,8 @@ function cueLine(c, k){
   const how = c.countdown_to ? `then ${fmtDur(cueSecs(c))}` : `${esc(tr)} in ${fade}s · then ${fmtDur(cueSecs(c))}`;
   return `<div class="cuero"><span class="n">${k+1}</span><div class="grow"><b>${what}</b><span>${how}</span></div></div>`;
 }
+/* Each cue: "Plays on" one part only, and ▶ From here (timeline.js; once Shows is open). */
+const cueMore = box => box.offsetParent && tl(T => T.cues(box));
 function shEditor(){
   const box = $('shEd'); if (!shCur){ box.innerHTML = '<p class="help">No shows yet. Tap New to make one.</p>'; return }
   if (isBuiltinShow(shCur)){
@@ -4118,7 +4111,7 @@ function shEditor(){
       <p class="help">Built-in shows can't be changed. Copy one to make your own version.</p>`;
     box.querySelector('#shPlay').onclick = () => post('show/play', {name: shCur}).then(r => { if (r) toast('Playing ' + shCur); refresh() });
     box.querySelector('#shCopy').onclick = () => shCopy(shCur);
-    return;
+    return cueMore(box);
   }
   const sh = EXTRAS.shows[shCur]; sh.cues ||= [];
   const total = sh.cues.reduce((a,c) => a + cueSecs(c), 0);
@@ -4149,6 +4142,7 @@ function shEditor(){
   box.querySelector('#shSave').onclick = () => saveExtras('shows').then(drawShowtimes);
   box.querySelector('#shPlay').onclick = async () => { if (await saveExtras('shows', '')) post('show/play',{name:shCur}).then(refresh) };
   box.querySelector('#shDup').onclick = () => shCopy(shCur);
+  cueMore(box);
   box.querySelector('#shDel').onclick = async () => { if (!confirm('Delete the show "'+shCur+'"? This can\'t be undone.')) return;
     const gone = shCur, d = EXTRAS.shows[gone]; delete EXTRAS.shows[gone]; shCur = null;
     if (await saveExtras('shows', 'Deleted')) shSelect(); else { EXTRAS.shows[gone] = d; shCur = gone } };
