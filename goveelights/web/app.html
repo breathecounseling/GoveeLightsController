@@ -973,7 +973,7 @@ function drawThumb(c, hex){
 /* Animated previews of arbitrary scenes, rendered by the server's real engine (queued, cached).
    A tile is asked for only once its canvas comes into sight (IntersectionObserver), the
    newest in sight first; tiles that scrolled away, left the page or sit in a closed sheet
-   are dropped from the queue (closeSheet empties it), and at most MAX tiles are kept (the
+   are dropped from the queue (closeSheet drops the sheet's own), one entry per canvas, and at most MAX tiles are kept (the
    least recently used go first). Blend tiles (the Mix tab, .blendc) are 6 frames with no
    run-up: they show a whole look, which costs the server the most to draw. */
 const mini = {
@@ -983,7 +983,7 @@ const mini = {
     if (!this.io) this.io = new IntersectionObserver(es => { es.filter(e => e.isIntersecting).reverse().forEach(e => this.want(e.target, true)); this.pump() }, {rootMargin: '120px'});
     if (!canvas._seen){ canvas._seen = 1; this.io.observe(canvas) } else if (!this.gone(canvas)) this.want(canvas) },   // same canvas, new scene
   want(c, later){ const key = this.els.get(c); if (!key || this.data[key]) return;
-    this.queue = this.queue.filter(q => q[0] !== key); this.queue.unshift([key, c]); if (!later) this.pump() },
+    this.queue = this.queue.filter(q => q[0] !== key && q[1] !== c); this.queue.unshift([key, c]); if (!later) this.pump() },   // one entry per canvas: its newest scene
   gone(c){ if (!c.isConnected) return true; const sh = c.closest('#sheet'); if (sh && !sh.classList.contains('on')) return true;
     const r = c.getBoundingClientRect(); return !r.width || r.bottom < -400 || r.top > innerHeight + 400 },
   pump(){ while (this.busy < 2 && this.queue.length){ const [key, c] = this.queue.shift();
@@ -993,7 +993,7 @@ const mini = {
       .then(r => { delete this.data[key]; if (r) { this.data[key] = r; this.trim() } })
       .catch(() => { delete this.data[key] })
       .finally(() => { this.busy--; this.pump() }) } },
-  clear(){ this.queue.length = 0 },
+  clear(){ this.queue = this.queue.filter(q => !this.gone(q[1])) },     // closeSheet: drop the closed sheet's tiles, keep the page's
   trim(){ const ks = Object.keys(this.data); if (ks.length <= this.MAX) return;
     const shown = new Set(); for (const [c, k] of this.els) if (c.isConnected) shown.add(k);
     for (const k of ks){ if (Object.keys(this.data).length <= this.MAX) break; if (this.data[k] !== 'loading' && !shown.has(k)) delete this.data[k] } },
@@ -3804,7 +3804,9 @@ function hoShowJob(j){
   const e = await get('effects'); e.effects.forEach(x => EFX[x.name] = x); e.fx.forEach(x => FXD[x.name] = x); BLENDS = e.blends; SHAPES = e.shapes; BLEND_INFO = e.blend_info || {}; GROUP_ORDER = e.group_order || [];
   LAYOUT = await get('layout'); layoutPreview(); openStream();
   await loadPalettes();
-  if (t === 'create') tabTo(t);          // the editor needs only the effects, the layout and the palettes: show it now
+  if (t === 'create'){                  // the editor needs only the effects, the layout and the palettes: show it now,
+    ST = await (PREFETCH.get('status') || get('status')).catch(() => null) || ST;   // with what is playing known (refresh() below reuses this reply)
+    tabTo(t) }
   PL = await get('playlists'); SCH = await get('schedule');
   drawPad(); txtInit(); await loadPresets(); plSelect(); schedForm(); await loadExtras(); await refresh(); setInterval(refresh, 2000); security();
   const noMic = listenSupport(); if (noMic){ listenExplain(noMic); $('listenBtn').setAttribute('aria-disabled', 'true'); $('listenBtn').style.opacity = .55 }

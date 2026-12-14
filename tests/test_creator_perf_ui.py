@@ -114,7 +114,7 @@ class CreatorPerformanceOnAPhone(unittest.TestCase):
         pre = set(threading.enumerate())
         self.addCleanup(lambda: [t.join(6) for t in set(threading.enumerate()) - pre])
         out, frames, gov_changes, off = run_probe(rate=4, slow=True, shots=os.environ.get("PERF_SHOTS", ""))
-        rep = {k: out.get(k) for k in ("first", "repeat", "createMs", "picker", "mix", "streamFps")}
+        rep = {k: out.get(k) for k in ("first", "repeat", "createMs", "picker", "mix", "mixAfterSheet", "streamFps")}
         for name in ("picker", "mix"):
             fps, gap = house_during(frames, off, out["phases"][name])
             rep[name + "House"] = {"fps": round(fps, 1), "max_gap_ms": round(gap, 1)}
@@ -124,12 +124,13 @@ class CreatorPerformanceOnAPhone(unittest.TestCase):
         self.assertEqual(out["errors"], [], out)
         self.assertEqual(out["overflow"], [], out)
         self.assertEqual(out["small"], [], out)
-        self.assertEqual(out["steps"], ["first open", "repeat open", "create usable", "picker", "mix", "stream"], out)
-        # the house keeps its pace (the acceptance numbers are 19 fps and 80 ms; a busy CI
-        # machine gets a little slack here, tools/bench.py and the report hold the real ones)
+        self.assertEqual(out["steps"], ["first open", "repeat open", "create usable", "picker", "mix", "mix after sheet", "stream"], out)
+        # the house keeps its pace (the acceptance numbers are 19 fps and 80 ms, 1 s for the first
+        # screen of tiles, 1.5 s for Create, 18 fps stream; a busy CI machine gets a little slack
+        # here, PERF_REPORT=1 prints the real ones)
         for name in ("picker", "mix"):
             self.assertGreaterEqual(rep[name + "House"]["fps"], 18.0, rep)
-            self.assertLessEqual(rep[name + "House"]["max_gap_ms"], 120.0, rep)
+            self.assertLessEqual(rep[name + "House"]["max_gap_ms"], 100.0, rep)
         self.assertEqual(gov_changes, 0, rep)
         p = out["picker"]
         self.assertGreater(p["tilesTotal"], 60, rep)
@@ -137,15 +138,20 @@ class CreatorPerformanceOnAPhone(unittest.TestCase):
         self.assertEqual(p["endTiles"][0], p["endTiles"][1], rep)       # scrolled to the end: the tiles there drawn
         self.assertLessEqual(p["firstScreen"]["kB"], 250, rep)
         self.assertGreaterEqual(p["tiles"][1], 4, rep)
-        self.assertLessEqual(p["firstScreenMs"], 2500, rep)
+        self.assertLessEqual(p["firstScreenMs"], 1500, rep)
         self.assertEqual(p["afterClose"], 0, rep)                       # closing the sheet stops the queue
         self.assertEqual(p["reopen"], 0, rep)                           # a second open is from the phone
         self.assertGreaterEqual(out["mix"]["tiles"][1], 2, rep)
         self.assertEqual(out["mix"]["tiles"][0], out["mix"]["tiles"][1], rep)
+        m = out["mixAfterSheet"]["tiles"]                                # a sheet opened and closed meanwhile
+        self.assertGreaterEqual(m[1], 2, rep)
+        self.assertEqual(m[0], m[1], rep)
         self.assertLessEqual(out["first"]["kB"], 200, rep)
         self.assertLessEqual(out["repeat"]["kB"], 30, rep)
-        self.assertLessEqual(out["createMs"], 3000, rep)
-        self.assertGreaterEqual(out["streamFps"], 16, rep)
+        self.assertGreaterEqual(out["repeat"]["notModified"], out["repeat"]["replies"] // 2, rep)   # most replies are "not modified"
+        self.assertLessEqual(out["createMs"], 2000, rep)
+        self.assertTrue(out["statusAtCreate"], out)                      # ST is filled before Create shows
+        self.assertGreaterEqual(out["streamFps"], 17, rep)
 
 
 if __name__ == "__main__":

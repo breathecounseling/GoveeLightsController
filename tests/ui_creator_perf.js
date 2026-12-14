@@ -30,6 +30,7 @@ const { chromium } = require('playwright');
       const reqs = new Map();          // requestId -> {url, t, bytes, status}
       cdp.on('Network.requestWillBeSent', e => reqs.set(e.requestId, { url: e.request.url, t: Date.now(), bytes: 0, status: 0 }));
       cdp.on('Network.responseReceived', e => { const r = reqs.get(e.requestId); if (r) r.status = e.response.status });
+      cdp.on('Network.responseReceivedExtraInfo', e => { const r = reqs.get(e.requestId); if (r) r.wire = e.statusCode });   // 304 here when the phone's copy was still good
       cdp.on('Network.dataReceived', e => { const r = reqs.get(e.requestId); if (r) r.bytes += e.encodedDataLength });
       cdp.on('Network.loadingFinished', e => { const r = reqs.get(e.requestId); if (r) { r.bytes = Math.max(r.bytes, e.encodedDataLength); r.done = Date.now() } });
       return { cdp, reqs };
@@ -59,14 +60,21 @@ const { chromium } = require('playwright');
     await page.reload({ waitUntil: 'load' });
     await ready();
     await page.waitForTimeout(2500);
-    out.repeat = { ...sum(w.reqs, t0, Date.now()), ms: Date.now() - t0,
-      notModified: [...w.reqs.values()].filter(r => r.t >= t0 && r.status === 304).length };
+    // Chrome reports a revalidated reply as 200 (from its cache); the status on the wire is 304
+    const again = [...w.reqs.values()].filter(r => r.t >= t0 && r.done && !/\/api\/stream/.test(r.url));
+    out.repeat = { ...sum(w.reqs, t0, Date.now()), ms: Date.now() - t0, replies: again.length,
+      notModified: again.filter(r => r.status === 304 || r.wire === 304).length };
     out.steps.push('repeat open');
     await page.close();
 
     // ---- Create, on a slow network if asked (120 ms, 3 Mbps), from a fresh cache
     const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
     await ctx2.addInitScript(() => { try { localStorage.setItem('setupSkip', '1'); localStorage.setItem('tab', 'create') } catch (e) {} });
+    // the moment Create is first shown, is what's playing (ST, from /api/status) already known?
+    await ctx2.addInitScript(() => { addEventListener('DOMContentLoaded', () => { const s = document.querySelector('#s-create'); if (!s) return;
+      const mo = new MutationObserver(() => { if (s.classList.contains('on')){ mo.disconnect();
+        window.__statusAtCreate = typeof ST === 'object' && !!ST && 'playing' in ST } });
+      mo.observe(s, { attributes: true, attributeFilter: ['class'] }) }) });
     page = await ctx2.newPage();
     page.on('pageerror', e => out.errors.push('pageerror: ' + e.message));
     page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) out.errors.push('console: ' + m.text()) });
@@ -80,6 +88,7 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => { const s = document.querySelector('#s-create');
       return s && s.classList.contains('on') && document.querySelector('#layerList .lrow') && document.querySelector('#layerPanel .card') }, null, { timeout: 30000, polling: 20 });
     out.createMs = Date.now() - t0;
+    out.statusAtCreate = await page.evaluate(() => window.__statusAtCreate);   // what is playing is known when Create first shows
     out.steps.push('create usable');
     if (slow) await cdp2.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     await page.close();
@@ -159,6 +168,20 @@ const { chromium } = require('playwright');
     await shot('4-mix');
     out.phases.mix = [tm, Date.now()];
     out.steps.push('mix');
+
+    // a sheet opened and closed while blend tiles are still on their way: the tiles on the
+    // page are still drawn (closing a sheet drops only the sheet's own tiles from the queue)
+    await page.evaluate(() => new Promise(res => {
+      draft.layers[0].opacity = 0.61; sel = draft.layers.length - 1; panel = 'mix'; renderEditor();
+      document.querySelector('#layerPanel .blendc').scrollIntoView({block: 'start'});
+      setTimeout(() => { openSheet('Test', '<p>hi</p>'); setTimeout(() => { closeSheet(); res() }, 100) }, 150) }));
+    const tb = Date.now();
+    for (;;) { const n = await page.evaluate(() => { const cs = [...document.querySelectorAll('#layerPanel .blendc canvas')];
+      return [cs.filter(c => { const d = mini.data[mini.els.get(c)]; return d && d !== 'loading' }).length, cs.length] });
+      out.mixAfterSheet = { tiles: n }; if ((n[1] && n[0] >= n[1]) || Date.now() - tb > 10000) break; await page.waitForTimeout(100) }
+    out.mixAfterSheet.ms = Date.now() - tb;
+    await shot('5-mix-after-sheet');
+    out.steps.push('mix after sheet');
 
     // the live preview stream
     out.streamFps = await page.evaluate(() => new Promise(res => { let n = 0; const es = new EventSource('/api/stream');
