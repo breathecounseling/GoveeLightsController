@@ -73,6 +73,9 @@ MAX_SONG_S = 420.0            # a window over by more than a song (7 min) fades 
 FADE_S = 10.0
 PREV_RESTART_S = 3.0          # Back after this much of a song starts it again
 TICK_S = 0.02                 # the station's loop: the lights get a fresh position this often
+STALL_S = 3.0                 # the sound's position hasn't moved for this long: the sound output stopped
+END_GRACE_S = 5.0             # after the on-air time: off air by the song's end (or the fade's) plus this, whatever
+HAND_MAX_S = 3 * 3600.0       # a station started by hand outside its on-air time plays for at most this long
 UPLOAD_CAP = 120 * 1024 * 1024
 UPLOAD_STALE_S = 3600.0       # an upload left half-way is forgotten after this
 WAV_RATES = (44100, 48000)
@@ -303,6 +306,31 @@ class AudioUploads:
         self.clock = clock
         self.lock = threading.Lock()
         self.busy: dict = {}           # id -> {"next", "parts", "base", "size", "t", "tmp"}
+        self._clear_leftovers()
+
+    def _clear_leftovers(self):
+        """Half-sent uploads from before the app started (nothing is half-way now): gone."""
+        try:
+            for f in self.songs.dir.glob(".upload-*.part"):
+                try:
+                    f.unlink()
+                except OSError:
+                    pass
+        except OSError:
+            pass
+
+    def sweep(self):
+        """Forget uploads left half-way for UPLOAD_STALE_S (their part files too)."""
+        now = self.clock()
+        with self.lock:
+            for k, st in list(self.busy.items()):
+                if now - st["t"] > UPLOAD_STALE_S:
+                    self._drop(k)
+
+    def forget(self, sid: str):
+        """A song was deleted: its half-sent sound too."""
+        with self.lock:
+            self._drop(sid)
 
     def _tmp(self, sid: str) -> Path:
         return self.songs.dir / f".upload-{sid}.part"
@@ -332,11 +360,9 @@ class AudioUploads:
             _bad("part must be between 0 and parts")
         if not isinstance(length, int) or length < 0:
             _bad("Content-Length required")
+        self.sweep()
         now = self.clock()
         with self.lock:
-            for k, st in list(self.busy.items()):
-                if now - st["t"] > UPLOAD_STALE_S:
-                    self._drop(k)
             st = self.busy.get(sid)
             if st is None or part != st["next"] or parts != st["parts"]:
                 if part not in (0, 1):                  # only a first part starts an upload
@@ -461,7 +487,12 @@ class Player:
     def set_volume(self, v: float):
         raise NotImplementedError
 
+    def check(self):
+        """Look again whether the computer has a sound output (one plugged in after the app
+        started). Quick; the players that can't tell do nothing."""
+
     def info(self) -> dict:
+        self.check()
         return {"kind": self.kind, "ok": self.ok, "error": self.error or None}
 
 
@@ -663,32 +694,60 @@ class WaveOutPlayer(Player):
         self.volume = 1.0
         self.soft = False                # waveOutSetVolume not supported: scale the samples
         self.last_pos = 0.0
+        self._checked = float("-inf")
+        self.check()
+
+    CHECK_S = 5.0
+
+    def check(self, force: bool = False):
+        """Count the sound outputs again (at most every CHECK_S): an output plugged in, or
+        Windows' sound ready, after the app started clears "No sound output found"."""
+        now = time.monotonic()
+        if not force and now - self._checked < self.CHECK_S:
+            return
+        self._checked = now
         try:
             n = int(self.mm.waveOutGetNumDevs())
         except OSError:
             n = 0
-        if n <= 0:
-            self.ok, self.error = False, NO_OUTPUT
+        with self.lock:
+            if n > 0:
+                if self.error == NO_OUTPUT:
+                    self.ok, self.error = True, ""
+            elif self.h is None:                       # (one playing now says otherwise)
+                self.ok, self.error = False, NO_OUTPUT
 
-    def outputs(self) -> list:
-        out = []
+    def devices(self) -> list:
+        """[(waveOut device ID, name)] for every output, each name different: Windows
+        shortens names to 31 letters, so two outputs can look alike; the second gets " (2)"."""
+        out: list = []
+        seen: dict = {}
         try:
             n = int(self.mm.waveOutGetNumDevs())
             for i in range(min(n, 32)):
                 caps = WAVEOUTCAPSW()
-                if self.mm.waveOutGetDevCapsW(i, ctypes.byref(caps), ctypes.sizeof(caps)) == 0:
-                    name = bytes(caps.szPname).decode("utf-16-le", "replace").split("\x00")[0].strip()
-                    if name and name not in out:
-                        out.append(name)
+                if self.mm.waveOutGetDevCapsW(i, ctypes.byref(caps), ctypes.sizeof(caps)) != 0:
+                    continue
+                name = bytes(caps.szPname).decode("utf-16-le", "replace").split("\x00")[0].strip()
+                name = name or f"Sound output {i + 1}"
+                seen[name] = seen.get(name, 0) + 1
+                if seen[name] > 1:
+                    name = f"{name} ({seen[name]})"
+                out.append((i, name))
         except OSError:
             return []
         return out
 
+    def outputs(self) -> list:
+        return [name for _, name in self.devices()]
+
     def _device_id(self, device: str) -> int:
+        """The waveOut device ID of the output with this name, asked now (IDs move when
+        outputs are plugged in or out)."""
         if device and device != "default":
-            names = self.outputs()
-            if device in names:
-                return names.index(device)
+            for i, name in self.devices():
+                if name == device:
+                    return i
             log.warning("station: sound output %r isn't there; using the default", device)
         return WAVE_MAPPER
 
@@ -702,6 +761,8 @@ class WaveOutPlayer(Player):
         h = HWAVEOUT()
         r = self.mm.waveOutOpen(ctypes.byref(h), self._device_id(device), ctypes.byref(fmt), 0, 0, CALLBACK_NULL)
         self._check(r, "open the sound output")
+        with self.lock:
+            self.ok, self.error = True, ""                # it opened: there is a sound output
         try:
             f, fr = wav.open_at(pos)
         except OSError as e:
@@ -1312,7 +1373,13 @@ class Station:
         self.retried = False
         self.message: str | None = None     # why it paused / stopped (plain words)
         self.warning: str | None = None     # a song skipped, a setting that couldn't be followed
-        self.done_window: str | None = None
+        # the on-air time already dealt with (played, stopped by hand, or finished): kept in
+        # the saved settings while the station is off, so a restart doesn't start it again
+        self.done_window: str | None = settings.get("done_window") if isinstance(settings, dict) and \
+            isinstance(settings.get("done_window"), str) else None
+        self.end_by: float | None = None    # after the on-air time: off air by then, whatever the player says
+        self.hand_end: float | None = None  # started by hand outside the on-air time: ends then
+        self._moved: tuple | None = None    # (the position, when it last moved, when last looked)
         self.win: tuple | None = None       # (start, end) on air now
         self.win_end: datetime | None = None   # the end of the last on-air time seen
         self.next_win: tuple | None = None
@@ -1346,7 +1413,7 @@ class Station:
         with self.lock:
             new = validate(b, self.cfg, self.songs.exists, self.look_exists, outs)
             old, self.cfg = self.cfg, new
-            self._save(settings_of(new))
+            self._persist()
             self._apply_offset()
             if new["volume"] != old["volume"] and self.phase in ("playing", "paused") and not self.fade:
                 try:
@@ -1366,6 +1433,13 @@ class Station:
                 events.append(("on_air", new["look"]))
         self._run(events)
         return self.view()
+
+    def _persist(self):
+        """Save the settings (and the on-air time already dealt with, while off air)."""
+        d = settings_of(self.cfg)
+        if not self.on_air and self.done_window:
+            d["done_window"] = self.done_window
+        self._save(d)
 
     def _apply_offset(self):
         try:
@@ -1458,12 +1532,7 @@ class Station:
                 if not isinstance(sid, str) or sid not in self.cfg["playlist"]:
                     _bad("add that song to the playlist first")
                 if not self.on_air:
-                    self.on_air, self.by_window = True, self.win is not None
-                    self.ending, self.fade, self.message = False, None, None
-                    self.order = self._new_order()
-                    events.append(("on_air", self.cfg["look"]))
-                    if self.win is not None:
-                        self.done_window = self.win[0].isoformat()
+                    self._on_air(now, events, by_window=self.win is not None)
                 if sid not in self.order:
                     self.order = self._new_order()
                 self._stop_song()
@@ -1486,25 +1555,38 @@ class Station:
         if not self.cfg["playlist"]:
             self.message = "The playlist is empty: add some songs first."
             return
+        self.warning = None
+        self._on_air(now, events, by_window)
+        self._start_at(0, now, events)
+
+    def _on_air(self, now, events, by_window: bool):
+        was_done = self.done_window
         self.on_air, self.by_window = True, by_window
-        self.ending, self.fade, self.message, self.warning = False, None, None, None
+        self.ending, self.fade, self.message, self.end_by = False, None, None, None
+        self.hand_end = None if by_window else now + HAND_MAX_S
         if by_window and self.win is not None:
             self.done_window = self.win[0].isoformat()
+        if was_done:
+            self._persist()                       # on air: a restart now carries on
         self.order = self._new_order()
         events.append(("on_air", self.cfg["look"]))
         log.info("station: on air (%s)", "on its schedule" if by_window else "started by hand")
-        self._start_at(0, now, events)
 
     def _off_air(self, events, message: str | None):
         self._stop_song()
         was = self.on_air
         self.on_air, self.by_window, self.ending, self.fade = False, False, False, None
+        self.end_by = self.hand_end = None
         self.phase, self.cur, self.song, self.wav = "off", None, None, None
         self.order, self.idx = [], 0
         self.message = message
+        if self.win is not None:
+            self.done_window = self.win[0].isoformat()    # stopped or finished in the on-air time: not again tonight
         if was:
             log.info("station: off air%s", f" ({message})" if message else "")
             events.append(("hand_back", None))
+            if self.done_window:
+                self._persist()
 
     def _stop_song(self):
         try:
@@ -1534,7 +1616,7 @@ class Station:
         if self.held:
             try:
                 self.player.resume()
-                self.phase = "playing"
+                self.phase, self._moved = "playing", None
                 return
             except PlayerError as e:
                 log.warning("station: %s", e)
@@ -1584,7 +1666,7 @@ class Station:
                 if self.phase == "playing":
                     events.append(("song", song))
                 return
-            self.phase, self.held = "playing", False
+            self.phase, self.held, self._moved = "playing", False, None
             if pos == 0.0:
                 self.retried = False
             events.append(("song", song))
@@ -1612,7 +1694,7 @@ class Station:
                 pass
             try:
                 self.player.start(self.wav, pos, self._volume(), self.cfg["output"])
-                self.phase, self.held = "playing", False
+                self.phase, self.held, self._moved = "playing", False, None
                 return
             except PlayerError as e:
                 msg = str(e)
@@ -1631,6 +1713,13 @@ class Station:
             if now - self._win_at >= 1.0 or now < self._win_at:
                 self._win_at = now
                 self._window_tick(now, events)
+            if self.on_air and self.ending and self.end_by is not None and now >= self.end_by:
+                log.warning("station: the on-air time is over and the sound didn't finish: off air")
+                self._off_air(events, None)
+            elif self.on_air and not self.by_window and not self.ending and self.hand_end is not None \
+                    and now >= self.hand_end:
+                log.info("station: started by hand %d hours ago: finishing", HAND_MAX_S // 3600)
+                self._begin_end(now, events, over=0.0)
             self._play_tick(now, events)
             self._feed(now)
         self._run(events)
@@ -1654,28 +1743,43 @@ class Station:
                     self.done_window = key
                     self._go_on_air(now, events, by_window=True)
             elif not self.ending:
-                self.by_window = True
+                self.by_window, self.hand_end = True, None
                 self.done_window = key
         elif self.on_air and self.by_window and not self.ending:
             self._begin_end(now, events)
 
-    def _begin_end(self, now, events):
+    def end_soon(self, why: str = ""):
+        """End a station started by hand the way the on-air time ends (the song finishes,
+        or fades): the normal schedule turned the lights off."""
+        events = []
+        with self.lock:
+            if self.on_air and not self.by_window and not self.ending:
+                log.info("station: %s: finishing", why or "ending")
+                self._begin_end(self.clock(), events, over=0.0)
+            self._feed(self.clock())
+        self._run(events)
+
+    def _begin_end(self, now, events, over: float | None = None):
         """The on-air time is over: finish the song playing, or fade out within FADE_S
-        when it would run on by more than a song."""
+        when it would run on by more than a song. Off air by end_by whatever the sound
+        output says (one that stopped moving never says the song is done)."""
         self.ending = True
         if self.phase != "playing":
             return self._off_air(events, None)
-        left = (self.wav.duration if self.wav else 0.0) - self._pos()
-        over = 0.0
-        if self.win_end is not None:
-            try:
-                over = max(0.0, (self.local_now() - self.win_end).total_seconds())
-            except (TypeError, ValueError):
-                over = 0.0
+        left = max(0.0, (self.wav.duration if self.wav else 0.0) - self._pos())
+        if over is None:
+            over = 0.0
+            if self.win_end is not None:
+                try:
+                    over = max(0.0, (self.local_now() - self.win_end).total_seconds())
+                except (TypeError, ValueError):
+                    over = 0.0
         if over + left > MAX_SONG_S:
             self.fade = (now, self.cfg["volume"])
+            self.end_by = now + FADE_S + END_GRACE_S
             log.info("station: on-air time over: fading out")
         else:
+            self.end_by = now + left + END_GRACE_S
             log.info("station: on-air time over: finishing this song")
 
     def _play_tick(self, now, events):
@@ -1701,9 +1805,27 @@ class Station:
             except Exception:                     # noqa: BLE001
                 finished = False
             if finished:
-                self._song_ended(now, events)
+                return self._song_ended(now, events)
+            if self._stalled(now):
+                return self._player_error("the sound output stopped moving", now, events)
         elif self.phase == "gap" and now >= self.gap_until:
             self._start_at(self.idx, now, events)
+
+    def _stalled(self, now) -> bool:
+        """The sound's position hasn't moved for STALL_S while playing (a sound card
+        unplugged, a dead output after sleep: the player says neither done nor failed)."""
+        pos = self._pos()
+        m = self._moved
+        if m is None or pos > m[0] + 1e-4 or pos < m[0] - 1e-4 or now - m[2] > 1.0 or now < m[2]:
+            self._moved = (pos, now, now)            # moved (or not looked at lately: start counting now)
+            return False
+        self._moved = (m[0], m[1], now)
+        if now - m[1] < STALL_S:
+            return False
+        if self.wav is not None and pos >= self.wav.duration - 0.05:
+            return False                             # at its very end: done() comes next
+        self._moved = None
+        return True
 
     def _song_ended(self, now, events):
         self._stop_song()
@@ -1774,7 +1896,7 @@ class Station:
                 self._skip(self.clock(), events, +1) if len(self.cfg["playlist"]) > 1 else self._off_air(events, None)
             if sid in self.cfg["playlist"]:
                 self.cfg = dict(self.cfg, playlist=[s for s in self.cfg["playlist"] if s != sid])
-                self._save(settings_of(self.cfg))
+                self._persist()
                 self._reorder()
             self._feed(self.clock())
         self._run(events)
@@ -1845,6 +1967,16 @@ class Station:
                 return f"Off air until sunset{day} ({clock_text(start)})"
             return f"Off air until{day}{' at' if day else ''} {clock_text(start)}"
 
+    def _hand_until(self) -> str | None:
+        """Started by hand: the latest it plays until (the house's clock), else None."""
+        if not self.on_air or self.by_window or self.ending or self.hand_end is None:
+            return None
+        try:
+            t = self.local_now() + timedelta(seconds=max(0.0, self.hand_end - self.clock()))
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return t.isoformat(timespec="minutes")
+
     def view(self) -> dict:
         """GET /api/station."""
         with self.lock:
@@ -1860,6 +1992,7 @@ class Station:
                 "window": {"start": win[0].isoformat(timespec="minutes"), "end": win[1].isoformat(timespec="minutes"),
                            "now": self.win is not None} if win else None,
                 "no_location": self.cfg["schedule"].get("mode") == "sunset" and self.location() is None,
+                "hand_until": self._hand_until(),
             })
         out["outputs"] = self.outputs()
         return out

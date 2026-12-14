@@ -445,6 +445,7 @@ class Controller:
         # WAVs next to the maps) and the lights follow the sound card's own position
         self.uploads = _station.AudioUploads(self.songs)
         self.station_prev: dict | None = None       # what the house showed before the station went on air
+        self._station_sched_on: bool | None = None  # the normal schedule's lights on, seen while the station plays
         self.station = _station.Station(
             self.songs, lambda: self.engine.audio if self.engine is not None else None,
             player=_station.make_player(), save=self._station_save,
@@ -812,6 +813,7 @@ class Controller:
         if st and st["id"] == sid:
             self.engine.audio.song_stop()
         self.station.forget_song(sid)            # out of the playlist (and stopped if it plays)
+        self.uploads.forget(sid)                 # its sound, if half-sent
         if not self.songs.delete(sid):
             raise ValueError("that song isn't saved here any more")
         return {"deleted": sid}
@@ -2947,10 +2949,18 @@ class Controller:
         ev = sched.evaluate(now, sch)
         self.sched_status = ev
         self.engine.dim = float(ev.get("dim", 1.0)) if sch.get("enabled") else 1.0
+        self.uploads.sweep()                       # a song's sound left half-sent for an hour: gone
         if not sch.get("enabled") or self.diag_active or self.map_state:
+            self._station_sched_on = None
             return
         if self.station.on_air:
-            return                # the radio station has the house; it hands back when it goes off air
+            # the radio station has the house; it hands back when it goes off air. One started
+            # by hand ends when the normal schedule turns the lights off (it never runs all night)
+            was, self._station_sched_on = self._station_sched_on, bool(ev.get("active"))
+            if was and not self._station_sched_on and not self.station.by_window:
+                self.station.end_soon("the lights' schedule turned the lights off")
+            return
+        self._station_sched_on = None
         if self.override_until:
             if now < self.override_until:
                 return

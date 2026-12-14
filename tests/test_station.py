@@ -420,6 +420,160 @@ class PlayerTrouble(Base):
         self.assertEqual(st.phase, "playing")
 
 
+class Frozen(S.NullPlayer):
+    """A sound output that stopped taking sound without a word (a USB transmitter's sound
+    card unplugged, a dead output after the PC slept): its position stops at freeze_at,
+    and it says neither done nor failed."""
+    freeze_at = None
+
+    def position(self):
+        p = super().position()
+        return min(p, self.freeze_at) if self.freeze_at is not None else p
+
+    def done(self):
+        return False if self.freeze_at is not None else super().done()
+
+
+class Stalls(Base):
+    def test_a_sound_output_that_stops_moving_is_tried_again_then_paused(self):
+        a = add_song(self.songs, "Alpha", 60.0)
+        p = Frozen(self.clock, message="")
+        st = self.station(player=p, playlist=[a])
+        st.command({"cmd": "play"})
+        self.run_for(st, 5.0)
+        p.freeze_at = 5.0
+        with self.assertLogs("goveelights", "WARNING") as cm:
+            self.run_for(st, S.STALL_S + 0.5)
+        self.assertEqual(p.starts, 2)                             # tried again, from where it was
+        self.assertEqual(st.phase, "playing")
+        self.assertTrue(any("stopped moving" in m for m in cm.output))
+        p.freeze_at = 5.0                                         # still nothing: paused, with the reason
+        with self.assertLogs("goveelights", "WARNING"):
+            self.run_for(st, S.STALL_S + 0.5)
+        v = st.view()
+        self.assertEqual(v["phase"], "paused")
+        self.assertIn("stopped moving", v["message"])
+        self.assertIn("Tap Play to try again", v["status"])
+
+    def test_a_song_that_never_finishes_still_goes_off_air_after_the_on_air_time(self):
+        a = add_song(self.songs, "Long", 200.0)
+        p = Frozen(self.clock, message="")
+        self.local = datetime(2026, 12, 14, 21, 59, 0).astimezone()
+        st = self.station(player=p, playlist=[a], schedule={"mode": "times", "start": "17:00", "end": "22:00"})
+        self.run_for(st, 2.0)
+        self.assertTrue(st.on_air)
+        p.freeze_at = 30.0                     # frozen, and only ever looked at every 5 s (no watchdog)
+        self.run_for(st, 3 * 3600, step=5.0)
+        self.assertFalse(st.on_air)
+        self.assertEqual(self.rec.calls[-1], ("hand_back",))
+        self.assertTrue(st.status_line().startswith("Off air until"))
+
+    def test_pausing_and_the_end_of_a_song_are_not_stalls(self):
+        a = add_song(self.songs, "Alpha", 6.0)
+        p = Frozen(self.clock, message="")
+        st = self.station(player=p, playlist=[a], loop=False)
+        st.command({"cmd": "play"})
+        self.run_for(st, 1.0)
+        st.command({"cmd": "pause"})
+        self.run_for(st, 10.0)
+        self.assertEqual(st.phase, "paused")
+        self.assertIsNone(st.view()["message"])
+        st.command({"cmd": "play"})
+        self.run_for(st, 6.0)
+        self.assertFalse(st.on_air)
+        self.assertEqual(st.view()["message"], "The playlist has finished.")
+        self.assertEqual(p.starts, 1)
+
+
+class HandStarted(Base):
+    def test_a_station_started_by_hand_after_its_on_air_time_ends_within_hours(self):
+        a, b = (add_song(self.songs, n, 30.0) for n in ("Alpha", "Bravo"))
+        self.local = datetime(2026, 12, 14, 22, 30).astimezone()                    # after 10 pm
+        st = self.station(playlist=[a, b], schedule={"mode": "times", "start": "17:00", "end": "22:00"})
+        st.tick()
+        st.command({"cmd": "play"})
+        v = st.view()
+        self.assertTrue(v["on_air"])
+        self.assertFalse(v["by_schedule"])
+        self.assertEqual(v["hand_until"], datetime(2026, 12, 15, 1, 30).astimezone().isoformat(timespec="minutes"))
+        self.run_for(st, S.HAND_MAX_S - 60, step=5.0)
+        self.assertTrue(st.on_air)                                                  # loops till then
+        self.run_for(st, 60 + 31, step=1.0)                                         # then the song finishes
+        self.assertFalse(st.on_air)
+        self.assertEqual(self.rec.calls[-1], ("hand_back",))
+
+    def test_end_soon_finishes_the_song(self):
+        a = add_song(self.songs, "Alpha", 30.0)
+        st = self.station(playlist=[a])
+        st.command({"cmd": "play"})
+        self.run_for(st, 10.0)
+        st.end_soon("lights off")
+        self.assertTrue(st.on_air and st.ending)
+        self.assertIsNone(st.view()["hand_until"])
+        self.run_for(st, 21.0)
+        self.assertFalse(st.on_air)
+
+    def test_the_on_air_time_takes_over_a_station_started_by_hand(self):
+        a = add_song(self.songs, "Alpha", 30.0)
+        self.local = datetime(2026, 12, 14, 16, 59, 30).astimezone()
+        st = self.station(playlist=[a], schedule={"mode": "times", "start": "17:00", "end": "22:00"})
+        st.command({"cmd": "play"})
+        self.assertIsNotNone(st.view()["hand_until"])
+        self.run_for(st, 40.0, step=1.0)
+        self.assertTrue(st.by_window)
+        self.assertIsNone(st.view()["hand_until"])
+        self.run_for(st, S.HAND_MAX_S + 60, step=10.0)                              # 17:00 to 20:00: on air
+        self.assertTrue(st.on_air)
+
+
+class Restarts(Base):
+    def station_from(self, saved, **kw):
+        return S.Station(self.songs, lambda: self.audio, player=S.NullPlayer(self.clock, message=""),
+                         save=self.saved.append, clock=self.clock, local_now=lambda: self.local, wall=self.clock,
+                         location=lambda: (40.0, -104.5), hooks=self.rec.hooks(), rng=random.Random(7), settings=saved)
+
+    def test_a_stop_holds_for_the_night_after_a_restart(self):
+        a = add_song(self.songs, "A", 60.0)
+        self.local = datetime(2026, 12, 14, 19, 0).astimezone()
+        st = self.station(playlist=[a], schedule={"mode": "times", "start": "17:00", "end": "22:00"})
+        self.run_for(st, 2.0)
+        self.assertTrue(st.on_air)
+        st.command({"cmd": "stop"})
+        saved = json.loads(json.dumps(self.saved[-1]))
+        self.assertEqual(saved["done_window"], datetime(2026, 12, 14, 17, 0).astimezone().isoformat())
+        st2 = self.station_from(saved)                                          # the app restarts
+        self.run_for(st2, 3.0)
+        self.assertFalse(st2.on_air)
+        self.assertTrue(st2.status_line().startswith("Off air"))
+        self.assertNotIn("done_window", st2.view())
+        self.local = datetime(2026, 12, 15, 17, 0, 1).astimezone()              # tomorrow: on air again
+        self.run_for(st2, 2.0)
+        self.assertTrue(st2.on_air)
+
+    def test_a_show_running_at_a_restart_carries_on(self):
+        a = add_song(self.songs, "A", 60.0)
+        self.local = datetime(2026, 12, 14, 19, 0).astimezone()
+        st = self.station(playlist=[a], schedule={"mode": "times", "start": "17:00", "end": "22:00"})
+        st.command({"cmd": "stop"})          # (an old stop from another night doesn't matter)
+        self.run_for(st, 2.0)
+        st.command({"cmd": "play"})
+        self.assertTrue(st.on_air)
+        self.assertNotIn("done_window", self.saved[-1])                         # on air: nothing held
+        st2 = self.station_from(json.loads(json.dumps(self.saved[-1])))
+        self.run_for(st2, 2.0)
+        self.assertTrue(st2.on_air)
+
+    def test_a_finished_playlist_stays_finished_after_a_restart(self):
+        a = add_song(self.songs, "A", 5.0)
+        self.local = datetime(2026, 12, 14, 19, 0).astimezone()
+        st = self.station(playlist=[a], loop=False, schedule={"mode": "times", "start": "17:00", "end": "22:00"})
+        self.run_for(st, 7.0)
+        self.assertFalse(st.on_air)
+        st2 = self.station_from(json.loads(json.dumps(self.saved[-1])))
+        self.run_for(st2, 2.0)
+        self.assertFalse(st2.on_air)
+
+
 # ====================================================================== the on-air time
 class OnAir(Base):
     def setUp(self):
@@ -801,6 +955,34 @@ class WaveOutWithAFakeCard(unittest.TestCase):
         self.assertLess(time.monotonic() - t, 1.5)
         self.assertEqual(mm.calls[-1], "close")
 
+    def test_outputs_with_the_same_short_name_each_open_their_own_device(self):
+        mm = FakeMM(names=("Speakers (High Definition Audio Device)", "Speakers (High Definition Audio Device) 2",
+                           "", "Line Out (USB Audio)"))
+        p = S.WaveOutPlayer(dll=mm)
+        outs = p.outputs()
+        self.assertEqual(outs, ["Speakers (High Definition Audio", "Speakers (High Definition Audio (2)",
+                                "Sound output 3", "Line Out (USB Audio)"])
+        self.assertEqual(p._device_id("Line Out (USB Audio)"), 3)
+        self.assertEqual(p._device_id("Speakers (High Definition Audio (2)"), 1)
+        mm.names.insert(0, "Headphones")                                  # plugged in: the IDs move
+        self.assertEqual(p._device_id("Line Out (USB Audio)"), 4)
+
+    def test_an_output_that_appears_after_the_start_clears_no_sound(self):
+        mm = FakeMM(names=())
+        p = S.WaveOutPlayer(dll=mm)
+        self.assertFalse(p.info()["ok"])
+        mm.names.append("Line Out (USB Audio)")
+        self.assertFalse(p.info()["ok"])                                  # (looked at every few seconds)
+        p._checked = float("-inf")
+        self.assertEqual(p.info(), {"kind": "windows", "ok": True, "error": None})
+        mm.names.clear()
+        p.check(force=True)
+        self.assertFalse(p.ok)
+        mm.names.append("Line Out (USB Audio)")
+        p.start(self.wav)                                                 # opened: there is one
+        self.assertTrue(p.ok)
+        p.stop()
+
     def test_no_cards(self):
         p = S.WaveOutPlayer(dll=FakeMM(names=()))
         self.assertFalse(p.ok)
@@ -890,6 +1072,18 @@ class House(unittest.TestCase):
         ctl.station_cmd({"cmd": "play"})
         self.assertTrue(ctl.engine.live)
         ctl.station_cmd({"cmd": "stop"})
+        self.assertFalse(ctl.engine.live)
+
+    def test_a_station_started_by_hand_ends_when_the_schedule_turns_the_lights_off(self):
+        r = self.rig(datetime(2026, 12, 14, 22, 58).astimezone(), station={"loop": True})
+        ctl = r.ctl
+        self.run_for(r, 10)
+        ctl.station_cmd({"cmd": "play"})
+        self.assertTrue(ctl.station.on_air)
+        self.run_for(r, 60)
+        self.assertTrue(ctl.station.on_air)                 # 10:59 pm: the lights are on till 11
+        self.run_for(r, 120)                                # 11 pm: the song finishes, then lights off
+        self.assertFalse(ctl.station.on_air)
         self.assertFalse(ctl.engine.live)
 
     def test_settings_persist_and_the_look_must_exist(self):
@@ -1138,6 +1332,26 @@ class Uploads(unittest.TestCase):
         self.assertFalse(any(Path(d).glob(".upload-*")))
         with self.assertRaises(ValueError):
             up.put(sid, io.BytesIO(w[100:]), len(w) - 100, 1, 2)          # its place was lost
+
+    def test_half_sent_sound_is_cleared_at_start_and_with_its_song(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        songs = A.SongStore(Path(d))
+        sid = songs.save(song_map(duration=2.0))["id"]
+        w = wav_bytes(0.5)
+        S.AudioUploads(songs).put(sid, io.BytesIO(w[:100]), 100, 0, 2)
+        self.assertTrue(any(Path(d).glob(".upload-*")))
+        up = S.AudioUploads(songs)                                         # the app started again
+        self.assertFalse(any(Path(d).glob(".upload-*")))
+        up.put(sid, io.BytesIO(w[:100]), 100, 0, 2)
+        up.forget(sid)                                                     # the song deleted
+        self.assertFalse(any(Path(d).glob(".upload-*")))
+        clock = Clock(0.0)
+        up = S.AudioUploads(songs, clock=clock)
+        up.put(sid, io.BytesIO(w[:100]), 100, 0, 2)
+        clock.t = S.UPLOAD_STALE_S + 1
+        up.sweep()                                                         # an hour on, with no upload since
+        self.assertFalse(any(Path(d).glob(".upload-*")))
 
     def test_a_short_body_is_cut_off(self):
         d = tempfile.mkdtemp()
