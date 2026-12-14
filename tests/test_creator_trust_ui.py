@@ -82,6 +82,8 @@ def serve(test):
     from goveelights.app_server import Server, make_handler
     from goveelights.auth import Auth
     from goveelights.config import Config
+    tmp = Path(tempfile.mkdtemp())
+    test.addCleanup(shutil.rmtree, tmp, True)           # last, once the threads are gone (a late discovery reply saves the config)
     pre = set(threading.enumerate())
     test.addCleanup(lambda: [t.join(6) for t in set(threading.enumerate()) - pre])
     base = 30 + (os.getpid() * 13) % 190                # a range of its own (other runs may be going)
@@ -93,8 +95,6 @@ def serve(test):
     test.addCleanup(fake.wait, 5)
     test.addCleanup(fake.terminate)
     test.assertIn("fake devices", fake.stdout.readline())
-    tmp = Path(tempfile.mkdtemp())
-    test.addCleanup(shutil.rmtree, tmp, True)
     cfg = Config(tmp / "govee_config.json")
     cfg.import_layout(OWNER, create_missing=True)
     for k, d in enumerate(sorted(cfg.devices.values(), key=lambda d: d.get("order", 0))):

@@ -121,7 +121,7 @@ const { chromium } = require('playwright');
     await page.click('#sheet .pvbar button[data-a="keep"]');
     await page.waitForTimeout(800);                          // longer than the 450 ms settle
     out.declined = await page.evaluate(() => ({ effect: draft.layers[sel].effect,
-      fireInHistory: [...hist.u, hist.last].some(s => JSON.parse(s).layers.some(L => L.effect === 'fire')) }));
+      fireInHistory: [...hist.u, hist.last].some(e => JSON.parse(e.s).layers.some(L => L.effect === 'fire')) }));
     await page.evaluate(() => undo());
     await page.waitForTimeout(200);
     out.declinedUndo = { effect: await page.evaluate(() => draft.layers[sel].effect), same: (await draftJson()) === before };
@@ -187,7 +187,7 @@ const { chromium } = require('playwright');
     out.steps.push('search');
 
     // 5. save it (through the server, as Save does), then Open…
-    const saved = await page.evaluate(async () => { draft.name = 'Porch warm'; const r = await post('preset/save', {scene: draft, id: null}); draftId = r.id; await loadPresets(); return r.id });
+    const saved = await page.evaluate(async () => { draft.name = 'Porch warm'; const r = await post('preset/save', {scene: draft, id: null}); draftId = r.id; markSaved(); await loadPresets(); return r.id });
     out.savedId = saved;
     await page.evaluate(() => openSheet('Open a preset', loadPicker()));
     await page.waitForSelector('#sheet.on .looks .pc');

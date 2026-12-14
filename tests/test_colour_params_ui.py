@@ -1,5 +1,6 @@
-"""Browser check of the "Colours" group in Create -> Source (tests/ui_colour_params.js) at
-390 px against a real app server on fake boxes. Skipped when node or Playwright is missing.
+"""Browser check of the "Colours" section in Create -> What it is (tests/ui_colour_params.js) at
+390 px against a real app server on fake boxes: the palette, the effect's own colours and its
+built-in tones in one place, never twice, and no palette row where a palette changes nothing. Skipped when node or Playwright is missing.
 COLOUR_SHOTS=<dir> saves the screenshots."""
 import json
 import os
@@ -44,15 +45,36 @@ class ColoursInTheBrowser(unittest.TestCase):
         self.assertEqual(out["errors"], [], out)
         self.assertEqual(out["overflow"], [])
         rows = out["rows"]
-        tail = ["## Colours", "Rising shell colour", "Burst flash colour", "Gold (willows, embers, launch)", "Crackle colour"]
-        self.assertEqual(rows["fireworks"][-5:], tail)
-        self.assertEqual(rows["fireworkspal"][-5:], tail)          # a palette leaves them, so they stay
+
+        def colours(fx):
+            """The Colours section of What it is: everything after its heading, to the next heading
+            (the palette picker shows as "## Palette")."""
+            rs = rows[fx]
+            k = rs.index("## Colours")
+            end = next((j for j in range(k + 1, len(rs)) if rs[j].startswith("# ") or (rs[j].startswith("## ") and rs[j] != "## Palette")), len(rs))
+            return rs[k + 1:end]
+
+        tones = ["Rising shell colour", "Burst flash colour", "Gold (willows, embers, launch)", "Crackle colour"]
+        self.assertEqual(out["tones"]["fireworks"], tones)
+        # every colour is in one place, under What it is: the palette, the effect's own, its built-in tones
+        self.assertLess(rows["fireworks"].index("## Colours"), rows["fireworks"].index("# How it looks"))
+        self.assertEqual(colours("fireworks"), ["## Palette", "Shell colours", *tones])
+        self.assertEqual(colours("fireworkspal"), ["## Palette", *tones])   # a palette leaves the tones, so they stay
         self.assertNotIn("Shell colours", rows["fireworkspal"])     # the palette's own colours hide as before
-        self.assertEqual(rows["rainbow"][-2:], ["## Colours", "Rainbow colours"])
+        for fx in ("fireworks", "fireworkspal", "rainbow", "gallery", "tree"):   # and are not listed twice
+            self.assertEqual([r for r in rows[fx] if r.startswith("## Colours")], ["## Colours"], fx)
+            after = rows[fx][rows[fx].index("# How it looks"):]
+            self.assertFalse(set(after) & set(out["tones"][fx.removesuffix("pal")]), fx)
+        self.assertEqual(colours("rainbow"), ["Rainbow colours"])  # no palette row: a palette would change nothing
         self.assertNotIn("## Palette", rows["rainbow"])
         self.assertNotIn("## Palette", rows["gallery"])
+        self.assertTrue(out["tones"]["gallery"])
+        self.assertTrue(set(out["tones"]["gallery"]) <= set(colours("gallery")))
         self.assertIn("## Palette", rows["tree"])
-        self.assertEqual(rows["tree"].index("## Colours"), len(rows["tree"]) - 5)
+        self.assertEqual(colours("tree")[0], "## Palette")
+        self.assertTrue(out["tones"]["tree"])
+        self.assertTrue(set(out["tones"]["tree"]) <= set(colours("tree")))
+        self.assertEqual(out["small"], [])
         r = out["reset"]
         self.assertEqual(r["before"], 0)                            # nothing to undo yet
         self.assertEqual(r["tweaked"], "#00ff00")

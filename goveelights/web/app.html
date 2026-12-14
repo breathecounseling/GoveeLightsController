@@ -2083,10 +2083,11 @@ function whatPanel(L, card){
   }
   g.params.filter(p => p.kind === 'text').forEach(p => card.appendChild(paramRow(L, p)));
   if (g.params.some(isColour)){
-    card.appendChild(h('<div class="edsub">Colours</div>'));
+    card.appendChild(h('<div class="edsub tonegrp">Colours</div>'));
     const own = g.params.filter(isColour), cur = own.flatMap(p => [].concat(val(L, p))).join();
     const team = !L.palette && (PAL_TEAMS.find(t => { const c = teamCols(t); return own.some(p => p.kind === 'colors') ? c.join() === cur : c[0] === cur.split(',')[0] }) || {}).name;
-    card.appendChild(palettePicker(L.palette || '', p => { L.palette = p; changed(true) }, {label:'Own colours', bg: swatchOwn(L)},
+    // no palette picker when a palette would change nothing (a rainbow, the gallery: every colour is its own)
+    if (own.some(p => !p.keeps_palette)) card.appendChild(palettePicker(L.palette || '', p => { L.palette = p; changed(true) }, {label:'Own colours', bg: swatchOwn(L)},
       {grid: true, team: team || '', onTeam: cols => { L.palette = ''; let k = 0;
         g.params.filter(p => isColour(p) && !p.keeps_palette).forEach(p => { L.params[p.name] = p.kind === 'colors' ? [...cols] : cols[k++ % cols.length] }); changed(true) }}));
     // own colours; a palette leaves the built-in tones (a flash's white, a spark's gold) alone, so they stay on show
@@ -2159,7 +2160,10 @@ function effectPicker(L){
     if (!bar.hidden){ const e = EFX[n]; bar.querySelector('b').textContent = 'Trying ' + e.label; bar.querySelector('p').textContent = e.about || e.description || '' }
   }
   // a preview is never an undo step: if the 450 ms settle timer saved one meanwhile, take it back
-  function forgetPreview(){ const s = snap(); if (hist.u.length && hist.u[hist.u.length-1] === s) hist.u.pop(); hist.last = s; undoUI() }
+  function forgetPreview(){ const s = snap(), top = hist.u[hist.u.length-1];
+    if (top && top.s === s && top.id === draftId){ hist.u.pop(); hist.last = top; top.sel = sel }
+    else if (!hist.last || hist.last.s !== s || hist.last.id !== draftId) hist.last = histEntry();
+    undoUI() }
   function use(){
     used = true; const n = pick;
     L.effect = orig.effect; L.params = orig.params; L.mod = orig.mod;
@@ -2649,8 +2653,8 @@ function saveSheet(after){
     <div class="grp">Tags</div><div class="tgt" id="stg"></div>
     <div class="row" style="margin-top:6px"><input type="text" id="newtag" placeholder="New tag" aria-label="New tag"><button class="sm" id="addtag">Add</button></div>
     <div class="prm"><div class="top"><span class="lbl">Scene brightness</span><output>${Math.round((draft.brightness??1)*100)}%</output></div><input id="sbr" type="range" min="0" max="1" step="0.01" value="${draft.brightness??1}" aria-label="Scene brightness"></div>
-    ${draftId?'<button style="width:100%;margin-top:8px;min-height:44px" id="sapl">Add to playlist…</button>':''}
-    ${acts}</div>`);
+    ${acts}
+    ${draftId?'<button style="width:100%;margin-top:8px;min-height:44px" id="sapl">Add to playlist…</button>':''}</div>`);
   const tb = el.querySelector('#stg');
   const drawT = () => { tb.innerHTML=''; [...tags].sort().forEach(t => { const b = h(`<button class="chip ${mine.has(t)?'on':''}" aria-pressed="${mine.has(t)}">${esc(t)}</button>`); b.onclick = () => { mine.has(t)?mine.delete(t):mine.add(t); drawT() }; tb.appendChild(b) }) };
   drawT();

@@ -13,6 +13,8 @@ const { chromium } = require('playwright');
   try {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     await ctx.addInitScript(() => { try { localStorage.setItem('setupSkip', '1'); localStorage.setItem('tab', 'create') } catch (e) {} });
+    // Start over with unsaved changes asks first (an in-page sheet): these steps answer Discard
+    await ctx.addInitScript(() => { window.discardAsk = () => { const d = document.querySelector('#sheetBody .ask [data-a=discard]'); if (d) d.click() } });
     const page = await ctx.newPage();
     page.on('pageerror', e => out.errors.push('pageerror: ' + e.message));
     page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) out.errors.push('console: ' + m.text()) });
@@ -107,8 +109,9 @@ const { chromium } = require('playwright');
     await shot('06-where-peak');
     await tap('#ed-what .edfx');
     await wait(500);
-    const tw = page.locator('#sheet .pick button').filter({ has: page.locator('b', { hasText: /^Twinkle$/ }) }).first();
-    await tap(tw);
+    // the effect picker: a tap tries it (on the drawing, and the house when live), Use this keeps it
+    await tap('#sheet .efx button[data-n="twinkle"]');
+    await tap('#sheet .pvbar button[data-a="use"]');
     await wait(500);
     out.broncos = await page.evaluate(() => ({ layers: draft.layers.map(L => ({ effect: L.effect, target: L.target, blend: L.blend, palette: L.palette, colors: L.params.colors })) }));
     out.broncosTaps = taps;
@@ -164,7 +167,8 @@ const { chromium } = require('playwright');
         if (c[0] !== want) bad.push(draft.layers[0].effect + ':' + (c[0] || 'none')) }
       draft = keep; renderEditor(); push(); return { want, bad } }, colsOf);
     // opening Paint in the big view and leaving without painting adds no layer
-    await page.evaluate(() => { newScene() }); await wait(400);
+    // Start over asks first when there are unsaved changes: Discard (Undo would bring them back)
+    await page.evaluate(() => { newScene(); discardAsk() }); await wait(400);
     await tap('#pv'); await page.waitForSelector('#hv.on'); await wait(400);
     out.stageH = await page.evaluate(() => { hvZoom(false); hvRender(); const ys = HV.g.pts.map(p => p[1]); return { stage: Math.round($('hvStage').getBoundingClientRect().height), house: Math.round(Math.max(...ys) - Math.min(...ys)) } });
     await shot('16-big-view-sized');
@@ -187,6 +191,9 @@ const { chromium } = require('playwright');
     out.fxMoves = await page.evaluate(() => [...document.querySelectorAll('#ed-how .mlist button span')].map(s => s.textContent).filter(t => /^Glow: /.test(t)));
     await tap(page.locator('#ed-how .mlist button', { hasText: 'Glow:' }).first());
     out.fxModTitle = await page.evaluate(() => document.getElementById('sheetTitle').textContent);
+    // the sheet opens Off (just looking changes nothing); the first change below makes it move
+    out.fxModOnOpen = await page.evaluate(() => Object.keys(draft.layers[0].fx[0].mod || {}).length);
+    await page.evaluate(() => { const r = document.querySelector('#sheetBody #dp'); r.value = 0.3; r.dispatchEvent(new Event('input', { bubbles: true })) });
     out.fxMod = await page.evaluate(() => Object.keys(draft.layers[0].fx[0].mod || {}).length);
     await page.evaluate(() => closeSheet()); await wait(300);
     // retargeting keeps a Stencil or Darken; only the adding mixes switch to Cover
@@ -203,7 +210,7 @@ const { chromium } = require('playwright');
     out.cost = await page.evaluate(() => { lastSceneCost = { cost_ms: 40, budget_ms: 50 }; costUI(); const heavy = $('costChip').textContent;
       lastSceneCost = { cost_ms: 5, budget_ms: 50 }; costUI(); const light = $('costChip').textContent; lastSceneCost = null; costUI(); return [heavy, light] });
     // text and time boxes are 44 px tall (New Year's ball drop: "Lands at (HH:MM)", "Message")
-    await page.evaluate(() => { newScene(); draft.layers[0] = blankLayer('ball_drop'); changed(true) }); await wait(500);
+    await page.evaluate(() => { newScene(); discardAsk(); draft.layers[0] = blankLayer('ball_drop'); changed(true) }); await wait(500);
     await page.evaluate(() => document.querySelectorAll('#s-create details').forEach(d => d.open = true));
     await wait(300);
     out.textBoxes = await page.evaluate(() => [...document.querySelectorAll('#s-create .prm input[type=text], #s-create .prm input[type=number]')].map(i => Math.round(i.getBoundingClientRect().height)));
@@ -212,7 +219,7 @@ const { chromium } = require('playwright');
     out.steps.push('fixes');
 
     // ---------------------------------------------------- warm white + gold glints
-    await page.evaluate(() => { newScene(); draft.layers[0] = blankLayer('solid', { palette: 'Warm white' }); changed(true) }); await wait(500);
+    await page.evaluate(() => { newScene(); discardAsk(); draft.layers[0] = blankLayer('solid', { palette: 'Warm white' }); changed(true) }); await wait(500);
     await tap('#layerList ~ .row button:has-text("+ Layer")');
     await tap('#sheet .menu [data-k="sparkle"]');
     await tap('#ed-what .cats .chip[data-c="Classic"]');

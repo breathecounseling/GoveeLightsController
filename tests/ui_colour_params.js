@@ -1,4 +1,4 @@
-// Playwright check of the "Colours" group in Create -> Source at phone width (run by
+// Playwright check of the "Colours" section in Create -> What it is at phone width (run by
 // tests/test_colour_params_ui.py against fake boxes): no JS errors, no horizontal scroll, the
 // colours an effect drew built in listed under "Colours", still shown under a palette, and no
 // palette row for an effect whose colours a palette would not change (rainbow, gallery).
@@ -28,7 +28,13 @@ const { chromium } = require('playwright');
       await page.waitForTimeout(300);
       const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.body.scrollWidth, innerWidth]);
       if (w[0] > w[2] || w[1] > w[2]) out.overflow.push(`${fx}${pal}: ${w.join('/')}`);
-      out.rows[fx + pal] = await page.evaluate(() => [...document.querySelectorAll('#layerPanel .grp, #layerPanel .prm .lbl')].map(e => (e.classList.contains('grp') ? '## ' : '') + e.firstChild.textContent.trim()));
+      // the section headings (## …), the palette picker (## Palette) and each setting, in page order
+      // (# a card's title, ## a section in it)
+      out.rows[fx + pal] = await page.evaluate(() => [...document.querySelectorAll('#layerPanel h2 .sp, #layerPanel .grp, #layerPanel .edsub, #layerPanel .pals, #layerPanel .prm .lbl')]
+        .filter(e => !e.parentElement.closest('.pals'))
+        .map(e => e.classList.contains('pals') ? '## Palette' : e.matches('h2 .sp') ? '# ' + e.textContent.trim() : (e.matches('.grp, .edsub') ? '## ' : '') + e.firstChild.textContent.trim()));
+      out.tones = out.tones || {};
+      out.tones[fx] = await page.evaluate(fx => EFX[fx].params.filter(p => p.keeps_palette).map(p => p.label), fx);
       const small = await page.evaluate(() => [...document.querySelectorAll('#layerPanel .tonegrp ~ .prm input, #layerPanel .tonegrp ~ .prm button, #layerPanel .tonegrp')]
         .filter(b => b.offsetParent !== null && !b.classList.contains('tonegrp') || false)
         .map(b => [b.tagName + (b.type ? ':' + b.type : '') + ' ' + (b.textContent || '').trim().slice(0, 20), Math.round(b.getBoundingClientRect().height), Math.round(b.getBoundingClientRect().width)])

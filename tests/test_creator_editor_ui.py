@@ -3,7 +3,7 @@ iPhone-sized screen against the owner's house with the Tip, on fake boxes: no JS
 sideways scroll, nothing under 44 px, every slider, colour and checkbox named, chips with
 aria-pressed; the preview stays >= 110 px and Undo stays on screen; a tap on the Peak picks a
 Peak part (and again, more of it); the highlight is what the engine lights; Broncos with a
-different Peak in 8 taps; Sparkle on top shows glints over warm white. Skipped when node or
+different Peak in 9 taps (the effect picker tries an effect before Use this keeps it); Sparkle on top shows glints over warm white. Skipped when node or
 Playwright is missing, or not on Linux (the fakes bind 127.0.0.N). CREATOR_SHOTS=<dir> saves
 the screens there."""
 import json
@@ -66,7 +66,7 @@ class CreateScreenOnAPhone(unittest.TestCase):
         self.assertEqual(b[0]["colors"][0], "#fb4f14")         # Broncos orange, navy brightened for bulbs
         self.assertEqual(len(b), 2)
         self.assertEqual((b[1]["effect"], b[1]["target"], b[1]["blend"]), ("twinkle", "Peak", "normal"))
-        self.assertLessEqual(out["broncosTaps"], 8)
+        self.assertLessEqual(out["broncosTaps"], 9)            # 8, plus Use this: the picker tries an effect first
         # the big view: tap to target, zoom on the Peak, paint a bulb
         self.assertEqual(out["bigPick"], "Porch")
         self.assertGreater(out["zoom"], 2)
@@ -92,6 +92,7 @@ class CreateScreenOnAPhone(unittest.TestCase):
         # an extra's settings can move by themselves
         self.assertTrue(out["fxMoves"], out)
         self.assertTrue(out["fxModTitle"].startswith("Moves by itself"), out["fxModTitle"])
+        self.assertEqual(out["fxModOnOpen"], 0)               # opens Off: just looking changes nothing
         self.assertEqual(out["fxMod"], 1)
         # a part of the house keeps Stencil and Darken; an adding mix becomes Cover
         self.assertEqual(out["blendKept"], {"mask": "mask", "multiply": "multiply", "add": "normal"})

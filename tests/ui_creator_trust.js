@@ -154,6 +154,8 @@ const { chromium } = require('playwright');
       g.openDirtyOpacity = 0.42;
       await tapText('Open', '#s-create');
       await page.waitForTimeout(250);
+      // Open… starts on Mine once he has saved a look: All shows the built-in ones too
+      if (await page.locator('#sheetBody .lchips .chip[data-f="all"]').count()) await page.click('#sheetBody .lchips .chip[data-f="all"]');
       await page.locator('#sheetBody [data-id="candy-cane"]').first().click();
       await page.waitForTimeout(250);
       g.openSheetButtons = await sheetButtons();
@@ -208,14 +210,17 @@ const { chromium } = require('playwright');
     {
       await openClean('candy-cane');
       await page.evaluate(() => { panel = 'source'; renderEditor() });
-      const mb = page.locator('#layerPanel .modb').first();
+      // "Moves by itself" lives under the How it looks card's Advanced
+      const advanced = () => page.evaluate(() => { const d = [...document.querySelectorAll('#ed-how details')].find(d => /Advanced/.test(d.textContent)); if (d) d.open = true });
+      await advanced();
+      const mb = page.locator('#ed-how .mlist button').first();
       await mb.scrollIntoViewIfNeeded(); await mb.click();
       await page.waitForTimeout(250);
       await shot('mod-sheet-off');
       await page.click('#sheet h3 button');
       await page.waitForTimeout(500);
       out.mod = await page.evaluate(() => ({ after: draft.layers[0].mod, dirty: isDirty() }));
-      await mb.click();
+      await advanced(); await mb.scrollIntoViewIfNeeded(); await mb.click();
       await page.waitForTimeout(250);
       await page.evaluate(() => { const r = document.querySelector('#sheetBody #dp'); r.value = 0.3; r.dispatchEvent(new Event('input', { bubbles: true })) });
       await page.click('#sheet h3 button');
@@ -357,7 +362,7 @@ const { chromium } = require('playwright');
       out.steps.push('review');
     }
   } catch (e) {
-    out.errors.push('flow: ' + e.message.split('\n')[0]);
+    out.errors.push('flow: ' + e.message.slice(0, 1500));
   } finally {
     await browser.close();
   }
