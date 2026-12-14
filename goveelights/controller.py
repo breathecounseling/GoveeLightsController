@@ -702,23 +702,25 @@ class Controller:
         average of COST_FRAMES frames, timed in the tile helper so it never delays the house),
         budget_ms the time a frame has at the frame rate setting. Defaults to what is playing.
         A look not timed yet is timed in the background; until then cost_ms is the last look
-        timed (None before any), so a meter in the editor doesn't flicker while you drag.
+        timed (None before any), so a meter in the editor doesn't flicker while you drag, and
+        cost_fresh is False (True only when cost_ms is this exact look's own timing).
         measure=False only reads what is known (the 2-second status poll: it never starts
         a timing; the editor's /api/scene calls do)."""
         e = self.engine
         budget = round(1000.0 / max(1.0, float(e.fps)), 1) if e is not None else 50.0
         d = self.scene_dict if scene_dict is None else scene_dict
         if not d or e is None:
-            return {"cost_ms": self._last_cost, "budget_ms": budget}
+            return {"cost_ms": self._last_cost, "budget_ms": budget, "cost_fresh": False}
         try:
             k = (self._layout_sig, self._palettes_sig(),
                  hashlib.sha1(json.dumps(d, sort_keys=True, default=str).encode()).hexdigest())
         except (TypeError, ValueError):
-            return {"cost_ms": self._last_cost, "budget_ms": budget}
+            return {"cost_ms": self._last_cost, "budget_ms": budget, "cost_fresh": False}
         got = self._costs.get(k)
-        if got is None and not measure:
-            return {"cost_ms": self._last_cost, "budget_ms": budget}
-        if got is None:
+        if got is not None:
+            self._last_cost = got                 # the number shown while the next edit is timed
+            return {"cost_ms": got, "budget_ms": budget, "cost_fresh": True}
+        if measure:
             spec = {"scene": d, "n": self.COST_FRAMES,
                     "look": {"palette": e.master.get("palette", ""), "hue": e.master.get("hue", 0.0)}}
 
@@ -727,8 +729,7 @@ class Controller:
                 self._last_cost = ms
             self._tile_worker.submit("cost", spec, e.layout, self._layout_sig, self.user_palettes,
                                      key=("cost",) + k, then=timed, slot="cost")
-            got = self._last_cost
-        return {"cost_ms": got, "budget_ms": budget}
+        return {"cost_ms": self._last_cost, "budget_ms": budget, "cost_fresh": False}
 
     # -------------------------------------------------------- playback
     def _manual(self):

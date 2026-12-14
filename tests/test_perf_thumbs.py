@@ -7,8 +7,8 @@
 - tiles from the helper are the same frames the app draws itself (no rendering changes);
 - the frame-rate governor counts the render thread's CPU time, not waiting;
 - pages and the big replies go gzipped with an ETag and answer 304 when unchanged;
-- /api/scene (GET and POST) says how heavy the look is (cost_ms, budget_ms), and so does
-  /api/status (scene_cost) once it is known;
+- /api/scene (GET and POST) says how heavy the look is (cost_ms, budget_ms; cost_fresh is
+  false while the number is still the last look's), and so does /api/status (scene_cost);
 - the live preview stream follows the engine's frames (about 20 a second, not 12);
 - tools/bench.py --effects and --scene."""
 import gzip
@@ -173,6 +173,24 @@ class TilesLeaveTheHouseAlone(unittest.TestCase):
         time.sleep(0.2)
         self.assertEqual(len(tiles.run("tile", spec, L, "sig", {})["frames"]), 12)
 
+    def test_after_the_helper_dies_mid_job_the_fallback_keeps_to_the_gaps(self):
+        L = house()
+        tiles = thumbs.Tiles(lambda: None, process=True)
+        self.addCleanup(tiles.close)
+        paced = []
+        tiles.worker._pace = lambda est: paced.append(est)
+
+        def dies(*a, **k):                             # the helper stops while this job waits on it
+            tiles.child._broke("test: the helper process stopped")
+            raise thumbs.ChildError("the helper process stopped")
+        tiles.child.call = dies
+        res = tiles.run("tile", picker_specs(1)[0], L, "sig", {})
+        self.assertEqual(len(res["frames"]), 12)
+        drawn = tiles.worker.stats["frames"]
+        self.assertGreaterEqual(drawn, 12)
+        self.assertGreaterEqual(len(paced), drawn)     # every frame drawn here waited for a gap
+        self.assertTrue(all(e < 0.5 for e in paced), paced)   # the failed call isn't taken for a frame's cost
+
     def test_identical_requests_share_one_drawing(self):
         L = house()
         tiles = thumbs.Tiles(lambda: None, process=False)
@@ -236,6 +254,21 @@ class GovernorCountsCpuTime(unittest.TestCase):
         self.assertEqual(e.governor.changes, 0, e.governor.state())
         self.assertLess(e.stats["cpu_ms"], 10)
         self.assertGreater(e.stats["render_ms"], 40)
+
+    def test_a_busy_computer_still_steps_down(self):
+        # Another program has the CPU (a one-core Pi, the helper process on a small board):
+        # this thread waits, so its own CPU time stays low, but every frame goes out late.
+        # Lateness that keeps on is a computer that can't keep up, whatever the CPU clock says.
+        e = Engine(house(), GapRecorder(), fps=20)
+        e.governor = FrameGovernor(down_after=0.25, up_after=30)
+        e.set_scene(_SleepScene(0.07))                  # 70 ms a frame of a 50 ms budget, nearly no CPU
+        e.start(live=False)
+        self.addCleanup(e.stop, False)
+        deadline = time.monotonic() + 4
+        while e.governor.changes == 0 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertGreaterEqual(e.governor.changes, 1, e.governor.state())
+        self.assertLess(e.stats["cpu_ms"], 10)
 
     def test_the_engine_says_when_its_next_frame_is(self):
         e = Engine(house(), GapRecorder(), fps=20)
@@ -356,22 +389,28 @@ class SceneCostAndStream(unittest.TestCase):
         self.assertTrue(r["ok"])
         self.assertEqual(r["budget_ms"], 50.0)
         self.assertIn("cost_ms", r)
+        self.assertIs(r["cost_fresh"], False)                          # not timed yet
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             g = self.call("GET", "/api/scene")
-            if g["cost_ms"] is not None:
+            if g["cost_fresh"]:
                 break
             time.sleep(0.1)
         self.assertGreater(g["cost_ms"], 1.0)
         self.assertEqual(g["budget_ms"], 50.0)
-        self.assertEqual(self.call("GET", "/api/status")["scene_cost"], {"cost_ms": g["cost_ms"], "budget_ms": 50.0})
+        self.assertEqual(self.call("GET", "/api/status")["scene_cost"],
+                         {"cost_ms": g["cost_ms"], "budget_ms": 50.0, "cost_fresh": True})
         heavy = g["cost_ms"]
-        self.call("POST", "/api/scene", {"scene": {"name": "one", "layers": [{"effect": "solid"}]}})
+        r = self.call("POST", "/api/scene", {"scene": {"name": "one", "layers": [{"effect": "solid"}]}})
+        if not r["cost_fresh"]:                                        # until it is timed: the last look's number, marked old
+            self.assertEqual(r["cost_ms"], heavy)
+            self.assertIs(self.call("GET", "/api/status")["scene_cost"]["cost_fresh"], False)
         deadline = time.monotonic() + 20
-        while time.monotonic() < deadline and self.call("GET", "/api/scene")["cost_ms"] == heavy:
+        while time.monotonic() < deadline and not self.call("GET", "/api/scene")["cost_fresh"]:
             time.sleep(0.1)
-        light = self.call("GET", "/api/scene")["cost_ms"]
-        self.assertLess(light, heavy / 4)                              # one solid colour is far lighter
+        light = self.call("GET", "/api/scene")
+        self.assertTrue(light["cost_fresh"])
+        self.assertLess(light["cost_ms"], heavy / 4)                   # one solid colour is far lighter
 
     def test_preview_tiles_through_the_api(self):
         a = self.call("POST", "/api/thumb", {"scene": {"layers": [{"effect": "comet"}]}, "frames": 12, "fps": 6})

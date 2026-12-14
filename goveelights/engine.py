@@ -2,6 +2,7 @@
 the whole roofline."""
 from __future__ import annotations
 
+import collections
 import logging
 import math
 import threading
@@ -260,6 +261,7 @@ class Engine:
         self.next_wake = 0.0
         self.frame_seq = 0
         self.frame_cond = threading.Condition()
+        self._late_at: collections.deque[float] = collections.deque(maxlen=3)   # when the last late frames were
         self._run = False
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -555,8 +557,12 @@ class Engine:
                 # (or answers the phone) is not the look being too heavy for this computer,
                 # and stepping the house down to 15 fps would not help it. (On Windows the
                 # thread clock ticks in 15.6 ms steps; the governor's running average evens
-                # that out.)
-                fps = self.governor.update(cpu, t1, self.fps)   # fps can change while running
+                # that out.) But frames that keep going out late (3 in 3 s) mean the computer
+                # itself can't keep up (another program has the CPU, a one-core Pi): then the
+                # governor sees the wall time, as it always did, and can step down.
+                late = self._late_at
+                busy_box = len(late) == late.maxlen and t1 - late[0] <= 3.0
+                fps = self.governor.update(max(cpu, cost) if busy_box else cpu, t1, self.fps)   # fps can change while running
             except Exception:  # noqa: BLE001 - pacing must never stop the lights
                 if not getattr(self, "_gov_failed", False):
                     self._gov_failed = True
@@ -565,6 +571,7 @@ class Engine:
             nxt += 1.0 / max(1.0, fps)
             if nxt - self._lead(1.0 / max(1.0, fps)) < time.perf_counter():
                 self.stats["late"] += 1          # fell behind: a full frame after the late one, no burst to catch up
+                self._late_at.append(t1)
                 nxt = time.perf_counter() + 1.0 / max(1.0, fps)
             self.next_wake = nxt - self._lead(1.0 / max(1.0, fps))
             self.busy = False

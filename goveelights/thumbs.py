@@ -30,19 +30,27 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 log = logging.getLogger("goveelights")
+
+
+FALLBACK = object()                      # a job yields this when the helper failed and it draws here instead
 
 
 class _Job:
     __slots__ = ("fn", "key", "done", "result", "error", "waiting", "paced", "slot")
 
     def __init__(self, fn, key, paced=True):
-        self.fn, self.key, self.paced, self.slot = fn, key, paced, None
+        self.fn, self.key, self.paced, self.slot = fn, key, paced, None   # paced: a bool, or asked each frame
+
         self.done = threading.Event()
         self.result = self.error = None
         self.waiting = 1                 # requests waiting for it; 0: nobody wants it any more
+
+    def is_paced(self) -> bool:
+        return bool(self.paced()) if callable(self.paced) else bool(self.paced)
 
 
 class Worker:
@@ -72,9 +80,10 @@ class Worker:
             self._cv.notify_all()
 
     # ------------------------------------------------------------------ requests
-    def run(self, fn, key=None, timeout: float = 60.0, paced: bool = True):
+    def run(self, fn, key=None, timeout: float = 60.0, paced: bool | Callable[[], bool] = True):
         """Draw fn() on the worker and wait for the result (raises what the job raised).
-        paced=False: the job doesn't draw here (it hands the work to the helper process)."""
+        paced=False: the job doesn't draw here (it hands the work to the helper process); a function
+        is asked before each frame (the helper can stop part way through a job)."""
         with self._cv:
             job = self._running.get(key) if key is not None else None
             if job is not None:
@@ -96,7 +105,7 @@ class Worker:
             raise job.error
         return job.result
 
-    def submit(self, fn, key=None, paced: bool = True, slot=None):
+    def submit(self, fn, key=None, paced: bool | Callable[[], bool] = True, slot=None):
         """Draw fn() on the worker without waiting (its result is for the job's own use).
         slot: a newer job for the same slot replaces one still waiting (only the latest
         draft of a look being dragged about is timed)."""
@@ -159,18 +168,22 @@ class Worker:
         est = 0.0
         self.stats["jobs"] += 1
         while True:
-            if job.paced:
+            paced = job.is_paced()            # asked each frame: the helper can stop mid-job
+            if paced:
                 self._pace(est)
             t = time.perf_counter()
             try:
-                next(gen)
+                got = next(gen)
             except StopIteration as stop:
                 job.result = stop.value
                 return
+            if got is FALLBACK:               # the helper failed: what follows is drawn here, from a fresh estimate
+                est = 0.0
+                continue
             cost = time.perf_counter() - t
             est = cost if est <= 0 else est + 0.3 * (cost - est)
             self.stats["frames"] += 1
-            if job.paced:
+            if paced:
                 time.sleep(self.YIELD_S)
 
     def _pace(self, est: float):
@@ -480,9 +493,9 @@ class Tiles:
                 try:
                     return child.call(kind, spec, layout, sig, palettes)
                 except ChildError:
-                    pass
+                    yield FALLBACK          # the worker paces from here on (available() is now False)
             return (yield from JOBS[kind](spec, layout, palettes))
-        return job, not (child is not None and child.available())
+        return job, lambda: not (child is not None and child.available())
 
     def run(self, kind, spec, layout, sig, palettes, key=None):
         fn, paced = self._job(kind, spec, layout, sig, palettes)
