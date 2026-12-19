@@ -119,6 +119,7 @@ class CreatorPerformanceOnAPhone(unittest.TestCase):
             fps, gap = house_during(frames, off, out["phases"][name])
             rep[name + "House"] = {"fps": round(fps, 1), "max_gap_ms": round(gap, 1)}
         rep["governorChanges"] = gov_changes
+        rep["firstBiggest"] = out.get("firstReqs", [])[:8]
         if os.environ.get("PERF_REPORT"):
             print(json.dumps(rep, indent=1), file=sys.stderr)
         self.assertEqual(out["errors"], [], out)
@@ -146,9 +147,15 @@ class CreatorPerformanceOnAPhone(unittest.TestCase):
         m = out["mixAfterSheet"]["tiles"]                                # a sheet opened and closed meanwhile
         self.assertGreaterEqual(m[1], 2, rep)
         self.assertEqual(m[0], m[1], rep)
-        # 200 kB was the target before the rebuilt Create (start screen, quick changes, house view)
-        # added ~22 kB gzipped to the page; the very first open only, repeat opens stay ~15 kB
-        self.assertLessEqual(out["first"]["kB"], 225, rep)
+        # the very first open measures ~193 kB (app.html ~142, /api/effects?part=core ~18, the
+        # thumbnails in sight, the small boot replies; PERF_REPORT=1 lists them as firstBiggest):
+        # the effects' long words (?part=text) come with Create, not here, so a new effect adds
+        # well under 1 kB, and the fan studio's screen is holo.js. ~10% margin; it was 225 when
+        # the full effect list came with the first open. Repeat opens stay ~15 kB.
+        self.assertLessEqual(out["first"]["kB"], 212, rep)
+        urls = [u for u, _ in out["firstReqs"]]
+        self.assertIn("/api/effects?part=core", urls, rep)               # the list without its long words,
+        self.assertFalse([u for u in urls if "part=text" in u or u.endswith("/holo.js")], rep)   # those come with Create
         self.assertLessEqual(out["repeat"]["kB"], 30, rep)
         self.assertGreaterEqual(out["repeat"]["notModified"], out["repeat"]["replies"] // 2, rep)   # most replies are "not modified"
         self.assertLessEqual(out["createMs"], 2000, rep)

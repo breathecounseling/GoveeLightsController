@@ -1,6 +1,7 @@
 /* strobe.js: the Strobe layer's safety limit in the effect creator, loaded when a Strobe
    layer is first shown in Create or the "fast strobe" banner is tapped, so opening the app
-   stays light (the Strobe's settings come with the layer too: /api/effect?name=strobe_pro).
+   stays light (its settings are in /api/effects like every effect's; their help comes with
+   Create's other long words, /api/effects?part=text).
    app.html calls Strobe.panel(layer, card) at the top of How it looks and Strobe.safeAll()
    from the banner. It uses app.html's own globals ($, h, esc, post, toast,
    draft, EFX, ST, changed, openSheet, closeSheet, refresh, housePlayingDraft).

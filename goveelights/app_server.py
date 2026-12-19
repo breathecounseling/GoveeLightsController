@@ -92,19 +92,49 @@ def _frame_hex(ctl_engine) -> str:
     return h
 
 
-def _effect_entry(e, full: bool = False) -> dict:
-    """An effect for the picker. "about" only when it differs from the description (the page
-    falls back to the description): saves the first open about 0.7 kB. A lazy effect's
-    settings are left out ("lazy": true) unless full: /api/effect?name= sends them."""
+def _effect_entry(e) -> dict:
+    """An effect for the picker, everything about it. "about" only when it differs from the
+    description (the page falls back to the description)."""
     d = {**e.to_dict(), "blurb": effect_blurbs.blurb(e.name, e.description),
          "words": effect_blurbs.keywords(e.name), "whole_house": e.name in effect_blurbs.WHOLE_HOUSE,
          "start": effect_blurbs.start_rank(e.name)}
     about = effect_blurbs.about(e.description)
     if about != e.description:
         d["about"] = about
-    if getattr(e, "lazy", False) and not full:
-        d["params"], d["lazy"] = [], True
     return d
+
+
+# The long words about the effects and extras: what only Create's editor, the effect picker
+# and the settings' help (i) show. The app's first open takes the list without them
+# (/api/effects?part=core) and asks for these (?part=text) when Create first needs them, so
+# the first open stays light however many effects there are; plain /api/effects has both.
+_TEXT_KEYS = ("description", "about", "blurb", "words")
+
+
+def _split_entry(d: dict) -> tuple[dict, dict]:
+    """(the entry without its long words, the long words: the entry's own and each setting's
+    help by name)."""
+    core = {k: v for k, v in d.items() if k not in _TEXT_KEYS}
+    core["params"] = [{k: v for k, v in p.items() if k != "help"} for p in d.get("params", [])]
+    text = {k: d[k] for k in _TEXT_KEYS if d.get(k) not in (None, "")}
+    helps = {p["name"]: p["help"] for p in d.get("params", []) if p.get("help")}
+    if helps:
+        text["help"] = helps
+    return core, text
+
+
+def effects_reply(part: str = "") -> dict:
+    """/api/effects: everything ("" or anything else), "core" (no long words) or "text" (only
+    them, by effect and extra name, and the blend modes' explanations)."""
+    effects = [_effect_entry(e) for e in EFFECTS.values()]
+    fx = [f.to_dict() for f in FX.values()]
+    if part == "text":
+        return {"effects": {d["name"]: _split_entry(d)[1] for d in effects},
+                "fx": {d["name"]: _split_entry(d)[1] for d in fx}, "blend_info": BLEND_INFO}
+    rest = {"blends": BLENDS, "group_order": GROUP_ORDER, "shapes": SHAPES, "mod_sources": SOURCES}
+    if part == "core":
+        return {"effects": [_split_entry(d)[0] for d in effects], "fx": [_split_entry(d)[0] for d in fx], **rest}
+    return {"effects": effects, "fx": fx, "blend_info": BLEND_INFO, **rest}
 
 
 def _page(p: Path):
@@ -531,6 +561,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 return self._file("station.js", "text/javascript")
             if path == "/static/strobe.js":           # Create -> a Strobe layer: Safe strobe, the warning
                 return self._file("strobe.js", "text/javascript")
+            if path == "/static/holo.js":             # More -> Hologram fans: the fan studio's screen
+                return self._file("holo.js", "text/javascript")
             if path == "/static/timeline.js":         # Create -> When, Path, music; Shows -> only on, from a cue
                 return self._file("timeline.js", "text/javascript")
             if path == "/login":
@@ -565,16 +597,13 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 if path == "/api/bulbs":              # More -> Bulb check: runs, marked bulbs, the walk
                     return self._json({"runs": ctl.bulbcheck.runs(), "check": ctl.bulbcheck.view(),
                                        "idle_s": ctl.bulbcheck.IDLE_S})
-                if path == "/api/effect":             # one effect with all its settings (a lazy one's)
+                if path == "/api/effect":             # one effect, everything about it
                     e = EFFECTS.get(q.get("name", [""])[0])
                     if e is None:
                         return self._json({"ok": False, "error": "no such effect"}, 404)
-                    return self._json(_effect_entry(e, full=True), revalidate=True)
-                if path == "/api/effects":
-                    return self._json({"effects": [_effect_entry(e) for e in EFFECTS.values()],
-                                       "fx": [f.to_dict() for f in FX.values()], "blends": BLENDS,
-                                       "blend_info": BLEND_INFO, "group_order": GROUP_ORDER,
-                                       "shapes": SHAPES, "mod_sources": SOURCES}, revalidate=True)
+                    return self._json(_effect_entry(e), revalidate=True)
+                if path == "/api/effects":            # ?part=core / text: the first open's half, Create's half
+                    return self._json(effects_reply(q.get("part", [""])[0]), revalidate=True)
                 if path == "/api/palettes":
                     return self._json({"palettes": all_palettes(ctl.user_palettes), "builtin": list(BUILTIN),
                                        "user": list(ctl.user_palettes), "categories": categories(ctl.user_palettes),
