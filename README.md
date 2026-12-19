@@ -751,7 +751,7 @@ chords, hi-hats):
   runs on the phone's clock. The station's page code is `web/station.js` (`/static/station.js`,
   ~8 kB gzipped), loaded once `/api/status` has a `station` part — at once when the station
   is `set_up` or `on_air`, otherwise when its card scrolls near (an IntersectionObserver), so a
-  first open stays inside the 225 kB budget; a lights computer without a `station` part shows
+  first open stays inside its budget (tests/test_creator_perf_ui.py); a lights computer without a `station` part shows
   "doesn't have the radio station yet", asks nothing of `/api/station` and sends no sound — or
   when a song's sound is sent or the yard sign printed. The status line: on air / paused is
   worked out on the page (the position runs on between fetches; "On air (no sound)" when the
@@ -1205,6 +1205,9 @@ goveelights/controller.py   app state: presets, playlists, schedule, live/previe
 goveelights/schedule.py     sunset maths + schedule rules
 goveelights/app_server.py   creator app server (API, preview stream)
 goveelights/web/app.html    creator app page
+                            (boot takes /api/effects?part=core; Create's descriptions and help come
+                            with ?part=text; plain /api/effects has both)
+goveelights/web/holo.js     More → Hologram fans screen, loaded when first opened
 goveelights/web/music.js    music analysis: listening (mic / this PC) and song study (also the AudioWorklet tap)
 layouts/examples/            example layout files (geometry + zones)
 presets/                    built-in presets (yours go in user_presets/, not in git)

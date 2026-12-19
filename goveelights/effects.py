@@ -129,9 +129,6 @@ class Effect:
     # checks a layer's raw settings when a scene is read: ValueError in plain words (the
     # strobe's safety override must be a real true/false). None: nothing beyond resolve().
     check: Callable[[dict], None] | None = None
-    # True: the picker's list (/api/effects) leaves its settings out, so the app's first open
-    # stays light; the page asks for them (/api/effect?name=) when a layer shows the effect
-    lazy: bool = False
 
     def resolve(self, params: dict | None) -> dict:
         """Merge with defaults, coerce types, convert colours to floats."""

@@ -67,7 +67,7 @@ class PreviewQueueTests(unittest.TestCase):
                 self.assertFalse(r.get("superseded"))
 
     def test_page_ignores_a_superseded_answer(self):
-        html = (ROOT / "goveelights" / "web" / "app.html").read_text(encoding="utf-8")
+        html = (ROOT / "goveelights" / "web" / "holo.js").read_text(encoding="utf-8")     # the fan studio's screen
         body = html[html.index("function hoPreview()"):html.index("function hoStage(")]
         self.assertIn("superseded", body)
 

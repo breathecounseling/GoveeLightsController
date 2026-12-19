@@ -123,6 +123,26 @@ class EffectsEndpoint(unittest.TestCase):
         self.assertIn("broncos", by["stadium_wave"]["words"])
         self.assertEqual(by["plasma"]["words"], "")
         self.assertEqual(r["group_order"], GROUP_ORDER)
+        # the first open's half and Create's half make up the whole list, nothing lost
+        with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/api/effects?part=core", timeout=10) as f:
+            core = json.loads(f.read())
+        with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/api/effects?part=text", timeout=10) as f:
+            text = json.loads(f.read())
+        self.assertNotIn("blend_info", core)
+        self.assertEqual(text["blend_info"], r["blend_info"])
+        self.assertEqual({k: v for k, v in core.items() if k not in ("effects", "fx")},
+                         {k: v for k, v in r.items() if k not in ("effects", "fx", "blend_info")})
+        for kind in ("effects", "fx"):
+            self.assertEqual([d["name"] for d in core[kind]], [d["name"] for d in r[kind]])
+            for c, whole in zip(core[kind], r[kind]):
+                t = text[kind][c["name"]]
+                self.assertFalse({"description", "about", "blurb", "words"} & set(c), c["name"])
+                self.assertFalse(any("help" in p for p in c["params"]), c["name"])
+                joined = {**c, **{k: v for k, v in t.items() if k != "help"},
+                          "params": [{**p, **({"help": t["help"][p["name"]]} if p["name"] in t.get("help", {}) else {})}
+                                     for p in c["params"]]}
+                self.assertEqual(json.dumps({k: v for k, v in whole.items() if v != ""}, sort_keys=True),
+                                 json.dumps({k: v for k, v in joined.items() if v != ""}, sort_keys=True), c["name"])
 
 
 class MineFlag(unittest.TestCase):

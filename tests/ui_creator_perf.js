@@ -53,6 +53,7 @@ const { chromium } = require('playwright');
     await ready();
     await page.waitForTimeout(2500);         // the boot calls and the preset cards in sight
     out.first = { ...sum(w.reqs, t0, Date.now()), ms: Date.now() - t0 };
+    out.firstReqs = [...w.reqs.values()].filter(r => !/\/api\/stream/.test(r.url)).map(r => [r.url.replace(/^https?:\/\/[^/]+/, ''), Math.round(r.bytes / 102.4) / 10]).sort((a, b) => b[1] - a[1]);
     out.steps.push('first open');
 
     // ---- repeat open (the same phone a little later)

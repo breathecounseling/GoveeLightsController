@@ -547,7 +547,6 @@ def guard(P: dict, st: dict, pre: list, post: list, o: float, idx, now: float, o
 
 
 EFFECTS[NAME].check = _check
-EFFECTS[NAME].lazy = True          # its 22 settings and their help come with the layer, not the app
 EFFECTS[NAME].guard = guard
 
 
