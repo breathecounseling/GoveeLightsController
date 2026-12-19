@@ -403,6 +403,21 @@ class Server(unittest.TestCase):
         self.assertFalse(self.call("GET", "/api/status")[1]["strobe_fast"])
         self.assertNotIn("unsafe_ok", self.call("GET", "/api/scene")[1]["scene"]["layers"][0]["params"])
 
+    def test_the_banner_hears_the_real_tempo_and_sees_a_cue_on_one_part(self):
+        beat = {"layers": [{"effect": "strobe_pro", "params": {"sync": "to the beat", "per_beat": "1", "unsafe_ok": True}}]}
+        self.call("POST", "/api/scene", {"scene": beat})
+        self.assertFalse(self.call("GET", "/api/status")[1]["strobe_fast"])
+        self.ctl.engine.master["bpm"] = 200.0
+        self.assertTrue(self.call("GET", "/api/status")[1]["strobe_fast"])
+        self.ctl.engine.master["bpm"] = 120.0
+        e = self.ctl.engine
+        e.set_scene(Scene.from_dict({"layers": [{"effect": "solid", "params": {}}]}))
+        e.set_scene(Scene.from_dict(FAST), 0.0, only=e.layout.runs[0].name)
+        self.assertTrue(self.call("GET", "/api/status")[1]["strobe_fast"])
+        code, out = self.call("POST", "/api/strobe/safe", {})
+        self.assertEqual((code, out["changed"]), (200, 1))
+        self.assertFalse(self.call("GET", "/api/status")[1]["strobe_fast"])
+
     def test_a_bad_override_is_refused(self):
         code, out = self.call("POST", "/api/scene", {"scene": {"layers": [{"effect": "strobe_pro", "params": {"unsafe_ok": "false"}}]}})
         self.assertEqual(code, 400, out)
@@ -496,6 +511,191 @@ class Presets(unittest.TestCase):
             L, ts, fr, st = play(None, secs=6, layers=d["layers"], song=lambda t: audio.synthetic(t, 150.0))
             self.assertLessEqual(most_in_a_second(st), 3, pid)
             self.assertGreater(len(st), 3, pid)
+
+
+# ------------------------------------------------------------ nothing else makes a safe strobe flash fast
+def bright_flashes(frames, times, gamma=2.8):
+    """Flashes as the eye sees them: rising edges of the house's mean light (each bulb's
+    brightest channel through the output gamma) across 10%, 25% and 50%; the worst."""
+    lum = [sum(max(c) ** gamma for c in f) / len(f) for f in frames]
+    worst = 0
+    for th in (0.1, 0.25, 0.5):
+        st, on = [], False
+        for t, v in zip(times, lum):
+            if v > th and not on:
+                st.append(t)
+            on = v > th
+        worst = max(worst, most_in_a_second(st))
+    return worst
+
+
+def worst_second(layer, secs=5.0, fps=20.0, master=None, gamma=2.8):
+    """The most flashes in a second, as the house shows them at this output gamma (2.8 on
+    the owner's house; 1.0 is the engine's default)."""
+    from goveelights.color import output_gamma
+    L = house()
+    sc = Scene.from_dict({"layers": [layer]})
+    ts, fr = [], []
+    with output_gamma(gamma):
+        for k in range(int(secs * fps)):
+            t = 10.0 + k / fps
+            fr.append(sc.render(t, L, master or {"bpm": 120}))
+            ts.append(t)
+    return bright_flashes(fr, ts, gamma), sc
+
+
+LONG = {"rate": 1, "duty": 0.95, "intensity": 0.5}
+WHITE_BG = {"rate": 0.2, "background": "#ffffff", "bg_level": 0.5, "colors": ["#000000"], "duty": 0.05}
+
+
+def sq(hz, **kw):
+    return {"shape": "square", "rate": hz, "depth": 1, **kw}
+
+
+class NothingElseMakesItFlashFast(unittest.TestCase):
+    """Safe strobe holds the light the house shows, not only when flashes start: a setting
+    that moves by itself (Intensity, Background level, On time, the flash length, the
+    afterglow, the pattern's sizes, How strong), or an old Strobe extra on the layer, can't
+    flash it more than 3 times a second either."""
+
+    def test_moving_brightness_settings_are_held(self):
+        cases = [("intensity", LONG), ("bg_level", WHITE_BG), ("_opacity", LONG), ("duty", {"rate": 1, "duty": 0.5}),
+                 ("length_ms", {"rate": 1, "length_by": "milliseconds", "length_ms": 500}),
+                 ("decay", {"rate": 1, "duty": 0.05, "decay": 1000}), ("size", {"rate": 1, "duty": 0.95, "pattern": "chase along the lights"}),
+                 ("density", {"rate": 1, "duty": 0.95, "pattern": "random bulbs"})]
+        for name, params in cases:
+            for hz in (4, 6, 7, 9):
+                for gm in (2.8, 1.0):
+                    n, _ = worst_second({"effect": "strobe_pro", "params": params, "opacity": 0.5 if name == "_opacity" else 1,
+                                         "mod": {name: sq(hz)}}, gamma=gm)
+                    self.assertLessEqual(n, 3, f"{name} at {hz} Hz, gamma {gm}")
+
+    def test_music_moving_the_intensity_is_held(self):
+        L = house()
+        sc = Scene.from_dict({"layers": [{"effect": "strobe_pro", "params": {**LONG, "intensity": 0.2},
+                                          "mod": {"intensity": {"source": "kick", "depth": 1, "decay": 0.05}}}]})
+        def fast(t):                                          # a kick every 0.1 s
+            a = audio.synthetic(t, 150.0)
+            return {**a, "presence": 1.0, "kick_age": (t * 10) % 1 / 10}
+        ts, fr = [], []
+        for k in range(100):
+            t = 10 + k / 20
+            fr.append(sc.render(t, L, {"bpm": 120}, fast(t)))
+            ts.append(t)
+        self.assertLessEqual(bright_flashes(fr, ts), 3)
+
+    def test_a_slow_moving_background_still_moves(self):
+        n, sc = worst_second({"effect": "strobe_pro", "params": {**WHITE_BG, "bg_level": 0.5},
+                              "mod": {"bg_level": {"shape": "sine", "rate": 0.1, "depth": 1}}}, secs=6)
+        L = house()
+        lv = []
+        for k in range(120):
+            lv.append(max(sc.render(20 + k / 20, L)[0]))
+        self.assertGreater(max(lv) - min(lv), 0.1)            # a slow breath is not held flat
+
+    def test_the_override_lets_moving_settings_flash(self):
+        n, sc = worst_second({"effect": "strobe_pro", "params": {**LONG, "unsafe_ok": True}, "mod": {"intensity": sq(9)}})
+        self.assertGreater(n, 6)
+        self.assertEqual(len(S.fast_layers(sc)), 1)          # and the house says so (the banner)
+        n, sc = worst_second({"effect": "strobe_pro", "params": {**LONG, "unsafe_ok": True}, "mod": {"intensity": {"shape": "sine", "rate": 0.2, "depth": 1}}})
+        self.assertEqual(S.fast_layers(sc), [])               # a slow breath isn't a fast strobe
+
+    def test_an_old_strobe_extra_on_a_strobe_layer_is_held(self):
+        fx = [{"type": "strobe", "params": {}}]
+        for gm in (2.8, 1.0):
+            n, sc = worst_second({"effect": "strobe_pro", "params": {"rate": 1, "duty": 0.95}, "fx": fx}, gamma=gm)
+            self.assertLessEqual(n, 3, gm)
+        self.assertEqual(S.fast_layers(sc), [])
+        n, sc = worst_second({"effect": "strobe_pro", "params": {"rate": 1, "duty": 0.95, "unsafe_ok": True}, "fx": fx})
+        self.assertGreater(n, 3)
+        self.assertEqual(len(S.fast_layers(sc)), 1)
+        for gm in (2.8, 1.0):
+            n, _ = worst_second({"effect": "strobe_pro", "params": {"rate": 1, "duty": 0.95},
+                                 "fx": [{"type": "adjust", "params": {}, "mod": {"brightness": sq(9)}}]}, gamma=gm)
+            self.assertLessEqual(n, 3, gm)
+
+    def test_settings_that_dont_move_draw_as_before(self):
+        for params in (LONG, WHITE_BG, {"rate": 3, "attack": 100, "decay": 300, "pattern": "parts in turn"}):
+            a = play(params, secs=3)[2]
+            b = play(params, secs=3, layers=[{"effect": "strobe_pro", "params": params, "fx": [{"type": "hue", "params": {}}],
+                                              "mod": {"_opacity": {"shape": "sine", "rate": 0.01, "depth": 0}}}])[2]
+            self.assertEqual(a, b)
+
+    def test_risk_counts_moving_brightness_and_old_strobe_extras(self):
+        self.assertTrue(S.risky({"rate": 2}, mods={"intensity": sq(5)}))
+        self.assertTrue(S.risky({"rate": 2}, mods={"bg_level": {"source": "kick", "depth": 1}}))
+        self.assertTrue(S.risky({"rate": 2}, mods={"_opacity": {"shape": "square", "sync": True, "beats": 0.25}}, bpm=120))
+        self.assertFalse(S.risky({"rate": 2}, mods={"intensity": {"shape": "sine", "rate": 0.2}}))
+        self.assertFalse(S.risky({"rate": 2}, mods={"seed": sq(9)}))
+        self.assertTrue(S.risky({"rate": 2}, units=[{"type": "strobe", "params": {}}]))
+        self.assertFalse(S.risky({"rate": 2}, units=[{"type": "strobe", "params": {"rate": 2}}]))
+        self.assertTrue(S.risky({"rate": 2}, units=[{"type": "strobe", "params": {"rate": 2}, "enabled": True, "mod": {"rate": sq(1)}}]))
+
+
+class EveryLookOnTheHouse(unittest.TestCase):
+    """The "fast strobe" banner and Make it safe see every look on the house: a show cue on
+    one part (only on), the look fading out, overlays, and the real tempo."""
+
+    def engine(self):
+        from goveelights.engine import Engine
+
+        class Out:
+            def send(self, *a, **k):
+                pass
+
+            def close(self):
+                pass
+        L = house()
+        return Engine(L, Out(), fps=20), L
+
+    def test_a_cue_on_one_part(self):
+        e, L = self.engine()
+        e.set_scene(Scene.from_dict({"layers": [{"effect": "solid", "params": {}}]}))
+        e.set_scene(Scene.from_dict(FAST), 0.0, only=L.runs[0].name)
+        self.assertEqual(type(e.scene).__name__, "OnlyOn")
+        self.assertEqual(len(S.fast_layers(S.on_the_house(e))), 1)
+        self.assertEqual(S.make_safe_live(S.on_the_house(e)), 1)
+        self.assertEqual(S.fast_layers(S.on_the_house(e)), [])
+
+    def test_the_look_fading_out_and_overlays(self):
+        e, L = self.engine()
+        e.set_scene(Scene.from_dict(FAST))
+        e.set_scene(Scene.from_dict({"layers": [{"effect": "solid", "params": {}}]}), 5.0)
+        self.assertIsNotNone(e._prev)
+        self.assertEqual(len(S.fast_layers(S.on_the_house(e))), 1)
+        self.assertEqual(S.make_safe_live(S.on_the_house(e)), 1)
+        e._prev = None
+        e.overlays["x"] = (Scene.from_dict(FAST), "add", 1.0)
+        self.assertEqual(len(S.fast_layers(S.on_the_house(e))), 1)
+
+    def test_to_the_beat_at_a_fast_tempo(self):
+        beat = {"layers": [{"effect": "strobe_pro", "params": {"sync": "to the beat", "per_beat": "1", "unsafe_ok": True}}]}
+        sc = Scene.from_dict(beat)
+        self.assertEqual(S.fast_layers(sc, 120), [])
+        self.assertEqual(len(S.fast_layers(sc, 200)), 1)
+        e, L = self.engine()
+        e.set_scene(sc)
+        e.master["bpm"] = 200.0
+        self.assertEqual(len(S.fast_layers(S.on_the_house(e), S.house_bpm(e))), 1)
+
+
+class PreviewsDontResetTheLimit(unittest.TestCase):
+    def test_a_tile_drawn_between_frames_keeps_two_layers_counted_together(self):
+        from goveelights import thumbs
+        two = [{"effect": "strobe_pro", "params": {"rate": 3}},
+               {"effect": "strobe_pro", "params": {"rate": 3, "pattern": "odd and even bulbs"}, "blend": "add"}]
+        L = house()
+        sc = Scene.from_dict({"layers": two})
+        job = thumbs.tile({"scene": {"layers": [{"effect": "strobe_pro", "params": {"rate": 3}}]}, "look": {},
+                           "frames": 200, "fps": 8.0, "warm": True}, L, {})
+        starts = []
+        for k in range(100):
+            t = 500 + k / 20
+            sc.render(t, L)
+            starts += [t for lay in sc.layers if lay.state.get("last") == t]
+            next(job, None)
+        self.assertLessEqual(most_in_a_second(starts), 3)
+        self.assertGreater(len(starts), 8)
 
 
 if __name__ == "__main__":

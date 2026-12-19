@@ -3241,7 +3241,7 @@ class Controller:
         """"Make it safe": take the fast-strobe override off the look on the house, now (the
         saved look keeps its own setting). Returns how many strobe layers changed."""
         with self.lock:
-            n = _strobe.make_safe_live(self.engine.scene)
+            n = _strobe.make_safe_live(_strobe.on_the_house(self.engine))   # the look, a cue on a part, a fade, overlays
             if self.scene_dict:
                 self.scene_dict = _strobe.make_safe(self.scene_dict)
         return n
@@ -3280,7 +3280,7 @@ class Controller:
             "pretend": e.audio.pretending(e.wall()),
             "timeline": self.timeline(),           # where the playing scene's timeline is (Create -> When)
             "look_music": self._look_hears_music(),
-            "strobe_fast": bool(_strobe.fast_layers(e.scene)),   # an overridden fast strobe is on the house
+            "strobe_fast": bool(_strobe.fast_layers(_strobe.on_the_house(e), _strobe.house_bpm(e))),   # an overridden fast strobe is on the house
             "health": {self.cfg.devices.get(m, {}).get("name", m): {
                 "ok": h["miss"] == 0, "reasserts_15min": len([t for t in h["reasserts"] if time.time() - t < 900]),
                 "paused": h["paused"]} for m, h in health.items()},

@@ -564,6 +564,8 @@ class Scene:
                 frame = [BLACK] * n
                 for i in idx:
                     frame[i] = fn(clock, px[i], P)
+            gd = getattr(L.gen, "guard", None) if (L.units or L.op_mod is not None) else None
+            pre = list(frame) if gd is not None else None
             if L.units:
                 ctx = Ctx(layout, idx, clock, ldt, bpm, ctx_cache, audio, L.beats, t)
                 for ui, U in enumerate(L.units):
@@ -577,6 +579,8 @@ class Scene:
             mode, o = (L.blend if li else "normal"), L.opacity
             if L.op_mod is not None:
                 o = modulation.apply(L.op_mod, float(o), 0.0, 1.0, clock, bpm, li * 7 + 97, False, L.beats, audio)
+            if gd is not None:                # Safe strobe: extras and a moving How strong can't add flashes
+                frame, o = gd(P, L.state, pre, frame, o, idx, t, L.op_mod is not None)
             if env < 1.0:
                 o = o * env
             if mode == "normal" and L.gen.normal_blend is not None:

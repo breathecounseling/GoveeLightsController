@@ -17,6 +17,15 @@ enforced here, while the frames are drawn, so it holds whoever sent the scene (C
 API, a saved look); the visitor page and the celebrations play looks through make_safe(),
 so they never carry the override.
 
+It holds the light, not only the flash starts: with Safe strobe on, each flash keeps the
+brightness settings it started with (Intensity, its length, attack and afterglow, the
+pattern's sizes), so a setting moving by itself can't flash it again mid-flash; the
+Background level moves at most RISE of light a second (light: the value through the gamma
+the house runs, color.light_gamma); and
+the scene runs guard() over the layer's extras and a moving How strong: the light may change
+only RISE a second, plus as far as the strobe's own light changed (an old Strobe extra, an
+Echo or an Adjust on a fast LFO can't add flashes).
+
 Frame rate: the house shows at most one flash every two frames (a flash and a gap), so the
 rate is held to half the live frame rate (10 a second at 20 fps, 6 at 12): anything faster
 would alias into a slow, ragged flicker. A flash is never shorter than one frame.
@@ -30,7 +39,7 @@ import math
 import weakref
 
 from ..audio import NO_BEAT
-from ..color import hash01, hsv
+from ..color import hash01, hsv, light_gamma
 from ..effects import EFFECTS, Param, frame_effect
 
 SAFE_RATE = 3.0                 # flashes a second with Safe strobe on (the guideline)
@@ -44,8 +53,19 @@ COLOUR_MODES = ["one colour", "cycle the list", "random from the list", "rainbow
 DROP_BURST = 8                  # flashes on a drop when Burst is off
 DROP_EVERY = 32                 # without music: a staged drop every so many beats
 FRAME0 = 0.05                   # a frame's length before one has been measured (20 fps)
-# the last safe flash on each layout (its scene time): shared by every look drawn on it, so a
-# crossfade from one strobe look to another, or two strobe layers, still count together
+RISE = 0.6                      # with Safe strobe, light (0..1, through the output gamma) may come
+#                                 up this much a second between flashes: a swing faster than 3 a
+#                                 second stays under 10% of full light
+LATCH = ("intensity", "length_by", "duty", "length_ms", "attack", "decay", "density", "size",
+         "sections", "seed", "pattern", "color_mode", "colors")
+# settings that change how bright the house is: one moving faster than 3 times a second is a strobe
+BRIGHT = ("intensity", "duty", "length_ms", "attack", "decay", "bg_level", "density", "size",
+          "sections", "_opacity")
+TRACKS = 8
+# the last safe flash on each layout, for each clock drawn on it (a track: [last flash, last
+# time drawn]): every look on the house shares one, so a crossfade from one strobe look to
+# another, or two strobe layers, still count together; a preview tile or a cost timing drawn
+# on the same layout on its own clock gets its own track and never resets the house's
 _LAST: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
 
 
@@ -140,11 +160,11 @@ def strobe_pro(t, ctx, P, st):
     cap = min(top, SAFE_RATE) if safe else top
     gap = max(SAFE_GAP + 1e-6 if safe else 0.0, 1.5 * fdt)   # 1.5 frames: in practice every other frame
 
-    _note(ctx.layout, now)
+    st["trk"] = _note(ctx.layout, now)
     period = _fire(t, ctx, P, st, now, first, cap, spd, safe, gap)
     if period is not None:
         st["period"] = period
-    return _draw(ctx, P, st, now, fdt)
+    return _draw(ctx, P, st, now, fdt, rdt, safe)
 
 
 def _restart(st: dict) -> None:
@@ -159,48 +179,49 @@ def _gate(ctx, st: dict, now: float, safe: bool, gap: float) -> bool:
     if last is not None and now - last < gap:
         return False
     if safe:
-        g = _last(ctx.layout)
-        if g is not None and 0 <= now - g < SAFE_GAP + 1e-6:   # (another time base, e.g. a tile: ignored)
+        trk = st.get("trk")
+        g = trk[0] if trk else None
+        if g is not None and 0 <= now - g < SAFE_GAP + 1e-6:
             return False
     return True
 
 
-def _last(layout):
+def _note(layout, now: float):
+    """Every frame: the track for this clock on this layout (see _LAST): the one drawn last
+    at a time at or just before `now`; a clock behind every track (a preview from its own
+    start) gets a new one. None for a layout that can't be weakly referenced."""
     try:
-        rec = _LAST.get(layout)
-    except TypeError:                                  # a layout that can't be weakly referenced
-        return None
-    return rec[0] if rec else None
-
-
-def _note(layout, now: float) -> None:
-    """Every frame: the time drawn on this layout. A clock that jumps back (a different
-    scene drawn from its own start, as tests and previews do) forgets the last flash."""
-    try:
-        rec = _LAST.get(layout)
-        if rec is None:
-            _LAST[layout] = [None, now]
-        else:
-            if now < rec[1] - 0.5:
-                rec[0] = None
-            rec[1] = now
+        tracks = _LAST.get(layout)
+        if tracks is None:
+            tracks = _LAST[layout] = []
     except TypeError:
-        pass
+        return None
+    best = None
+    for rec in tracks:
+        if rec[1] <= now + 1e-6 and (best is None or rec[1] > best[1]):
+            best = rec
+    if best is None:
+        best = [None, now]
+    else:
+        tracks.remove(best)
+    tracks.append(best)                                # the newest last
+    del tracks[:-TRACKS]
+    best[1] = now
+    return best
 
 
 def _start(ctx, P, st: dict, now: float, safe: bool, period: float) -> None:
     k = st.get("k", 0)
     st["k"] = k + 1
     st["last"] = now
+    snap = None
     if safe:
-        try:
-            rec = _LAST.get(ctx.layout)
-            if rec is not None:
-                rec[0] = now
-        except TypeError:
-            pass
+        trk = st.get("trk")
+        if trk is not None:
+            trk[0] = now
+        snap = {n: P[n] for n in LATCH}               # the flash keeps the settings it started with
     ev = st.setdefault("ev", [])
-    ev.append((now, k, max(0.0, period)))
+    ev.append((now, k, max(0.0, period), snap))
     del ev[:-6]
 
 
@@ -428,26 +449,42 @@ def level(age: float, on: float, attack: float, decay: float, fdt: float) -> flo
     return (1.0 - x) ** 2 if x < 1.0 else 0.0
 
 
-def _draw(ctx, P: dict, st: dict, now: float, fdt: float) -> list:
+def _slew(cur: float | None, want: float, dt: float) -> float:
+    """A level (0..1) moved toward `want` by at most RISE of light (through the gamma) in dt s."""
+    if cur is None or dt <= 0:
+        return want if cur is None else cur
+    gm = light_gamma()
+    a, b = cur ** gm, want ** gm
+    step = RISE * dt
+    a = min(b, a + step) if b > a else max(b, a - step)
+    return a ** (1.0 / gm)
+
+
+def _draw(ctx, P: dict, st: dict, now: float, fdt: float, rdt: float = 0.0, safe: bool = False) -> list:
     n = len(ctx.layout.pixels) if hasattr(ctx.layout, "pixels") else (max(ctx.idx) + 1 if ctx.idx else 0)
     n = max(n, getattr(ctx.layout, "n", 0) or 0)
-    bgl = float(P["bg_level"])
+    bgl = min(1.0, max(0.0, float(P["bg_level"])))
+    if safe:                                           # a moving Background level: slowly
+        bgl = st["bgl"] = _slew(st.get("bgl"), bgl, rdt)
+    else:
+        st.pop("bgl", None)
     b = P["background"]
     bg = (b[0] * bgl, b[1] * bgl, b[2] * bgl)
     out = [bg] * n
-    attack, decay = float(P["attack"]) / 1000.0, float(P["decay"]) / 1000.0
     keep, lv = [], {}
     for ev in st.get("ev", ()):
-        t0, k, period = ev
-        on = flash_length(P, period, fdt)
+        t0, k, period, snap = ev
+        Q = P if snap is None else {**P, **snap}
+        attack, decay = float(Q["attack"]) / 1000.0, float(Q["decay"]) / 1000.0
+        on = flash_length(Q, period, fdt)
         age = now - t0
         e = level(age, on, attack, decay, fdt)
         if age <= max(on, attack) + decay + fdt:
             keep.append(ev)
         if e <= 0.0:
             continue
-        c = _colour(P, k)
-        for i in _bulbs(ctx, P, k, st):
+        c = _colour(Q, k)
+        for i in _bulbs(ctx, Q, k, st):
             if e >= lv.get(i, 0.0):
                 lv[i] = e
                 out[i] = (bg[0] + (c[0] - bg[0]) * e, bg[1] + (c[1] - bg[1]) * e, bg[2] + (c[2] - bg[2]) * e)
@@ -456,39 +493,161 @@ def _draw(ctx, P: dict, st: dict, now: float, fdt: float) -> list:
     return out
 
 
+def _light(c, gm: float) -> float:
+    m = max(c[0], c[1], c[2])
+    return m ** gm if m > 0 else 0.0
+
+
+def guard(P: dict, st: dict, pre: list, post: list, o: float, idx, now: float, op_moving: bool):
+    """Safe strobe over what the scene does to the layer after the strobe draws it: its
+    extras (pre: the strobe's own frame, post: after them) and a moving How strong (o).
+    A bulb's light may change (up or down) only RISE a second, plus as much as the
+    strobe's own light at that bulb changed this frame (so its flashes come through, and
+    an extra can't add any); How strong may change RISE a second. With the override on,
+    nothing is held. Returns (frame, o)."""
+    if P.get("unsafe_ok"):
+        st.pop("_g", None)
+        return post, o
+    gm = light_gamma()
+    g = st.get("_g")
+    if g is None or now < g["t"] - 1e-6 or now - g["t"] > 0.5 or len(g["pre"]) != len(post):
+        st["_g"] = {"t": now, "pre": [_light(c, gm) for c in pre], "post": [_light(c, gm) for c in post], "o": o}
+        return post, o
+    room = RISE * (now - g["t"])
+    gp, gq = g["pre"], g["post"]
+    out = None
+    for i in idx:
+        lp, lq = _light(pre[i], gm), _light(post[i], gm)
+        step = abs(lp - gp[i]) + room
+        want = min(gq[i] + step, max(gq[i] - step, lq))
+        if abs(want - lq) > 1e-9:
+            c = post[i] if lq > 1e-12 else pre[i]      # a chopped-off bulb: the strobe's own colour
+            lc = lq if lq > 1e-12 else lp
+            if lc > 1e-12:
+                if out is None:
+                    out = list(post)
+                f = (want / lc) ** (1.0 / gm)
+                out[i] = (c[0] * f, c[1] * f, c[2] * f)
+                lq = want
+        gp[i], gq[i] = lp, lq
+    if op_moving:
+        a, b = g["o"] ** gm, o ** gm
+        b = min(a + room, max(a - room, b))
+        o = b ** (1.0 / gm)
+    g["o"], g["t"] = o, now
+    return (post if out is None else out), o
+
+
 EFFECTS[NAME].check = _check
 EFFECTS[NAME].lazy = True          # its 22 settings and their help come with the layer, not the app
+EFFECTS[NAME].guard = guard
 
 
 # ------------------------------------------------------------ the safety limit, for the app
-def most_per_second(P: dict, bpm: float = 120.0, moving: bool = False) -> float:
+def mod_speed(spec, bpm: float = 120.0) -> float:
+    """How many times a second a moving setting can swing: an LFO's cycles a second (on
+    the tempo: one cycle every `beats` beats); following the music, without a limit."""
+    if not isinstance(spec, dict) or spec.get("enabled", True) is False:
+        return 0.0
+    if spec.get("source", "lfo") != "lfo":
+        return math.inf
+    try:
+        if spec.get("sync"):
+            return bpm / 60.0 / max(1e-6, float(spec.get("beats", 4)))
+        return abs(float(spec.get("rate", 0.2)))
+    except (TypeError, ValueError):
+        return math.inf
+
+
+def _unit(u) -> tuple:
+    if isinstance(u, dict):
+        return u.get("type"), u.get("params") or {}, u.get("mod") or {}, u.get("enabled", True)
+    return getattr(u, "type", None), getattr(u, "params", None) or {}, getattr(u, "mod", None) or {}, u.enabled
+
+
+def most_per_second(P: dict, bpm: float = 120.0, moving: bool = False, mods: dict | None = None,
+                    units=()) -> float:
     """The most flashes a second these settings can ask for (before Safe strobe and the frame
-    rate). moving: the Flashes-per-second setting moves by itself (it can reach its top)."""
+    rate). moving: the Flashes-per-second setting moves by itself (it can reach its top).
+    mods: the layer's moving settings (one that changes the brightness counts at its own
+    speed); units: its extras (an old Strobe extra counts at its rate)."""
+    mods = mods or {}
+    moving = moving or "rate" in mods
     sync = P.get("sync", "free running")
     rate = 25.0 if moving else float(P.get("rate", 2.0))
     if sync == "to the beat":
-        return PER_BEAT.get(P.get("per_beat", "1"), 1.0) * bpm / 60.0
-    if sync in ("on kicks", "on snares"):
-        return math.inf                               # drums can come faster than 3 a second
-    j = float(P.get("jitter", 0.0)) if sync == "free running" else 0.0
-    return rate / max(0.1, 1.0 - 0.9 * j)
-
-
-def risky(P: dict, bpm: float = 120.0, moving: bool = False) -> bool:
-    """Could these settings flash more than 3 times a second without Safe strobe?"""
-    return most_per_second(P, bpm, moving) > SAFE_RATE + 1e-9
-
-
-def fast_layers(scene) -> list:
-    """The layers of a playing Scene that flash faster than Safe strobe allows: a strobe with
-    the override on and settings that can go over 3 a second."""
-    out = []
-    for L in getattr(scene, "layers", None) or ():
-        if getattr(L, "effect", None) != NAME or not L.enabled:
+        top = PER_BEAT.get(P.get("per_beat", "1"), 1.0) * bpm / 60.0
+    elif sync in ("on kicks", "on snares"):
+        top = math.inf                                # drums can come faster than 3 a second
+    else:
+        j = float(P.get("jitter", 0.0)) if sync == "free running" else 0.0
+        top = rate / max(0.1, 1.0 - 0.9 * j)
+    for name in BRIGHT:
+        if name in mods:
+            top = max(top, mod_speed(mods[name], bpm))
+    for u in units or ():
+        typ, up, um, on = _unit(u)
+        if not on:
             continue
-        P = L.resolved
-        if P.get("unsafe_ok") and risky(P, 120.0, "rate" in (L.mod or {})):
-            out.append(L)
+        if typ == "strobe":
+            top = max(top, 25.0 if "rate" in um else float(up.get("rate", 4)))
+        for spec in um.values():
+            top = max(top, mod_speed(spec, bpm))
+    return top
+
+
+def risky(P: dict, bpm: float = 120.0, moving: bool = False, mods: dict | None = None, units=()) -> bool:
+    """Could these settings flash more than 3 times a second without Safe strobe?"""
+    return most_per_second(P, bpm, moving, mods, units) > SAFE_RATE + 1e-9
+
+
+def _scenes(x):
+    """Every Scene in what is playing: a Scene, an engine.OnlyOn (a cue on one part: the
+    look carrying on, the parts, what a part is fading from), or a list of them."""
+    if x is None:
+        return
+    if isinstance(x, (list, tuple)):
+        for y in x:
+            yield from _scenes(y)
+        return
+    if hasattr(x, "layers"):
+        yield x
+        return
+    yield from _scenes(getattr(x, "base", None))
+    for pt in list(getattr(x, "parts", None) or ()) + list(getattr(x, "leaving", None) or ()):
+        yield from _scenes(pt[1])
+
+
+def on_the_house(engine) -> list:
+    """Everything an Engine draws: its look, the look fading out, and the overlays."""
+    return [engine.scene, getattr(engine, "_prev", None),
+            *[ov[0] for ov in list(getattr(engine, "overlays", {}).values())]]
+
+
+def house_bpm(engine) -> float:
+    """The fastest tempo a strobe on the house can follow: the master tempo, or the music's."""
+    bpm = float((getattr(engine, "master", None) or {}).get("bpm", 120.0) or 120.0)
+    try:
+        a = engine.audio.snapshot(engine.wall()) or {}
+        if float(a.get("presence", 0.0)) >= 0.5 and a.get("bpm"):
+            bpm = max(bpm, float(a["bpm"]))
+    except Exception:  # noqa: BLE001 - a status read never fails over the music
+        pass
+    return bpm
+
+
+def fast_layers(scene, bpm: float = 120.0) -> list:
+    """The layers playing that flash faster than Safe strobe allows: a strobe with the
+    override on and settings that can go over 3 a second at tempo `bpm`. `scene`: a Scene,
+    an OnlyOn, or a list of them (on_the_house)."""
+    out = []
+    for sc in _scenes(scene):
+        for L in getattr(sc, "layers", None) or ():
+            if getattr(L, "effect", None) != NAME or not L.enabled:
+                continue
+            P = L.resolved
+            if P.get("unsafe_ok") and risky(P, bpm, False, L.mod, getattr(L, "units", ())):
+                out.append(L)
     return out
 
 
@@ -508,12 +667,14 @@ def make_safe(d):
 
 
 def make_safe_live(scene) -> int:
-    """Take the override off every strobe layer of a playing Scene, in place (the next frame
-    is safe). Returns how many layers changed."""
+    """Take the override off every strobe layer playing, in place (the next frame is safe).
+    `scene`: a Scene, an OnlyOn, or a list of them (on_the_house). Returns how many layers
+    changed."""
     n = 0
-    for L in getattr(scene, "layers", None) or ():
-        if getattr(L, "effect", None) == NAME and isinstance(L.params, dict) and L.params.get("unsafe_ok"):
-            L.params = {k: v for k, v in L.params.items() if k != "unsafe_ok"}
-            L.resolved = L.gen.resolve(L.params)
-            n += 1
+    for sc in _scenes(scene):
+        for L in getattr(sc, "layers", None) or ():
+            if getattr(L, "effect", None) == NAME and isinstance(L.params, dict) and L.params.get("unsafe_ok"):
+                L.params = {k: v for k, v in L.params.items() if k != "unsafe_ok"}
+                L.resolved = L.gen.resolve(L.params)
+                n += 1
     return n
