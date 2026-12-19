@@ -139,7 +139,7 @@ def strobe_pro(t, ctx, P, st):
     safe = not P.get("unsafe_ok", False)
     top = 0.5 / fdt                                    # what the house can show: half the frame rate
     cap = min(top, SAFE_RATE) if safe else top
-    gap = max(SAFE_GAP - 1e-9 if safe else 0.0, 1.5 * fdt)   # 1.5 frames: in practice every other frame
+    gap = max(SAFE_GAP + 1e-6 if safe else 0.0, 1.5 * fdt)   # 1.5 frames: in practice every other frame
 
     _note(ctx.layout, now)
     period = _fire(t, ctx, P, st, now, first, cap, spd, safe, gap)
@@ -161,7 +161,7 @@ def _gate(ctx, st: dict, now: float, safe: bool, gap: float) -> bool:
         return False
     if safe:
         g = _last(ctx.layout)
-        if g is not None and 0 <= now - g < SAFE_GAP - 1e-9:   # (another time base, e.g. a tile: ignored)
+        if g is not None and 0 <= now - g < SAFE_GAP + 1e-6:   # (another time base, e.g. a tile: ignored)
             return False
     return True
 

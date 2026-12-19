@@ -46,8 +46,8 @@ def play(params, secs=6.0, fps=20.0, layout=None, song=None, layers=None, target
 
 
 def most_in_a_second(starts):
-    """The most flash starts in any one-second window [t, t + 1)."""
-    return max((sum(1 for u in starts if t <= u < t + 1.0 - 1e-9) for t in starts), default=0)
+    """The most flash starts in any one-second window [t, t + 1], ends included."""
+    return max((sum(1 for u in starts if t <= u <= t + 1.0) for t in starts), default=0)
 
 
 def lit(frame, idx=None, th=0.5):
