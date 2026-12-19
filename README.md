@@ -373,7 +373,7 @@ phone; the app is designed phone-first.
   and the big house scenes last. Tapping an effect tries it on the layer (on the house only
   when it is live); **Use this** or **Done** keeps it (one Undo step), **Keep …** or tapping
   outside the sheet puts the old one back. The effect the layer has now is marked *now*.
-* **Create:** a rack per layer: **Source** (about 80 effects, including 2D ones that use the
+* **Create:** a rack per layer: **Source** (about 90 effects, including 2D ones that use the
   house shape: ripple, sweep, plasma, aurora, bursts; they treat the eaves, the gable, the
   Tip and the porch as one picture in the house's true proportions, so rings are round,
   and a run added "at the porch", or one whose name says porch, garage or accent, sits a
@@ -481,7 +481,14 @@ phone; the app is designed phone-first.
 * **⏻ menu:** Go live / preview, blackout, stop, release to the Govee app.
 
 **Sparkle family:** generators *Glitter, Shimmer, Sequins, Champagne fizz, Fireflies*,
-plus *Glitter* and *Shimmer* FX that make **any** layer sparkle. Glints have a fast attack
+plus *Glitter* and *Shimmer* FX that make **any** layer sparkle. **Strobe:** a lighting desk's
+strobe: flashes per second or to the beat, kicks, snares or drops; flash length (share of the
+gap or ms, never under a frame); colours (one, cycled, random, rainbow); background level;
+intensity; attack and afterglow; whole house, parts in turn, odd/even, random bulbs, chase or
+sections; bursts; timing randomness. Held to half the frame rate (10 a second at 20 fps), and
+by default to **3 flashes a second** (Safe strobe, the photosensitive-epilepsy guideline),
+enforced on the server; a layer can allow more after a warning (`"unsafe_ok": true`), never
+from the visitor page or a celebration. Glints have a fast attack
 and exponential decay, run white-hot and cool into the bulb's own colour, and bloom into
 neighbouring bulbs; the base shimmers underneath. **62 palettes** in categories (Classic,
 Warm, Cool, Nature, Neon, Elegant, Soft, Holidays), tuned for LEDs.

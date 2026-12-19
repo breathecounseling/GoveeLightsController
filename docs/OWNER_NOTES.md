@@ -434,6 +434,50 @@ Good to know: the times are real seconds, whatever the look's speed. The preview
 effect list start at 0, so a layer that starts later looks dark there. Older copies of the
 program ignore **When it plays** (they play every layer all the time) and don't know Path.
 
+## Strobe: settings and the safety limit (Dec 2026)
+
+**Strobe** is in Create's effect list under *Sparkle & glitter* (search "strobe"). Its settings,
+under **How it looks** (the less used ones under *More settings*):
+
+* **Flashes per second** (0.2 to 25) and **Timing**: *free running*, *to the beat* (with
+  **Flashes per beat**: 1/4 to 4), *on kicks*, *on snares* or *on drops* (a burst when the music
+  drops). Without music, the beat, kick and snare settings keep time with the tempo.
+* **Flash length set as** a *share of the gap* (**On time**) or in *milliseconds*. A flash is
+  never shorter than one frame (50 ms at 20 fps).
+* **Flash colours** (under What it is) and **Flash colour changes**: one colour, cycle the list,
+  random from the list, rainbow. **Background colour** and **Background level** between flashes.
+* **Intensity** (how bright the peak is), **Attack** (0 snaps on, higher fades in) and
+  **Afterglow** (0 snaps off, higher fades out like an old flash bulb).
+* **Where it flashes**: whole house, parts in turn, odd and even bulbs, random bulbs (with
+  *how many*), chase along the lights (with *bulbs per step*), sections in turn.
+* **Burst**: so many flashes, then a **pause**. **Randomness (timing)** makes the gaps uneven.
+
+The house can show at most half its frame rate (10 flashes a second at 20 fps, 6 at 12 fps):
+anything faster would only blur into a slow, ragged flicker, so the strobe stops there.
+
+**Safe strobe** is on for every strobe unless you switch it off for that layer: no more than
+**3 flashes a second**, the usual guideline for photosensitive epilepsy (it counts every strobe
+layer in the look together, and saturated red flashes the same way). Slow changes of
+brightness, a soft attack or a long afterglow, are not limited. Synced to fast music it skips
+flashes rather than going over; *to the beat* drops to fewer flashes a beat when the tempo
+would take it over.
+
+When a change lets the strobe go faster than that (Flashes per second over 3, two or more
+flashes a beat, kicks or snares, randomness), a sheet explains the risk: seizures, migraines,
+dazzled drivers and neighbours, since the house can be seen from the street.
+**Keep it safe (3 a second)** brings the setting back; **I understand — let it go faster**
+allows it for that layer, and a saved look remembers it. While a fast strobe is playing, a
+yellow bar at the top of every screen says so, with one-tap **Make it safe** (the look on the
+house; a saved look keeps its own setting until you change it in Create).
+
+The limit is enforced on the PC while the frames are drawn, so it holds for a look sent any
+way. The visitor page and the celebrations always play a look with Safe strobe on, and the
+pad's Strobe keeps its own limits (a 3 s burst on a tap, 2.5 a second when held). The older
+**Strobe** extra (FX) on a layer is not limited by Safe strobe: keep it slow.
+
+Presets: **Slow white strobe**, **Beat party strobe** (to the beat; two flashes a beat on
+slow songs, one on faster ones) and **Colour burst strobe** (four rainbow flashes, a pause).
+
 ## Project diary
 
 * Phase 1: diagnostics (`python -m goveelights diag`): discovery, bulb counts, walker and
