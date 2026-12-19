@@ -487,7 +487,8 @@ gap or ms, never under a frame); colours (one, cycled, random, rainbow); backgro
 intensity; attack and afterglow; whole house, parts in turn, odd/even, random bulbs, chase or
 sections; bursts; timing randomness. Held to half the frame rate (10 a second at 20 fps), and
 by default to **3 flashes a second** (Safe strobe, the photosensitive-epilepsy guideline),
-enforced on the server; a layer can allow more after a warning (`"unsafe_ok": true`), never
+enforced on the server (moving brightness settings, extras and How strong are held too); a
+layer can allow more after a warning about speed and intensity (`"unsafe_ok": true`), never
 from the visitor page or a celebration. Glints have a fast attack
 and exponential decay, run white-hot and cool into the bulb's own colour, and bloom into
 neighbouring bulbs; the base shimmers underneath. **62 palettes** in categories (Classic,

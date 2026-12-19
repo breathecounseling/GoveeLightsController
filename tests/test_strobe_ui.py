@@ -35,7 +35,7 @@ class StrobeSafetyOnAPhone(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         out = json.loads(res.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [], out)
-        self.assertEqual(out["steps"], ["build", "warn", "safe", "fast", "badge", "scrim"], out)
+        self.assertEqual(out["steps"], ["build", "allow", "beat", "warn", "safe", "fast", "badge", "scrim", "moves"], out)
         self.assertEqual(out["overflow"], [], out)
         self.assertEqual(out["small"], [], out)
         # strobe.js: not with the app, not with Create, with the Strobe layer
@@ -47,11 +47,20 @@ class StrobeSafetyOnAPhone(unittest.TestCase):
         self.assertEqual((b["effect"], b["server"]), ("strobe_pro", "strobe_pro"))
         self.assertIn("Safe strobe: on", b["line"])
         self.assertEqual(out["unsafeCheckbox"], 0)               # the override is the sheet's, not a bare checkbox
+        a = out["allow"]                                          # an opt-in at 2 a second, said plainly
+        self.assertTrue(a["on"])
+        self.assertNotIn("can flash more than 3", a["text"])
+        self.assertIn("Allowing more than 3 flashes a second", a["text"])
+        self.assertEqual(a["head"], "Keep it safe")
+        self.assertEqual(a["after"], {"sheet": False, "unsafe": False, "rate": None, "head": "Done"}, a)
+        self.assertEqual(out["beat"], ["1", "1", "1"])           # 1 a beat at 120 bpm is 2 a second: kept
         w = out["warn"]
         self.assertTrue(w["on"])
         self.assertEqual(w["title"], "Fast strobe: a safety check")
-        self.assertEqual(w["buttons"], ["Keep it safe (3 a second)", "I understand — let it go faster"])
-        for words in ("seizures", "photosensitive epilepsy", "migraines", "drivers", "Neighbours", "street", "8.0 flashes a second"):
+        self.assertEqual(w["buttons"], ["Keep it safe (3 a second)", "Let it go faster, Intensity down to 40%",
+                                        "I understand — let it go faster"])
+        for words in ("seizures", "photosensitive epilepsy", "migraines", "drivers", "Neighbours", "street", "8.0 flashes a second",
+                      "Each flash is strong: Intensity 100%"):
             self.assertIn(words, w["text"])
         s = out["safe"]
         self.assertEqual((s["sheet"], s["rate"], s["unsafe"], s["serverRate"], s["serverUnsafe"]), (False, 3, False, 3, False), s)
@@ -66,10 +75,17 @@ class StrobeSafetyOnAPhone(unittest.TestCase):
         self.assertTrue(f["bannerOnPlay"])
         self.assertEqual(out["badge"], {"serverUnsafe": False, "status": False, "draftUnsafe": False}, out)
         sc = out["scrim"]
-        self.assertEqual((sc["sheet"], sc["unsafe"], sc["serverUnsafe"], sc["rate"]), (False, False, False, 9), sc)
-        # the house: the strobe on it is held to 3 a second (rate 9, no override)
+        # closing it by tapping outside keeps it safe and the slider agrees; raising it warns again
+        self.assertEqual((sc["sheet"], sc["unsafe"], sc["serverUnsafe"], sc["rate"], sc["slider"], sc["again"]),
+                         (False, False, False, 3, "3", True), sc)
+        m = out["moves"]                                          # Intensity moving by itself, set in its own sheet
+        self.assertTrue(m["mod"], m)
+        self.assertTrue(m["on"], m)
+        self.assertEqual(m["title"], "Fast strobe: a safety check")
+        self.assertIn("Intensity (peak brightness) moves by itself", m["text"])
+        # the house: the strobe on it is held to 3 a second (no override)
         L = ctl.engine.scene.layers[0]
-        self.assertEqual((L.effect, L.params.get("rate"), "unsafe_ok" in L.params), ("strobe_pro", 9, False))
+        self.assertEqual((L.effect, "unsafe_ok" in L.params), ("strobe_pro", False))
         self.assertFalse(ctl.status()["strobe_fast"])
 
 

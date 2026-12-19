@@ -460,20 +460,30 @@ anything faster would only blur into a slow, ragged flicker, so the strobe stops
 layer in the look together, and saturated red flashes the same way). Slow changes of
 brightness, a soft attack or a long afterglow, are not limited. Synced to fast music it skips
 flashes rather than going over; *to the beat* drops to fewer flashes a beat when the tempo
-would take it over.
+would take it over. It holds the light, not only the flashes: when a setting moves by itself
+(Intensity, Background level, On time, How strong…), each flash keeps the brightness it
+started with and the background and strength change only slowly, so nothing on the layer
+flickers faster than 3 a second either. Extras on a Strobe layer (the older Strobe extra, an
+Adjust on a fast wave) are held the same way.
 
 When a change lets the strobe go faster than that (Flashes per second over 3, two or more
-flashes a beat, kicks or snares, randomness), a sheet explains the risk: seizures, migraines,
-dazzled drivers and neighbours, since the house can be seen from the street.
-**Keep it safe (3 a second)** brings the setting back; **I understand — let it go faster**
-allows it for that layer, and a saved look remembers it. While a fast strobe is playing, a
-yellow bar at the top of every screen says so, with one-tap **Make it safe** (the look on the
-house; a saved look keeps its own setting until you change it in Create).
+flashes a beat, kicks or snares, randomness, or a brightness setting made to move by itself
+faster than 3 times a second), a sheet explains the risk: how fast, how hard each flash hits
+(Intensity, against the background; red flashes are the worst), seizures, migraines, dazzled
+drivers and neighbours, since the house can be seen from the street.
+**Keep it safe (3 a second)** brings the setting back (closing the sheet any other way does
+the same); **Let it go faster, Intensity down to 40%** (for a strong flash) allows it with
+softer flashes; **I understand — let it go faster** allows it for that layer as it is, and a
+saved look remembers it. The override lifts both limits: the speed and the held brightness. While a fast strobe is playing, a
+yellow bar at the top of every screen says so, with one-tap **Make it safe** (everything on the
+house: the look, a show cue on one part, a look fading out; a saved look keeps its own setting
+until you change it in Create). The bar follows the real tempo, the Tempo slider's or the
+music's.
 
 The limit is enforced on the PC while the frames are drawn, so it holds for a look sent any
 way. The visitor page and the celebrations always play a look with Safe strobe on, and the
 pad's Strobe keeps its own limits (a 3 s burst on a tap, 2.5 a second when held). The older
-**Strobe** extra (FX) on a layer is not limited by Safe strobe: keep it slow.
+**Strobe** extra (FX) on a layer other than a Strobe is not limited by Safe strobe: keep it slow.
 
 Presets: **Slow white strobe**, **Beat party strobe** (to the beat; two flashes a beat on
 slow songs, one on faster ones) and **Colour burst strobe** (four rainbow flashes, a pause).

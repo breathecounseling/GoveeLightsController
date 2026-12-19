@@ -2,12 +2,19 @@
 // against fake boxes):
 //   build    a look's layer changed to Strobe with the effect picker (search "strobe", Use this);
 //            strobe.js arrives with the layer, not with the app; the Safe strobe line shows
-//   warn     Flashes per second raised to 8: the warning sheet, its two buttons
+//   allow    "Allow faster…" at the safe defaults: the sheet says it's an opt-in, not that it
+//            already goes over 3; its header button reads "Keep it safe" and keeps it safe
+//   beat     "Keep it safe" on 2 or 4 flashes a beat at 120 bpm lands on 1 a beat (2 a second)
+//   warn     Flashes per second raised to 8: the warning sheet (speed and how hard each flash
+//            hits), its three buttons
 //   safe     Keep it safe (3 a second): the rate back to 3, no override, on the house too
 //   fast     raised to 10 again: the sheet again; I understand: the override on, the house
 //            flashes fast, the banner shows in Create and on Play (Now playing)
 //   badge    the banner's Make it safe: the override off on the house and in the editor
-//   scrim    closing the sheet by tapping outside keeps it safe
+//   scrim    closing the sheet by tapping outside keeps it safe and brings the slider back to 3;
+//            raising it again brings the sheet again
+//   moves    Intensity made to move by itself (Advanced, Moves by itself, fast): when that
+//            sheet closes, the warning opens and names Intensity
 // No JS errors, no sideways scroll, 44 px touch targets on what this touches.
 // usage: NODE_PATH=$(npm root -g) node tests/ui_strobe.js http://127.0.0.1:PORT/ [shots dir]
 const { chromium } = require('playwright');
@@ -76,6 +83,26 @@ const { chromium } = require('playwright');
       await shot('1-strobe-safe');
       out.steps.push('build');
     }
+    // ------------------------------------------------------------- allow (an opt-in at safe settings)
+    {
+      await page.locator('#layerPanel .stsafe button', { hasText: 'Allow faster' }).click();
+      await page.waitForFunction(() => $('sheet').classList.contains('on'), null, { timeout: 3000 });
+      out.allow = await sheet();
+      out.allow.head = await page.evaluate(() => $('sheet').querySelector('h3 button').textContent);
+      await shot('1b-allow-at-2');
+      await page.evaluate(() => $('sheet').querySelector('h3 button').click());
+      await page.waitForTimeout(300); await settle();
+      const L = await layer();
+      out.allow.after = { sheet: (await sheet()).on, unsafe: 'unsafe_ok' in L.params, rate: L.params.rate ?? null,
+        head: await page.evaluate(() => $('sheet').querySelector('h3 button').textContent) };
+      out.steps.push('allow');
+    }
+    // ------------------------------------------------------------- beat: Keep it safe picks 1 a beat
+    {
+      out.beat = await page.evaluate(() => ['2', '4', '1'].map(pb => { const L = { effect: 'strobe_pro', params: { sync: 'to the beat', per_beat: pb, unsafe_ok: true } };
+        Strobe.keepSafe(L); return L.params.per_beat }));
+      out.steps.push('beat');
+    }
     // ------------------------------------------------------------- warn
     {
       await rate(8);
@@ -142,8 +169,31 @@ const { chromium } = require('playwright');
       await page.mouse.click(195, 60);                              // outside the sheet
       await page.waitForTimeout(300); await settle();
       const L = await layer(), s = await server();
-      out.scrim = { sheet: (await sheet()).on, unsafe: 'unsafe_ok' in L.params, serverUnsafe: 'unsafe_ok' in s.params, rate: L.params.rate };
+      out.scrim = { sheet: (await sheet()).on, unsafe: 'unsafe_ok' in L.params, serverUnsafe: 'unsafe_ok' in s.params, rate: L.params.rate,
+        slider: await page.evaluate(() => document.querySelector('#layerPanel input[aria-label="Flashes per second"]').value) };
+      await rate(12);
+      await page.waitForTimeout(300);
+      out.scrim.again = (await sheet()).on;
+      if (out.scrim.again) await tapSheet('Keep it safe');
+      await page.waitForTimeout(300); await settle();
       out.steps.push('scrim');
+    }
+    // ------------------------------------------------------------- moves: Intensity moving by itself
+    {
+      await page.evaluate(() => { const d = [...document.querySelectorAll('#layerPanel details.edmore')].find(x => /Advanced/.test(x.querySelector('summary').textContent)); d.open = true });
+      await page.waitForTimeout(200);
+      await page.locator('#layerPanel .mlist button', { hasText: 'Intensity' }).first().click();
+      await page.waitForFunction(() => $('sheet').classList.contains('on') && /Moves by itself/.test($('sheetTitle').textContent), null, { timeout: 3000 });
+      await page.evaluate(() => { const set = (sel, v) => { const r = document.querySelector(sel); r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })) };
+        set('#sheetBody #rateBox input', 1); set('#sheetBody #dp', 1) });
+      await page.waitForTimeout(200);
+      await page.evaluate(() => $('sheet').querySelector('h3 button').click());        // Done
+      await page.waitForFunction(() => $('sheet').classList.contains('on') && /safety check/.test($('sheetTitle').textContent), null, { timeout: 4000 }).catch(() => {});
+      out.moves = { ...(await sheet()), mod: !!(await layer()).mod.intensity };
+      await width('moves'); await touch('#sheetBody button', 'moves warning');
+      await shot('6-intensity-moves-warning');
+      if (out.moves.on) await tapSheet('Keep it safe');
+      out.steps.push('moves');
     }
   } catch (e) {
     out.errors.push('driver: ' + (e && e.stack || e));
