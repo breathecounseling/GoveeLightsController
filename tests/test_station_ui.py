@@ -163,7 +163,7 @@ class RadioStationInTheBrowser(unittest.TestCase):
         self.assertEqual(modes[0], {"mode": "sunset", "start": "18:00", "end": "22:00", "days": [0, 1, 2, 3, 4, 5, 6]})
         self.assertEqual(modes[-1]["days"], [0, 1, 2, 3, 4, 5, 6])
         self.assertIn([1, 2, 3, 4, 5, 6], [m["days"] for m in modes])   # Monday off (0 = Monday)
-        self.assertRegex(sun["line"], r"^Off air (until sunset( \w+)? \(\d{1,2}:\d\d [ap]m\)|: stopped\. Press ▶ to start again \(the station ends at 10:00 pm\)\.)$")
+        self.assertRegex(sun["line"], r"^Off air( until sunset( \w+)? \(\d{1,2}:\d\d [ap]m\)|: stopped\. Press ▶ to start again \(the station ends at 10:00 pm\)\.)$")
         _, want = sched.sun_times(date(2026, 12, 14), LAT, LON)      # the page's sunset is the schedule's
         from datetime import datetime
         got = datetime.fromisoformat(sun["sun"].replace("Z", "+00:00"))
