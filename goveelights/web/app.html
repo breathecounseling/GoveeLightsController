@@ -1292,7 +1292,7 @@ async function refresh(){
   setKnob('gamma','oGamma', s.gamma, v => (+v).toFixed(1));
   const b = [];
   if (s.interrupt) b.push(`<div class="banner">Playing <b>${esc(s.interrupt.label)}</b> ${s.interrupt.left < 86400 ? `(${fmtS(s.interrupt.left)} left), then back to what was on` : '(looping until you end it)'}. <button class="sm" onclick="post('interrupt/end').then(refresh)">End now</button></div>`);
-  if (s.strobe_fast) b.push(`<div class="banner" id="strobeBan"><b>⚠ Fast strobe on the house:</b> over 3 flashes a second (you allowed it). <button class="sm" style="min-height:44px" onclick="strobeJs(S => S.safeAll())">Make it safe</button></div>`);
+  if (s.strobe_fast) b.push(`<div class="banner" id="strobeBan"><b>⚠ Fast strobe playing:</b> over 3 flashes a second (you allowed it). <button class="sm" style="min-height:44px" onclick="strobeJs(S => S.safeAll())">Make it safe</button></div>`);
   if (s.governor && s.governor.slowed) b.push(`<div class="banner" style="background:#1e293b;border-color:var(--line)">This computer is busy: the lights run at ${s.governor.fps} fps instead of ${s.governor.configured_fps} until it catches up (More → Output).</div>`);
   if (s.dim && s.dim < 0.99) b.push(`<div class="banner" style="background:#1e293b;border-color:var(--line)">Late-night dimming: ${Math.round(s.dim*100)}%</div>`);
   const sick = Object.entries(s.health||{}).filter(([,h]) => h.paused);
