@@ -30,6 +30,7 @@ class Ctx:
     cache: dict = field(default_factory=dict)
     audio: dict | None = None        # music from the phone (audio.AudioState.snapshot), or None
     beats: float | None = None       # the layer's beat count on the tempo grid
+    now: float | None = None         # the scene's time this frame (real seconds: no look speed)
 
 
 def fx(name, label, params, description=""):

@@ -92,15 +92,18 @@ def _frame_hex(ctl_engine) -> str:
     return h
 
 
-def _effect_entry(e) -> dict:
+def _effect_entry(e, full: bool = False) -> dict:
     """An effect for the picker. "about" only when it differs from the description (the page
-    falls back to the description): saves the first open about 0.7 kB."""
+    falls back to the description): saves the first open about 0.7 kB. A lazy effect's
+    settings are left out ("lazy": true) unless full: /api/effect?name= sends them."""
     d = {**e.to_dict(), "blurb": effect_blurbs.blurb(e.name, e.description),
          "words": effect_blurbs.keywords(e.name), "whole_house": e.name in effect_blurbs.WHOLE_HOUSE,
          "start": effect_blurbs.start_rank(e.name)}
     about = effect_blurbs.about(e.description)
     if about != e.description:
         d["about"] = about
+    if getattr(e, "lazy", False) and not full:
+        d["params"], d["lazy"] = [], True
     return d
 
 
@@ -526,6 +529,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 return self._file("music.js", "text/javascript")
             if path == "/static/station.js":          # Play -> Radio station: its sheet, and sending songs' sound
                 return self._file("station.js", "text/javascript")
+            if path == "/static/strobe.js":           # Create -> a Strobe layer: Safe strobe, the warning
+                return self._file("strobe.js", "text/javascript")
             if path == "/static/timeline.js":         # Create -> When, Path, music; Shows -> only on, from a cue
                 return self._file("timeline.js", "text/javascript")
             if path == "/login":
@@ -560,6 +565,11 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 if path == "/api/bulbs":              # More -> Bulb check: runs, marked bulbs, the walk
                     return self._json({"runs": ctl.bulbcheck.runs(), "check": ctl.bulbcheck.view(),
                                        "idle_s": ctl.bulbcheck.IDLE_S})
+                if path == "/api/effect":             # one effect with all its settings (a lazy one's)
+                    e = EFFECTS.get(q.get("name", [""])[0])
+                    if e is None:
+                        return self._json({"ok": False, "error": "no such effect"}, 404)
+                    return self._json(_effect_entry(e, full=True), revalidate=True)
                 if path == "/api/effects":
                     return self._json({"effects": [_effect_entry(e) for e in EFFECTS.values()],
                                        "fx": [f.to_dict() for f in FX.values()], "blends": BLENDS,
@@ -971,6 +981,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                                from_start=b.get("restart") is True)    # Create -> When: from the start
                 # cost_ms, budget_ms: how heavy the draft is; timeline_s: where its timeline is
                 return {"ok": True, **ctl.scene_cost(), **ctl.timeline()}
+            if a == "strobe/safe":                 # "Make it safe": the fast-strobe override off, now
+                return {"ok": True, "changed": ctl.strobe_safe()}
             if a == "music/pretend":               # Create -> Pretend music (120 bpm)
                 return {"ok": True, **ctl.music_pretend(b.get("on") is True, b.get("bpm", 120))}
             if a == "fourth/check":                 # "Is it answering now?"

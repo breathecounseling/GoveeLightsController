@@ -338,6 +338,7 @@ GOLDEN = {
     "winter-elegance": "2568f47dc9a8fc83", "winter-sparkle": "2c9d80f01284d892",
     "concert-whole-band": "d8ff6192beaf92ce", "concert-bass-drop": "2c59d30170981d95", "concert-vocals-out-front": "7608beff8903c5c1",
     "concert-strings-and-sparkle": "1e042e85b071d686", "spectrum-on-the-eaves": "c56acb510ff5f5ed", "dance-party-pro": "37b25767fd338fa9",
+    "slow-white-strobe": "ccef7fc2cef46ea1", "beat-party-strobe": "cc192eec282b6e48", "colour-burst-strobe": "536f41193287b81b",
 }
 
 

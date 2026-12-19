@@ -253,6 +253,8 @@ class Layer:
         fx = self.fx or []
         if not isinstance(fx, list) or not all(isinstance(u, (dict, FxUnit)) for u in fx):
             raise ValueError(f"{where}its extras (fx) must be a list of objects")
+        if self.gen.check is not None:
+            self.gen.check(self.params)
         self.resolved = self.gen.resolve(self.params)
         self.units = [u if isinstance(u, FxUnit) else FxUnit(**{k: v for k, v in u.items()
                                                                if k in ("type", "params", "mod", "enabled")})
@@ -555,15 +557,17 @@ class Scene:
                 P["_since"] = since
             fn, clock = L.gen.fn, L.clock
             if L.gen.frame:
-                frame = fn(clock, Ctx(layout, idx, clock, ldt, bpm, ctx_cache, audio, L.beats), P, L.state)
+                frame = fn(clock, Ctx(layout, idx, clock, ldt, bpm, ctx_cache, audio, L.beats, t), P, L.state)
                 if len(frame) != n:
                     frame = (list(frame) + [BLACK] * n)[:n]
             else:
                 frame = [BLACK] * n
                 for i in idx:
                     frame[i] = fn(clock, px[i], P)
+            gd = getattr(L.gen, "guard", None) if (L.units or L.op_mod is not None) else None
+            pre = list(frame) if gd is not None else None
             if L.units:
-                ctx = Ctx(layout, idx, clock, ldt, bpm, ctx_cache, audio, L.beats)
+                ctx = Ctx(layout, idx, clock, ldt, bpm, ctx_cache, audio, L.beats, t)
                 for ui, U in enumerate(L.units):
                     if U.enabled:
                         UP = U.resolved
@@ -575,6 +579,8 @@ class Scene:
             mode, o = (L.blend if li else "normal"), L.opacity
             if L.op_mod is not None:
                 o = modulation.apply(L.op_mod, float(o), 0.0, 1.0, clock, bpm, li * 7 + 97, False, L.beats, audio)
+            if gd is not None:                # Safe strobe: extras and a moving How strong can't add flashes
+                frame, o = gd(P, L.state, pre, frame, o, idx, t, L.op_mod is not None)
             if env < 1.0:
                 o = o * env
             if mode == "normal" and L.gen.normal_blend is not None:

@@ -27,6 +27,7 @@ from .bulbcheck import BulbCheck, clear_rehung, section_indices
 from .cloud import CloudError, CloudKey, CloudRunOutput, GoveeCloud
 from .config import Config, write_json
 from .diag_server import App as DiagApp
+from .effects_ext import strobe as _strobe
 from .engine import Engine
 from .layout import Layout
 from .output import GoveeRazerOutput, MultiOutput, WledDdpOutput
@@ -2137,6 +2138,7 @@ class Controller:
         except (OSError, ValueError):
             self.vqueue.pop(0)                         # preset deleted: drop the request
             return
+        d = _strobe.make_safe(d)                       # a visitor's pick never carries the fast-strobe override
         try:
             ok = self.start_interrupt(d, float(self.vcfg.get("seconds", 60)), f"Visitor pick: {d.get('name')}",
                                       fade=1.5, look=req["id"])
@@ -2276,6 +2278,7 @@ class Controller:
                     d = self.presets.get(cel)
                 except (OSError, ValueError):
                     d, cel = shows.celebration("win", ["#ffd700", "#ffffff"])[0], None
+                d = _strobe.make_safe(d)                # celebrations keep Safe strobe on
                 if self.start_interrupt(d, float(ev["minutes"]) * 60, ev.get("name", "Celebration"),
                                         force_live=ev.get("lights_on", True), look=cel):
                     self.interrupt["event"] = True
@@ -3234,6 +3237,15 @@ class Controller:
         return {"reenabled": back}
 
     # ---------------------------------------------------------- status
+    def strobe_safe(self) -> int:
+        """"Make it safe": take the fast-strobe override off the look on the house, now (the
+        saved look keeps its own setting). Returns how many strobe layers changed."""
+        with self.lock:
+            n = _strobe.make_safe_live(_strobe.on_the_house(self.engine))   # the look, a cue on a part, a fade, overlays
+            if self.scene_dict:
+                self.scene_dict = _strobe.make_safe(self.scene_dict)
+        return n
+
     def status(self) -> dict:
         e = self.engine
         cost = self.scene_cost(measure=False)
@@ -3268,6 +3280,7 @@ class Controller:
             "pretend": e.audio.pretending(e.wall()),
             "timeline": self.timeline(),           # where the playing scene's timeline is (Create -> When)
             "look_music": self._look_hears_music(),
+            "strobe_fast": bool(_strobe.fast_layers(_strobe.on_the_house(e), _strobe.house_bpm(e))),   # an overridden fast strobe is on the house
             "health": {self.cfg.devices.get(m, {}).get("name", m): {
                 "ok": h["miss"] == 0, "reasserts_15min": len([t for t in h["reasserts"] if time.time() - t < 900]),
                 "paused": h["paused"]} for m, h in health.items()},
