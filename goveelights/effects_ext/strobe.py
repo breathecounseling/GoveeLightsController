@@ -8,7 +8,8 @@
                 bursts (N flashes, then a pause) and timing randomness.
 
 Safe strobe (on unless the layer says ``"unsafe_ok": true``): no more than SAFE_RATE flashes
-start in any second, counting every safe strobe layer of the look together. That is the
+start in any second, counting every safe strobe layer drawn on the house together (two layers,
+or two looks crossfading). That is the
 common guideline for photosensitive epilepsy (no more than three general flashes a second)
 and it also covers saturated-red flashes, which the guideline counts the same way. Slow
 changes of brightness (a soft attack, a long afterglow) are not limited. The limit is
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import copy
 import math
+import weakref
 
 from ..audio import NO_BEAT
 from ..color import hash01, hsv
@@ -42,6 +44,9 @@ COLOUR_MODES = ["one colour", "cycle the list", "random from the list", "rainbow
 DROP_BURST = 8                  # flashes on a drop when Burst is off
 DROP_EVERY = 32                 # without music: a staged drop every so many beats
 FRAME0 = 0.05                   # a frame's length before one has been measured (20 fps)
+# the last safe flash on each layout (its scene time): shared by every look drawn on it, so a
+# crossfade from one strobe look to another, or two strobe layers, still count together
+_LAST: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
 
 
 def _check(params: dict) -> None:
@@ -136,6 +141,7 @@ def strobe_pro(t, ctx, P, st):
     cap = min(top, SAFE_RATE) if safe else top
     gap = max(SAFE_GAP - 1e-9 if safe else 0.0, 1.5 * fdt)   # 1.5 frames: in practice every other frame
 
+    _note(ctx.layout, now)
     period = _fire(t, ctx, P, st, now, first, cap, spd, safe, gap)
     if period is not None:
         st["period"] = period
@@ -154,18 +160,46 @@ def _gate(ctx, st: dict, now: float, safe: bool, gap: float) -> bool:
     if last is not None and now - last < gap:
         return False
     if safe:
-        g = ctx.cache.get("strobe_safe_last") if isinstance(getattr(ctx, "cache", None), dict) else None
-        if g is not None and g[0] == id(ctx.layout) and 0 <= now - g[1] < SAFE_GAP - 1e-9:
+        g = _last(ctx.layout)
+        if g is not None and 0 <= now - g < SAFE_GAP - 1e-9:   # (another time base, e.g. a tile: ignored)
             return False
     return True
+
+
+def _last(layout):
+    try:
+        rec = _LAST.get(layout)
+    except TypeError:                                  # a layout that can't be weakly referenced
+        return None
+    return rec[0] if rec else None
+
+
+def _note(layout, now: float) -> None:
+    """Every frame: the time drawn on this layout. A clock that jumps back (a different
+    scene drawn from its own start, as tests and previews do) forgets the last flash."""
+    try:
+        rec = _LAST.get(layout)
+        if rec is None:
+            _LAST[layout] = [None, now]
+        else:
+            if now < rec[1] - 0.5:
+                rec[0] = None
+            rec[1] = now
+    except TypeError:
+        pass
 
 
 def _start(ctx, P, st: dict, now: float, safe: bool, period: float) -> None:
     k = st.get("k", 0)
     st["k"] = k + 1
     st["last"] = now
-    if safe and isinstance(getattr(ctx, "cache", None), dict):
-        ctx.cache["strobe_safe_last"] = (id(ctx.layout), now)
+    if safe:
+        try:
+            rec = _LAST.get(ctx.layout)
+            if rec is not None:
+                rec[0] = now
+        except TypeError:
+            pass
     ev = st.setdefault("ev", [])
     ev.append((now, k, max(0.0, period)))
     del ev[:-6]

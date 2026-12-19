@@ -102,6 +102,19 @@ class Timing(unittest.TestCase):
             starts += [t for lay in sc.layers if lay.state.get("last") == t]
         self.assertGreater(most_in_a_second(starts), 3)       # allowed: each layer at its own 3
 
+    def test_two_looks_crossfading_count_together(self):
+        L = house()
+        a = Scene.from_dict({"layers": [{"effect": "strobe_pro", "params": {"rate": 3}}]})
+        b = Scene.from_dict({"layers": [{"effect": "strobe_pro", "params": {"rate": 3, "color_mode": "rainbow"}}]})
+        starts = []
+        for k in range(80):
+            t = 5 + k / 20
+            a.render(t, L)
+            if k >= 3:                                        # the second look starts a little later
+                b.render(t, L)
+            starts += [t for sc in (a, b) if sc.layers[0].state.get("last") == t]
+        self.assertLessEqual(most_in_a_second(starts), 3)
+
     def test_the_look_speed_scales_the_free_running_rate(self):
         L = house()
         sc = Scene.from_dict({"layers": [{"effect": "strobe_pro", "params": {"rate": 1}}]})
