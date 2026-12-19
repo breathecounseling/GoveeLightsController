@@ -1,0 +1,24 @@
+{
+  "name": "Colour burst strobe",
+  "tags": [
+    "Party"
+  ],
+  "layers": [
+    {
+      "effect": "strobe_pro",
+      "params": {
+        "rate": 3,
+        "burst": 4,
+        "pause": 1.5,
+        "pattern": "sections in turn",
+        "sections": 4,
+        "color_mode": "rainbow",
+        "length_by": "milliseconds",
+        "length_ms": 90,
+        "decay": 250,
+        "background": "#05050f",
+        "bg_level": 1.0
+      }
+    }
+  ]
+}

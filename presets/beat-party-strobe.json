@@ -1,0 +1,28 @@
+{
+  "name": "Beat party strobe",
+  "tags": [
+    "Party",
+    "Music"
+  ],
+  "layers": [
+    {
+      "effect": "strobe_pro",
+      "params": {
+        "sync": "to the beat",
+        "per_beat": "2",
+        "pattern": "parts in turn",
+        "colors": [
+          "#ff0060",
+          "#00b4ff",
+          "#ffd400",
+          "#8a2cff"
+        ],
+        "color_mode": "cycle the list",
+        "duty": 0.35,
+        "decay": 150,
+        "background": "#1a0030",
+        "bg_level": 0.35
+      }
+    }
+  ]
+}

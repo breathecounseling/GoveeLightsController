@@ -1,0 +1,21 @@
+{
+  "name": "Slow white strobe",
+  "tags": [
+    "Party"
+  ],
+  "layers": [
+    {
+      "effect": "strobe_pro",
+      "params": {
+        "rate": 1.5,
+        "duty": 0.2,
+        "colors": [
+          "#ffffff"
+        ],
+        "intensity": 1.0,
+        "decay": 120,
+        "bg_level": 0.0
+      }
+    }
+  ]
+}
