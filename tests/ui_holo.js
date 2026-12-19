@@ -1,5 +1,7 @@
 // Playwright check of More -> Hologram fans at 390x844 (run by tests/test_holo_ui.py):
-//   start    the app opens without holo.js and with the fan studio's screen empty
+//   offline  a fresh phone that goes offline before opening it: the screen still has its title
+//            and ‹ More (which goes back), with the toast saying it could not load
+//   start    the app opens without holo.js and with the fan studio's screen not filled in
 //   open     More -> Open the fan studio: holo.js arrives once, the screen fills (scenes,
 //            display, sizes), a preview of fans is drawn
 //   frame    Display -> Projector or screen: one picture instead of fans
@@ -14,6 +16,25 @@ const { chromium } = require('playwright');
   const out = { errors: [], overflow: [], small: [], steps: [] };
   const browser = await chromium.launch();
   try {
+    {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+      const p = await ctx.newPage();
+      p.on('pageerror', e => out.errors.push('offline pageerror: ' + e.message));
+      await p.addInitScript(() => { try { localStorage.setItem('setupSkip', '1') } catch (e) {} });
+      await p.goto(url, { waitUntil: 'load' });
+      await p.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs && document.querySelector('#s-play .card'), null, { timeout: 30000 });
+      await ctx.setOffline(true);
+      await p.click('#nav button[data-t="more"]');
+      await p.click('text=Open the fan studio');
+      await p.waitForFunction(() => /Could not load the fan studio/.test(document.body.innerText), null, { timeout: 15000 });
+      out.offline = await p.evaluate(() => { const s = document.getElementById('s-holo'), b = s.querySelector('.tb button');
+        return { on: s.classList.contains('on'), title: s.innerText.includes('Hologram fans'), back: b ? b.offsetHeight > 0 && b.textContent.trim() : '' } });
+      await p.click('#s-holo .tb button');
+      out.offline.backTo = await p.evaluate(() => document.getElementById('s-more').classList.contains('on'));
+      await ctx.close();
+      out.steps.push('offline');
+    }
+
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     page.on('pageerror', e => out.errors.push('pageerror: ' + e.message));
     page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) out.errors.push('console: ' + m.text()) });
@@ -33,7 +54,7 @@ const { chromium } = require('playwright');
     await page.goto(url, { waitUntil: 'load' });
     await page.waitForFunction(() => typeof refresh === 'function' && ST && ST.runs && document.querySelector('#s-play .card'), null, { timeout: 30000 });
     await page.waitForTimeout(800);
-    out.start = { holo: holoCount(), empty: await page.evaluate(() => document.getElementById('s-holo').children.length === 0 && !window.loadHolo) };
+    out.start = { holo: holoCount(), empty: await page.evaluate(() => !document.getElementById('hoScenes') && !window.loadHolo) };
     out.steps.push('start');
 
     await page.click('#nav button[data-t="more"]');

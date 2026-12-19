@@ -955,7 +955,9 @@ body.hvon{overflow:hidden}
 </section>
 
 <!-- HOLOGRAM FANS (from More) -->
-<section id="s-holo"></section><!-- the fan studio: holo.js fills it when first opened -->
+<section id="s-holo"><!-- the fan studio: holo.js fills it when first opened; its way back is here so a failed load still has it -->
+  <div class="tb"><button class="sm" onclick="tabTo('more')">‹ More</button><b class="sp" style="font-size:16px">Hologram fans</b></div>
+</section>
 </main>
 
 <nav class="nav" id="nav">
@@ -1027,7 +1029,7 @@ function fxText(){
       if (help) (d.params || []).forEach(p => { if (help[p.name]) p.help = help[p.name] }) };
     Object.entries(t.effects || {}).forEach(([n, x]) => put(EFX, n, x));
     Object.entries(t.fx || {}).forEach(([n, x]) => put(FXD, n, x));
-    BLEND_INFO = t.blend_info || BLEND_INFO; return fxTextOk = true })
+    BLEND_INFO = t.blend_info || BLEND_INFO; fxTextOk = true; panelText(); return true })
     .catch(() => false).finally(() => { fxTextP = null });
 }
 /* qrcode.js (57 kB) loads the first time a QR code is drawn, not with the page. */
@@ -2463,19 +2465,31 @@ function layerMenu(i){
 }
 /* What it is, Where on the house, How it looks: one scrolling page for the chosen layer. */
 const edOpen = {};
-let panelWaits = false, panelTried = false;
+let panelWaits = false, panelTried = false, panelBare = false;
 function renderPanel(){
-  const box = $('layerPanel'); box.innerHTML = '';
+  const box = $('layerPanel'); box.innerHTML = ''; panelBare = false;
   const L = draft.layers[sel]; if (!L) return;
-  // the first time, wait for the long words (fxText); if they didn't come, show it without
-  // them and try again quietly (the next panel or picker has them)
+  // the first time, wait a moment for the long words (fxText), saying so; if they don't come
+  // within 4 s (or failed), show it without them and try again quietly: panelText() draws it
+  // again with them whenever they arrive
   if (!fxTextOk){
-    if (!panelTried){ if (!panelWaits){ panelWaits = true; fxText().then(() => { panelTried = true; panelWaits = false; renderPanel() }) } return }
-    fxText() }
+    if (!panelTried){
+      box.appendChild(h('<p class="help" role="status">Loading the editor…</p>'));
+      if (!panelWaits){ panelWaits = true;
+        const go = () => { if (!panelWaits) return; panelWaits = false; panelTried = true; renderPanel() };
+        fxText().then(go); setTimeout(go, 4000) }
+      return }
+    fxText(); panelBare = true }
   [['what', 'What it is', whatPanel], ['where', 'Where on the house', wherePanel], ['how', 'How it looks', howPanel], ['when', 'When it plays', (L, c) => tl(T => T.when(L, c))]].forEach(([k, t, fn]) => {
     const card = h(`<div class="card edsec" id="ed-${k}" role="region" aria-labelledby="edh-${k}"><h2 id="edh-${k}"><span class="sp">${t}</span><span class="dim" style="font-size:12px;font-weight:400">${esc(fxName(L))}${draft.layers.length > 1 ? ' · layer ' + (sel+1) : ''}</span></h2></div>`);
     box.appendChild(card); fn(L, card);
   });
+}
+/* The long words came after the panel was drawn without them: draw it again with them (its
+   help (i) and blurb), unless he is typing in it (then the next redraw has them). */
+function panelText(){
+  const box = $('layerPanel');
+  if (panelBare && box && box.isConnected && typeof draft === 'object' && draft && !box.contains(document.activeElement)) renderPanel();
 }
 /* A <details> that stays open across re-renders. */
 function keepOpen(d, key){ d.open = !!edOpen[key]; d.addEventListener('toggle', () => edOpen[key] = d.open); return d }
@@ -2545,7 +2559,7 @@ function effectPicker(L){
     if (words.length){
       // the name first, then the one-line description, then the long one
       const has = t => words.every(w => String(t || '').toLowerCase().includes(w));
-      const tier = e => has(e.label + ' ' + e.name) ? 0 : has(e.blurb + ' ' + (e.words || '')) ? 1 : has(e.group) ? 2 : has(e.about || e.description) ? 3 : -1;
+      const tier = e => has(e.label + ' ' + e.name) ? 0 : has((e.blurb || '') + ' ' + (e.words || '')) ? 1 : has(e.group) ? 2 : has(e.about || e.description) ? 3 : -1;
       const hits = all.map(e => [tier(e), e]).filter(([k]) => k >= 0)
         .sort(([a, x], [b, y]) => a - b || (x.start ?? 99) - (y.start ?? 99) || groupRank(x) - groupRank(y));
       head(hits.length ? hits.length + (hits.length === 1 ? ' match' : ' matches') : 'No matches');

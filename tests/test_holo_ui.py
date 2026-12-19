@@ -1,5 +1,6 @@
 """More -> Hologram fans on a phone (tests/ui_holo.js), at 390x844 against the owner's house
-on fake boxes: the fan studio's screen (holo.js) is not part of the app's first open; it
+on fake boxes: the fan studio's screen (all but its title and ‹ More, which are in app.html so a
+failed load still has a way back) (holo.js) is not part of the app's first open; it
 arrives once, the first time the screen opens (from More, or straight away when the app
 reopens on it), fills in and draws a preview of the fans, and a projector picture when
 Display changes. No JS errors, no sideways scroll, 44 px Display buttons. Skipped when node
@@ -33,7 +34,9 @@ class FanStudioOnAPhone(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         out = json.loads(res.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [], out)
-        self.assertEqual(out["steps"], ["start", "open", "frame", "back", "reload"], out)
+        self.assertEqual(out["steps"], ["offline", "start", "open", "frame", "back", "reload"], out)
+        # holo.js could not come: the screen still has its title and its way back
+        self.assertEqual(out["offline"], {"on": True, "title": True, "back": "‹ More", "backTo": True}, out)
         self.assertEqual(out["overflow"], [], out)
         self.assertEqual(out["small"], [], out)
         self.assertEqual(out["start"], {"holo": 0, "empty": True}, out)
