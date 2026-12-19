@@ -428,6 +428,8 @@ class PageTests(unittest.TestCase):
         self.html = (ROOT / "goveelights" / "web" / "app.html").read_text(encoding="utf-8")
 
     def test_display_selector(self):
+        # the fan studio's screen (markup, styles, code) is web/holo.js, loaded when it opens
+        self.html = (ROOT / "goveelights" / "web" / "holo.js").read_text(encoding="utf-8")
         for k in ('id="hoDisp"', "data-v=\"fans\"", "data-v=\"frame\"", "data-v=\"matrix\"", 'id="hoFrame"',
                   'id="hoMatrix"', 'id="hoBg"', 'id="hoGamma"', 'id="hoSerp"', 'id="hoRgb"', 'id="hoView"'):
             self.assertIn(k, self.html)
