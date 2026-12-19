@@ -526,6 +526,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                 return self._file("music.js", "text/javascript")
             if path == "/static/station.js":          # Play -> Radio station: its sheet, and sending songs' sound
                 return self._file("station.js", "text/javascript")
+            if path == "/static/strobe.js":           # Create -> a Strobe layer: Safe strobe, the warning
+                return self._file("strobe.js", "text/javascript")
             if path == "/static/timeline.js":         # Create -> When, Path, music; Shows -> only on, from a cue
                 return self._file("timeline.js", "text/javascript")
             if path == "/login":
@@ -971,6 +973,8 @@ def make_handler(ctl: Controller, on_quit, auth: Auth):
                                from_start=b.get("restart") is True)    # Create -> When: from the start
                 # cost_ms, budget_ms: how heavy the draft is; timeline_s: where its timeline is
                 return {"ok": True, **ctl.scene_cost(), **ctl.timeline()}
+            if a == "strobe/safe":                 # "Make it safe": the fast-strobe override off, now
+                return {"ok": True, "changed": ctl.strobe_safe()}
             if a == "music/pretend":               # Create -> Pretend music (120 bpm)
                 return {"ok": True, **ctl.music_pretend(b.get("on") is True, b.get("bpm", 120))}
             if a == "fourth/check":                 # "Is it answering now?"
