@@ -126,6 +126,9 @@ class Effect:
     # route), from its resolved params; another layer can start then (scene.Layer life
     # "after"). None: the layer arrives when it has faded in.
     arrival: Callable[[dict], float] | None = None
+    # checks a layer's raw settings when a scene is read: ValueError in plain words (the
+    # strobe's safety override must be a real true/false). None: nothing beyond resolve().
+    check: Callable[[dict], None] | None = None
 
     def resolve(self, params: dict | None) -> dict:
         """Merge with defaults, coerce types, convert colours to floats."""

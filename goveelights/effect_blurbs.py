@@ -36,6 +36,7 @@ BLURBS: dict[str, str] = {
     "twinkle": "Random bulbs light up and fade, like stars.",
     "sparkle": "Quick sharp flashes. Best on top of another look.",
     "glitter": "A dim shimmer with hot white flashes.",
+    "strobe_pro": "A club strobe you tune. Safe speed unless you say.",
     "shimmer": "Bright bands sweep across, the bulbs glinting.",
     "sequins": "A sweep flips bulbs between two colours.",
     "fizz": "Tiny bubbles rising up the zigzag like champagne.",
@@ -138,6 +139,7 @@ WHOLE_HOUSE = {
 # Words people search for that an effect's name and one-liner don't say: occasions, teams,
 # moods. The picker searches these right after the one-liner.
 KEYWORDS = {
+    "strobe_pro": "strobe flash flashing party club dance music beat kick",
     "music_map": "music concert dance party sound bass vocals singing strings drums",
     "path": "fuse route journey order",
     "spectrum": "music equaliser equalizer eq frequency sound bars",
