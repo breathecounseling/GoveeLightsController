@@ -139,7 +139,7 @@ WHOLE_HOUSE = {
 # Words people search for that an effect's name and one-liner don't say: occasions, teams,
 # moods. The picker searches these right after the one-liner.
 KEYWORDS = {
-    "strobe_pro": "strobe flash flashing party club dance music beat kick",
+    "strobe_pro": "flash party club",
     "music_map": "music concert dance party sound bass vocals singing strings drums",
     "path": "fuse route journey order",
     "spectrum": "music equaliser equalizer eq frequency sound bars",

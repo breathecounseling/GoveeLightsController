@@ -1,7 +1,8 @@
 /* strobe.js: the Strobe layer's safety limit in the effect creator, loaded when a Strobe
    layer is first shown in Create or the "fast strobe" banner is tapped, so opening the app
-   stays light. app.html calls Strobe.panel(layer, card) at the top of How it looks and
-   Strobe.safeAll() from the banner. It uses app.html's own globals ($, h, esc, post, toast,
+   stays light (the Strobe's settings come with the layer too: /api/effect?name=strobe_pro).
+   app.html calls Strobe.panel(layer, card) at the top of How it looks and Strobe.safeAll()
+   from the banner. It uses app.html's own globals ($, h, esc, post, toast,
    draft, EFX, ST, changed, openSheet, closeSheet, refresh, housePlayingDraft).
 
    Safe strobe (goveelights/effects_ext/strobe.py) keeps a strobe to 3 flashes a second
@@ -81,6 +82,9 @@ function warn(L){
 /* the line at the top of the Strobe's settings, and the check after each change */
 function panel(L, card){
   if (!card.isConnected) return;
+  // the override is this line's and the sheet's, not a bare checkbox among the settings
+  const ok = (EFX[NAME].params || []).find(p => p.name === 'unsafe_ok'), cb = ok && [...card.querySelectorAll('input[type=checkbox]')].find(i => i.getAttribute('aria-label') === ok.label);
+  if (cb && cb.closest('.prm')) cb.closest('.prm').remove();
   const el = h('<div class="stsafe" role="status"></div>');
   const draw = () => {
     const fast = allowed(L), r = risky(L), m = most(L);

@@ -462,6 +462,19 @@ class Server(unittest.TestCase):
         self.assertLessEqual(d["layers"][0]["fx"][0]["params"]["rate"], 3)
         self.assertNotIn("strobe_pro", json.dumps(d))
 
+    def test_its_settings_come_with_the_layer_not_the_first_open(self):
+        code, out = self.call("GET", "/api/effects")
+        e = next(x for x in out["effects"] if x["name"] == "strobe_pro")
+        self.assertEqual((e["params"], e["lazy"], e["label"], e["group"]), ([], True, "Strobe", "Sparkle & glitter"))
+        self.assertTrue(e["blurb"])
+        self.assertTrue(all(x["params"] or not x.get("lazy") for x in out["effects"] if x["name"] != "strobe_pro"))
+        code, full = self.call("GET", "/api/effect?name=strobe_pro")
+        self.assertEqual(code, 200)
+        self.assertNotIn("lazy", full)
+        self.assertEqual(len(full["params"]), len(EFFECTS["strobe_pro"].params))
+        self.assertTrue(all(p["help"] for p in full["params"]))
+        self.assertEqual(self.call("GET", "/api/effect?name=nope")[0], 404)
+
     def test_strobe_js_is_served_and_not_in_the_first_open(self):
         c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=10)
         c.request("GET", "/static/strobe.js")

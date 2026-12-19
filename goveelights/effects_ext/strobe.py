@@ -111,8 +111,7 @@ def _check(params: dict) -> None:
           help="Off (safe): never more than 3 flashes a second. On: up to what the lights can show. "
                "Fast flashing can cause seizures in people with photosensitive epilepsy, migraines, "
                "and it distracts passing drivers."),
-], "A lighting desk's strobe: flashes per second or with the music, flash length, colours, background, "
-   "a soft attack and afterglow, patterns across the house, bursts and timing randomness. "
+], "A club strobe with every setting: speed or the music, flash length, colours, patterns, bursts. "
    "Safe strobe keeps it to 3 flashes a second unless you allow more.", group="Sparkle & glitter")
 def strobe_pro(t, ctx, P, st):
     now = getattr(ctx, "now", None)
@@ -458,6 +457,7 @@ def _draw(ctx, P: dict, st: dict, now: float, fdt: float) -> list:
 
 
 EFFECTS[NAME].check = _check
+EFFECTS[NAME].lazy = True          # its 22 settings and their help come with the layer, not the app
 
 
 # ------------------------------------------------------------ the safety limit, for the app

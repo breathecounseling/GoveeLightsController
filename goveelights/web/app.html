@@ -1292,7 +1292,7 @@ async function refresh(){
   setKnob('gamma','oGamma', s.gamma, v => (+v).toFixed(1));
   const b = [];
   if (s.interrupt) b.push(`<div class="banner">Playing <b>${esc(s.interrupt.label)}</b> ${s.interrupt.left < 86400 ? `(${fmtS(s.interrupt.left)} left), then back to what was on` : '(looping until you end it)'}. <button class="sm" onclick="post('interrupt/end').then(refresh)">End now</button></div>`);
-  if (s.strobe_fast) b.push(`<div class="banner" id="strobeBan"><b>⚠ Fast strobe playing:</b> over 3 flashes a second (you allowed it). <button class="sm" style="min-height:44px" onclick="strobeJs(S => S.safeAll())">Make it safe</button></div>`);
+  if (s.strobe_fast) b.push(`<div class="banner" id="strobeBan">⚠ Fast strobe playing. <button class="sm" style="min-height:44px" onclick="strobeJs(S=>S.safeAll())">Make it safe</button></div>`);
   if (s.governor && s.governor.slowed) b.push(`<div class="banner" style="background:#1e293b;border-color:var(--line)">This computer is busy: the lights run at ${s.governor.fps} fps instead of ${s.governor.configured_fps} until it catches up (More → Output).</div>`);
   if (s.dim && s.dim < 0.99) b.push(`<div class="banner" style="background:#1e293b;border-color:var(--line)">Late-night dimming: ${Math.round(s.dim*100)}%</div>`);
   const sick = Object.entries(s.health||{}).filter(([,h]) => h.paused);
@@ -1588,7 +1588,7 @@ const musicJs = () => jsOnce('music.js', () => window.Music);
 /* timeline.js: Create's When (timeline, Path route, opacity that moves, music meter) and
    Shows' "only on" and "from this cue". */
 const tl = f => jsOnce('timeline.js', () => window.TL).then(f).catch(() => {});
-/* strobe.js: the Strobe layer's safety limit (Safe strobe, the warning, Make it safe). */
+/* strobe.js: Safe strobe (a Strobe layer, the banner) */
 const strobeJs = f => jsOnce('strobe.js', () => window.Strobe).then(f).catch(() => {});
 /* Start (or stop) listening. src: 'pc' = the sound this computer plays, else this phone's
    microphone. The sound goes to the analysis in music.js (an AudioWorklet tap where the
@@ -2551,6 +2551,7 @@ const edOpen = {};
 function renderPanel(){
   const box = $('layerPanel'); box.innerHTML = '';
   const L = draft.layers[sel]; if (!L) return;
+  if (EFX[L.effect].lazy) return get('effect?name=' + L.effect).then(e => { EFX[e.name] = e; renderPanel() });
   [['what', 'What it is', whatPanel], ['where', 'Where on the house', wherePanel], ['how', 'How it looks', howPanel], ['when', 'When it plays', (L, c) => tl(T => T.when(L, c))]].forEach(([k, t, fn]) => {
     const card = h(`<div class="card edsec" id="ed-${k}" role="region" aria-labelledby="edh-${k}"><h2 id="edh-${k}"><span class="sp">${t}</span><span class="dim" style="font-size:12px;font-weight:400">${esc(fxName(L))}${draft.layers.length > 1 ? ' · layer ' + (sel+1) : ''}</span></h2></div>`);
     box.appendChild(card); fn(L, card);
@@ -2763,7 +2764,7 @@ function howPanel(L, card){
   const g = EFX[L.effect];
   let skip = new Set();
   if (L.effect === 'peak_text'){ const md = (L.params && L.params.mode) || 'single'; skip = new Set(['mode', ...(md === 'marquee' ? ['hold', 'gap', 'word_gap', 'transition'] : ['speed', 'dwell'])]) }
-  if (L.effect === 'strobe_pro'){ skip = new Set(['unsafe_ok']); strobeJs(S => S.panel(L, card)) }
+  if (L.effect === 'strobe_pro') strobeJs(S => S.panel(L, card));
   const ps = g.params.filter(p => !skip.has(p.name) && !isColour(p) && !['text', 'pixels', 'route'].includes(p.kind));
   const seed = ps.filter(p => p.name === 'seed'), rest = ps.filter(p => p.name !== 'seed');
   const rank = p => ({speed: 0, period: 0, density: 1, level: 2}[p.role] ?? 3);
