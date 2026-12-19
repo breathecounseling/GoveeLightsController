@@ -697,6 +697,17 @@ class PreviewsDontResetTheLimit(unittest.TestCase):
         self.assertLessEqual(most_in_a_second(starts), 3)
         self.assertGreater(len(starts), 8)
 
+    def test_a_new_look_from_its_own_start_isnt_held_by_an_earlier_one(self):
+        a, b, d = (json.loads((ROOT / "presets" / f"{p}.json").read_text())
+                   for p in ("beat-party-strobe", "colour-burst-strobe", "slow-white-strobe"))
+        def run(L, d=d):
+            sc = Scene.from_dict(d)
+            return [sc.render(k * 0.5, L) for k in range(4)]
+        L = house()
+        run(L, a)                                           # two earlier looks, each drawn 0 to 1.5 s
+        run(L, b)
+        self.assertEqual(run(L), run(house()))
+
 
 if __name__ == "__main__":
     unittest.main()

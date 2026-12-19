@@ -160,7 +160,7 @@ def strobe_pro(t, ctx, P, st):
     cap = min(top, SAFE_RATE) if safe else top
     gap = max(SAFE_GAP + 1e-6 if safe else 0.0, 1.5 * fdt)   # 1.5 frames: in practice every other frame
 
-    st["trk"] = _note(ctx.layout, now)
+    st["trk"] = _note(ctx.layout, now, st.get("trk"))
     period = _fire(t, ctx, P, st, now, first, cap, spd, safe, gap)
     if period is not None:
         st["period"] = period
@@ -186,10 +186,12 @@ def _gate(ctx, st: dict, now: float, safe: bool, gap: float) -> bool:
     return True
 
 
-def _note(layout, now: float):
-    """Every frame: the track for this clock on this layout (see _LAST): the one drawn last
-    at a time at or just before `now`; a clock behind every track (a preview from its own
-    start) gets a new one. None for a layout that can't be weakly referenced."""
+def _note(layout, now: float, mine=None):
+    """Every frame: the track for this clock on this layout (see _LAST). The layer keeps
+    the track it drew on last frame while that clock carries on; a layer's first frame
+    joins a track drawn at this very time (another layer, the other look in a crossfade),
+    else the one drawn just before (within half a second), else a new one (a preview from
+    its own start, a new scene in a test). None for a layout that can't be weakly referenced."""
     try:
         tracks = _LAST.get(layout)
         if tracks is None:
@@ -197,16 +199,22 @@ def _note(layout, now: float):
     except TypeError:
         return None
     best = None
-    for rec in tracks:
-        if rec[1] <= now + 1e-6 and (best is None or rec[1] > best[1]):
-            best = rec
+    if mine is not None and any(r is mine for r in tracks) and mine[1] - 1e-6 <= now <= mine[1] + 0.5:
+        best = mine
+    else:
+        for rec in tracks:
+            if abs(rec[1] - now) <= 1e-6:
+                best = rec
+                break
+            if now - 0.5 <= rec[1] < now and (best is None or rec[1] > best[1]):
+                best = rec
     if best is None:
         best = [None, now]
     else:
-        tracks.remove(best)
+        tracks[:] = [r for r in tracks if r is not best]
     tracks.append(best)                                # the newest last
     del tracks[:-TRACKS]
-    best[1] = now
+    best[1] = max(best[1], now)
     return best
 
 

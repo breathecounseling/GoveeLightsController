@@ -126,9 +126,9 @@ function warn(L){
     <button class="bad" data-a="fast">I understand — let it go faster</button></div>`);
   let done = false;
   const head = $('sheet').querySelector('h3 button');
-  const fast = (soft) => { done = true; closeSheet(); L.params ||= {}; L.params.unsafe_ok = true; if (soft) L.params.intensity = Math.min(+params(L).intensity, .4); changed(true);
+  const fast = (soft) => { done = true; closeSheet(); L.params ||= {}; L.params.unsafe_ok = true; if (soft) L.params.intensity = Math.min(+params(L).intensity, .4); seen.set(L, risky(L)); changed(true);
     toast('Faster flashes allowed for this layer. "Make it safe" puts the limit back.', 3500) };
-  el.querySelector('[data-a=safe]').onclick = () => { done = true; closeSheet(); keepSafe(L); changed(true); safeToast() };
+  el.querySelector('[data-a=safe]').onclick = () => { done = true; closeSheet(); keepSafe(L); seen.set(L, risky(L)); changed(true); safeToast() };
   el.querySelector('[data-a=fast]').onclick = () => fast(false);
   const sb = el.querySelector('[data-a=soft]'); if (sb) sb.onclick = () => fast(true);
   openSheet('Fast strobe: a safety check', el);
@@ -139,7 +139,7 @@ function warn(L){
     if ($('sheet').classList.contains('on') && el.isConnected) return;
     mo.disconnect(); if (head && head.dataset.was){ head.textContent = head.dataset.was; delete head.dataset.was }
     if (done) return; done = true;
-    if (keepSafe(L)) changed(true); safeToast();
+    const ch = keepSafe(L); seen.set(L, risky(L)); if (ch) changed(true); safeToast();
   });
   mo.observe($('sheet'), {attributes: true, attributeFilter: ['class'], childList: true, subtree: true});
 }
@@ -163,10 +163,12 @@ function panel(L, card){
   };
   draw();
   const h2 = card.querySelector('h2'); card.insertBefore(el, h2 ? h2.nextSibling : card.firstChild);
+  // a new risk is remembered only once the warning has been shown and answered (warn() records
+  // it): a redraw while another sheet is open (Moves by itself) leaves it for the next look
   const look = () => {
     const now = risky(L), was = seen.has(L) ? seen.get(L) : now;
+    if (now && !was && !allowed(L)){ if (!$('sheet').classList.contains('on')) warn(L); return }
     seen.set(L, now);
-    if (now && !was && !allowed(L) && !$('sheet').classList.contains('on')) warn(L);
   };
   look();
   const check = () => setTimeout(() => { if (!card.isConnected) return; look(); draw() }, 0);
